@@ -385,7 +385,7 @@ export default function Admin() {
 	return (
 		<div className="flex flex-col">
 			<App />
-			{openIsland && (<LanguagePanel island={openIsland} islands={islands} language={panelLanguage} onLanguageChange={setPanelLanguage} onUpdateLanguage={updateLanguage} onClose={closeLanguagePanel} onAddConnection={addConnection} onUpdateConnection={updateConnection} onRemoveConnection={removeConnection} />)}
+			{openIsland && (<LanguagePanel island={openIsland} islands={islands} onSave={saveIsland} language={panelLanguage} onLanguageChange={setPanelLanguage} onUpdateLanguage={updateLanguage} onClose={closeLanguagePanel} onAddConnection={addConnection} onUpdateConnection={updateConnection} onRemoveConnection={removeConnection} />)}
 			<div className="flex flex-row justify-end">
 				<input
 					ref={fileInputRef}
