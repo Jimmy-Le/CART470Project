@@ -166,3 +166,8 @@
   margin: 0;
   font-size: x-large;
 }
+
+/* Match the sidebar scrollbar to the parchment and ink. */
+.smp-folio {
+  scrollbar-color: #876c4e #eee3c8;
+}
