@@ -1,13 +1,14 @@
 @font-face { font-family: 'IM Fell English'; src: url('./fonts/IMFeENrm28P.ttf') format('truetype'); font-display: swap; }
 /* Change the map colors here. */
 .smp-page, .smp-map {
-  --smp-context: #E7DFC5;
-  --smp-blue: #417F8E;
-  --smp-green: #A7B98B;
-  --smp-coast: #58765A;
-  --smp-ink: #354C39;
-  --smp-hover: #D4DFAC;
-  --smp-hover-stroke: #415E43;
+  --smp-context: #C3BDAB;
+  --smp-blue: #6F8F96;
+  --smp-island: #D8CFB5;
+  --smp-coast: #5E5648;
+  --smp-ink: #4B4338;
+  --smp-hover: #E7DDC7;
+  --smp-focused: #E2D6BC;
+  --smp-hover-stroke: var(--smp-coast);
 }
 
 .smp-map {
@@ -30,7 +31,7 @@
 .smp-map .smp-context { fill: var(--smp-context); }
 .smp-water-base { fill: var(--smp-blue); stroke: none; }
 .smp-land {
-  fill: var(--smp-green);
+  fill: var(--smp-island);
   stroke: var(--smp-coast);
   stroke-width: 0.8;
   stroke-linejoin: round;
@@ -52,7 +53,7 @@
 .smp-labels text {
   font: 500 13px Georgia, serif;
   fill: var(--smp-ink);
-  stroke: var(--smp-context);
+  stroke: var(--smp-island);
   stroke-width: 1.1;
   stroke-opacity: 0.9;
   paint-order: stroke fill;
@@ -115,12 +116,13 @@
 .smp-land[role="button"] { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .smp-camera { transition: none; } }
 .smp-map .smp-land[role="button"]:focus { outline: none; }
-.smp-map .smp-land[role="button"]:focus-visible { stroke: #254c50; stroke-width: 2.5; }
+.smp-map .smp-land[role="button"]:focus-visible { stroke: var(--smp-ink); stroke-width: 2.5; }
+.smp-map .smp-land[role="button"]:focus-visible:not(:hover) { fill: var(--smp-focused); }
 
 .smp-island-title {
   display: flex; align-items: center; justify-content: center; height: 100%;
-  color: #354d49; font: 400 15px/1.3 'IM Fell English', Palatino, Georgia, serif;
-  text-shadow: 0 0 2px #faf2d8, 0 1px 1px #faf2d8;
+  color: var(--smp-ink); font: 400 15px/1.3 'IM Fell English', Palatino, Georgia, serif;
+  text-shadow: 0 0 2px var(--smp-island), 0 1px 1px var(--smp-island);
 }
 
 .smp-map > svg { touch-action: none; }
@@ -145,7 +147,7 @@
 
 .smp-labels .smp-overview-name {
   font: 400 15px 'IM Fell English', Palatino, Georgia, serif;
-  fill: #354d49;
+  fill: var(--smp-ink);
 }
 .smp-labels--sinking .smp-overview-name { opacity: 0; }
 .smp-zooming .smp-camera { transition: none !important; }
@@ -167,7 +169,7 @@
 }
 
 .smp-labels .smp-overview-name { transition:font-size 180ms ease, fill 180ms ease, opacity 100ms ease; }
-.smp-labels .smp-chosen { font-size:19px; fill:#203e39; }
+.smp-labels .smp-chosen { font-size:19px; fill:var(--smp-ink); }
 @media (prefers-reduced-motion:no-preference) {
   .smp-labels--visible.smp-arrival-overview { animation:smp-ink 220ms ease-out; }
   .smp-labels--visible.smp-arrival-island .smp-overview-name { animation:smp-ink 220ms 110ms backwards; }
