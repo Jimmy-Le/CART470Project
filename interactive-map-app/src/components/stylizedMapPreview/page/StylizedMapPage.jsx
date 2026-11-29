@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import StylizedMapPreview from "../StylizedMapPreview.jsx";
 
-// Set false to restore the title, instructions, legend and footer for development.
+// Set false to show the page title and footer around the map.
 const PRESENTATION_ONLY = true;
 
 export default function StylizedMapPage() {
