@@ -30,29 +30,26 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
     },
   );
 
-  //get the descrciption from th database for the specific island
-  let islandDescription;
+  // DISABLED ISLANDS
+
+  let islandEnabled = false;
 
   if (loading) {
-    islandDescription = "...";
+    islandEnabled = false;
   } else if (
     databaseIsland &&
     databaseIsland[lang] &&
-    databaseIsland[lang].description
+    databaseIsland[lang].enabled
   ) {
-    islandDescription = databaseIsland[lang].description;
-  } else {
-    islandDescription = ":(";
+    console.log(databaseIsland);
+    islandEnabled = databaseIsland.enabled && databaseIsland[lang].enabled;
   }
-  // connections
-  let databaseConnections;
-  if (loading) {
-    databaseConnections = [];
-  } else if (databaseIsland[lang].connections) {
-    databaseConnections = databaseIsland[lang].connections;
-  } else {
-    databaseConnections = [];
-  }
+
+  const unavailable = {
+    EN: "Island unavailable",
+    FR: "Île non-disponible",
+  };
+
   //#region
   // ----------DRAWS THE MAP IMAGE IN THE PREVIEW---------------
   const plate = useMemo(() => {
@@ -237,8 +234,40 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
   // -------------end of map drawing-----------------
   //#endregion
 
+  if (!islandEnabled) {
+    return (
+      <aside className="smp-folio" aria-labelledby="smp-folio-title">
+        <p className="text-center">{unavailable[lang]}</p>
+      </aside>
+    );
+  }
+
+  //get the descrciption from th database for the specific island
+  let islandDescription;
+
+  if (loading) {
+    islandDescription = "...";
+  } else if (
+    databaseIsland &&
+    databaseIsland[lang] &&
+    databaseIsland[lang].description
+  ) {
+    islandDescription = databaseIsland[lang].description;
+  } else {
+    islandDescription = ":(";
+  }
+  // connections
+  let databaseConnections;
+  if (loading) {
+    databaseConnections = [];
+  } else if (databaseIsland[lang].connections) {
+    databaseConnections = databaseIsland[lang].connections;
+  } else {
+    databaseConnections = [];
+  }
+
   return (
-    <aside className="smp-folio" aria-labelledby="smp-folio-title" lang="fr">
+    <aside className="smp-folio" aria-labelledby="smp-folio-title">
       {/* -------TOP NAV BAR------ */}
       <div className="smp-folio-top">
         <i>Archipel d’Hochelaga</i>
@@ -448,13 +477,16 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
           .filter(Boolean)
           .join(" · ")}
       </div>
+
       {/* Description */}
       <p className="smp-folio-copy">
-        {islandDescription}
-
         {loading === false && (
-          <img src={`/api/images/${databaseIsland.decorationImageID}`}></img>
+          <img
+            className="float-right w-1/2"
+            src={`/api/images/${databaseIsland.decorationImageID}`}
+          ></img>
         )}
+        {islandDescription}
       </p>
       {/* {feature.properties.projectIslandId === "deslauriers" && (
         <p className="smp-folio-copy">
@@ -462,16 +494,17 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
           Saint-Laurent. Les goélands à bec cerclé y viennent nicher.
         </p>
       )} */}
-
       {/* Beautiful image of the island */}
       {loading === false && (
         <img src={`/api/images/${databaseIsland.imageID}`}></img>
       )}
+
       {/* CONNECTIONS */}
       {databaseConnections.map((connection) => (
         <IslandFolioConnections
           connectionName={connection.name}
           connectionDescription={connection.description}
+          connectionCategory={connection.category}
         />
       ))}
     </aside>
