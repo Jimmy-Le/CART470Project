@@ -54,7 +54,7 @@ export default function IslandRow({
         >
           <option value="">Select an island...</option>
           {islandMapIDs.map((isl) => (
-            <option key={isl.id} value={isl.id}>
+            <option key={isl.mapID} value={isl.mapID}>
               {isl.name}
             </option>
           ))}
