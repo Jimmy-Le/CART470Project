@@ -1,99 +1,143 @@
-import { useId, useMemo, useRef } from 'react';
-import defaultIslands from './data/hochelaga-target-islands-filtered.geojson?raw';
-import defaultWater from './data/hochelaga-water-preview-v2.geojson?raw';
-import defaultLocations from './data/hochelaga-island-locations.json';
-import { fitProjection, geometryPath, mapRecords, placeLabels, polygonFeatures } from './mapGeometry.js';
-import StylizedWaterLayer from './StylizedWaterLayer.jsx';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import islandSource from './data/hochelaga-target-islands-filtered.geojson?raw';
+import waterSource from './data/hochelaga-water-preview-v2.geojson?raw';
+import { fitProjection, geometryPath, mapRecords } from './mapGeometry.js';
 import StylizedIslandLayer from './StylizedIslandLayer.jsx';
+import StylizedWaterLayer from './StylizedWaterLayer.jsx';
+import IslandFolio from './IslandFolio.jsx';
+import IslandLabelLayer from './IslandLabelLayer.jsx';
 import useMapCamera from './useMapCamera.js';
-import { DECORATION, decorateIsland, organicWashes } from './mapDecoration.js';
+import { createWaterCulling, projectedBounds } from './mapCulling.js';
 import './stylizedMapPreview.css';
 
-const islandData = JSON.parse(defaultIslands);
-const waterData = JSON.parse(defaultWater);
-const WIDTH = 1400, HEIGHT = 900;
-const waterWashes = organicWashes('hochelaga-water-art', [0, 0, WIDTH, HEIGHT], DECORATION.waterPatchCount);
+// Vite reads these files as text, so turn them into objects first.
+const islandData = JSON.parse(islandSource);
+const waterData = JSON.parse(waterSource);
+const WIDTH = 1400;
+const HEIGHT = 900;
 
-export default function StylizedMapPreview({ islands = islandData, water = waterData,
-  locations = defaultLocations, className = '', showLabels = true, textures = true,
-  presentationOnly = false }) {
-  const uid = useId().replace(/:/g, '');
-  const ids = Object.fromEntries(['water', 'clip', 'title', 'description', 'islandClip',
-    'waterClip', 'paper']
-    .map(name => [name, `smp-${uid}-${name}`]));
-  const map = useMemo(() => {
-    const features = polygonFeatures(islands);
-    const waters = polygonFeatures(water);
-    const projection = fitProjection(features.length ? features : waters, WIDTH, HEIGHT);
-    if (!projection) return null;
-    const records = mapRecords(features, locations, projection.project).map(decorateIsland);
-    return { records,
-      waterPaths: waters.map(feature => geometryPath(feature.geometry, projection.project)) };
-  }, [islands, water, locations]);
+export default function StylizedMapPreview({
+  islands = islandData,
+  water = waterData,
+  className = '',
+  showLabels = true,
+  presentationOnly = false,
+}) {
+  const [folioOpen, setFolioOpen] = useState(false);
+  const exploreRef = useRef(null);
+  function closeFolio() {
+    setFolioOpen(false);
+    requestAnimationFrame(() => exploreRef.current?.focus({preventScroll:true}));
+  }
+  const [selectedId, setSelectedId] = useState(null);
+  const [returnDetail, setReturnDetail] = useState(null);
+  const [fadeOutline, setFadeOutline] = useState(false);
+  const labelLayerRef = useRef(null);
+  const waterCullingRef = useRef(null);
+  function finishReturn() {
+    setReturnDetail(null);
+    setFadeOutline(false);
+  }
+  const navigation = useMapCamera({
+    width: WIDTH, height: HEIGHT,
+    hasMap: Boolean(islands.features.length),
+    onSelectionChange: setSelectedId,
+    onNavigationStart() {
+      waterCullingRef.current?.showAll();
+      finishReturn();
+    },
+    onOverviewReturn() {
+      if (renderedDetail < .5) setReturnDetail(renderedDetail);
+    },
+    onCameraFrame(zoom) {
+      labelLayerRef.current?.updateCameraScale(zoom, navigation.focusZoom);
+    },
+  });
+  const { camera, svgRef, cameraRef, phase, arrival, focusZoom } = navigation;
+  const zoomLevel = camera?.zoom ?? 1;
+  const detail = zoomLevel <= 2 ? .5 : zoomLevel <= 8 ? .125 : zoomLevel <= 32 ? .03 : 0;
+  // Reuse each detail level instead of rebuilding paths while navigating.
+  const geometry = useMemo(() => {
+    if (!islands.features.length) return null;
+    const project = fitProjection(islands.features, WIDTH, HEIGHT);
+    return {
+      project,
+      // Keep water holes intact and share these paths across every island LOD.
+      waterPaths: water.features.map(f => geometryPath(f.geometry, project)),
+      waterBounds: water.features.map(f => projectedBounds(f.geometry, project)),
+      cache: new Map(),
+    };
+  }, [islands, water]);
+  function geometryAt(tolerance) {
+    if (!geometry) return null;
+    if (!geometry.cache.has(tolerance)) {
+      geometry.cache.set(tolerance, {
+        records: mapRecords(islands.features, geometry.project, tolerance),
+        waterPaths: geometry.waterPaths,
+      });
+    }
+    return geometry.cache.get(tolerance);
+  }
+  const renderedDetail = returnDetail !== null && !fadeOutline ? returnDetail : detail;
+  const map = geometryAt(renderedDetail);
+  const previousMap = fadeOutline && returnDetail !== null ? geometryAt(returnDetail) : null;
 
-  const svg = useRef(null);
-  const navigation = useMapCamera(svg, map?.records, WIDTH, HEIGHT);
-  const { camera, selectedId } = navigation;
-  // Reposition the labels as we zoom so they stay readable.
-  const labels = map ? placeLabels(map.records.map(record => ({ ...record,
-    anchor: record.anchor?.map((v, i) => v * camera.zoom + (i ? camera.y : camera.x)),
-  })).filter(record => record.anchor && record.anchor[0] >= 0 && record.anchor[0] <= WIDTH
-    && record.anchor[1] >= 0 && record.anchor[1] <= HEIGHT), WIDTH, HEIGHT) : [];
+  useLayoutEffect(() => {
+    if (!geometry) return;
+    const culling = createWaterCulling(svgRef.current, cameraRef.current, geometry.waterBounds);
+    waterCullingRef.current = culling;
+    return () => { culling.destroy(); waterCullingRef.current = null; };
+  }, [geometry, svgRef, cameraRef]);
+  useLayoutEffect(() => {
+    // Keep complete water layers throughout gestures and outline transitions.
+    waterCullingRef.current?.setPaused(phase !== 'visible' || returnDetail !== null);
+  }, [camera, phase, returnDetail, folioOpen, geometry]);
 
-  if (!map) return <div className={`smp-map smp-empty ${className}`} role="status">No polygon geometry is available for this preview.</div>;
-  return <figure className={`smp-map ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
-    <div className={`smp-map-toolbar ${presentationOnly ? 'smp-map-toolbar--floating' : ''}`}>
-      {!presentationOnly &&
-      <span>Scroll to zoom · Drag to explore · Select an island to focus</span>
-      }
-      <button type="button" onClick={navigation.reset}>Reset View</button>
-    </div>
-    <svg ref={svg} className={navigation.dragging ? 'smp-dragging' : ''} {...navigation.handlers} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="xMidYMid meet"
-      role="group" aria-labelledby={`${ids.title} ${ids.description}`}>
-      <title id={ids.title}>The islands of the Hochelaga Archipelago</title>
-      <desc id={ids.description}>A north-up illustrated map using local island and water polygons. Color washes and shoreline bands are artistic decoration, not terrain, vegetation or water-depth data.</desc>
-      <defs>
-        <clipPath id={ids.waterClip}>
-          {map.waterPaths.map((path, index) => <path key={index} d={path} clipRule="evenodd" />)}
-        </clipPath>
-        {textures && <filter id={ids.paper} x="0" y="0" width={WIDTH} height={HEIGHT}
-          filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="2" seed="17" stitchTiles="stitch" />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>}
-        <clipPath id={ids.clip}><rect width={WIDTH} height={HEIGHT} /></clipPath>
-      </defs>
-      <g clipPath={`url(#${ids.clip})`}>
+  const feature = folioOpen && islands.features.find(f => f.properties.projectIslandId === selectedId);
+  if (!map) return <div className="smp-map smp-empty">No map data available.</div>;
+
+  const zoom = camera?.zoom ?? 1;
+  function selectIsland(id, bounds) {
+    setFolioOpen(false);
+    navigation.focusIsland(id, bounds);
+  }
+  function resetCamera() {
+    setFolioOpen(false);
+    navigation.resetCamera();
+  }
+  return (
+    <figure onKeyDownCapture={e => {
+      if (e.key === 'Escape' && folioOpen) { e.stopPropagation(); closeFolio(); }
+    }} className={`smp-map ${folioOpen ? 'smp-reading' : ''} ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
+      <svg ref={svgRef} onClickCapture={navigation.captureClick} onClick={event => { if (!event.target.closest("[data-island-id]")) resetCamera(); }}
+        onKeyDown={event => { if (event.key === "Escape") resetCamera(); }}
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Map of the Hochelaga Archipelago">
+        {/* Draw the water first, then put the islands on top. */}
         <rect className="smp-context" width={WIDTH} height={HEIGHT} />
-        <g className="smp-world" transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
-        <StylizedWaterLayer paths={map.waterPaths} ids={ids} washes={waterWashes} />
-        <StylizedIslandLayer islands={map.records} ids={ids} selectedId={selectedId} onFocus={navigation.focusIsland} />
+        <g ref={cameraRef} onTransitionEnd={event => {
+          if (returnDetail !== null && event.target === event.currentTarget && event.propertyName === 'transform') setFadeOutline(true);
+        }} className="smp-camera" style={navigation.cameraStyle}>
+          <StylizedWaterLayer paths={map.waterPaths} />
+          <StylizedIslandLayer islands={map.records} onSelect={selectIsland} />
+          {previousMap && <g className="smp-outline-blend" aria-hidden="true" pointerEvents="none"
+            onAnimationEnd={event => { if (event.target === event.currentTarget) finishReturn(); }}>
+            <rect className="smp-context" width={WIDTH} height={HEIGHT} />
+            <StylizedWaterLayer paths={previousMap.waterPaths} />
+            {previousMap.records.map(island => <path key={island.id} d={island.path}
+              fillRule="evenodd" className="smp-land" style={{pointerEvents:'none'}} vectorEffect="non-scaling-stroke" />)}
+          </g>}
+        <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
+          selectedId={selectedId} focusZoom={focusZoom} phase={phase}
+          arrival={arrival} showLabels={showLabels} />
         </g>
-        {textures && <rect className="smp-paper-grain smp-decoration" width={WIDTH} height={HEIGHT}
-          filter={`url(#${ids.paper})`} aria-hidden="true" />}
-        <g transform={`translate(${camera.x} ${camera.y}) scale(${camera.zoom})`}>
-        {showLabels && <g className="smp-labels" aria-hidden="true">
-          {labels.map(label => <text key={label.id} x={(label.x - camera.x) / camera.zoom} y={(label.y - camera.y) / camera.zoom}
-            data-major={label.labelSize >= 18}
-            style={{ fontSize: label.labelSize / camera.zoom, strokeWidth: 1.6 / camera.zoom }}
-            textAnchor="middle" dominantBaseline="central">{label.name}</text>)}
-        </g>}
-        </g>
-      </g>
-      <g className="smp-compass" transform="translate(1330 60)" aria-hidden="true">
-        <text y="-14" textAnchor="middle">N</text>
-        <path d="M0 0 L-7 24 L0 19 L7 24 Z" />
-        <path d="M0 0 V35" fill="none" />
-      </g>
-    </svg>
-    {!presentationOnly && <><figcaption className="smp-map-caption">
-      <span><i className="smp-key-land" />Target islands</span>
-      <span><i className="smp-key-water" />Water</span>
-      <span><i className="smp-key-context" />Surrounding area</span>
-      <span>{map.records.length} island shapes · North up</span>
-    </figcaption>
-    <p className="smp-art-note">Color washes and shoreline bands are artistic treatments, not vegetation, terrain, or water-depth data.</p></>}
-    {presentationOnly && <a className="smp-map-credit" href="https://www.openstreetmap.org/copyright"
-      aria-label="Map data copyright OpenStreetMap contributors, ODbL">© OpenStreetMap</a>}
-  </figure>;
+      </svg>
+
+      <a className="smp-map-credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+      {selectedId && phase === 'visible' && !folioOpen &&
+        <button type="button" ref={exploreRef} className="smp-explore" onClick={() => setFolioOpen(true)}>
+          Explorer l’île <span aria-hidden="true">↗</span>
+        </button>}
+      {feature && <IslandFolio feature={feature} islands={islands} water={water} onClose={closeFolio} />}
+    </figure>
+  );
 }

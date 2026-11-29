@@ -1,73 +1,262 @@
-import { useEffect, useRef, useState } from 'react';
-import { CAMERA, INITIAL_CAMERA, focusBounds, zoomAt } from './mapCamera.js';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-export default function useMapCamera(svg, records, width, height) {
-  const [camera, setCamera] = useState(INITIAL_CAMERA);
-  const [selectedId, setSelectedId] = useState(null);
-  const [dragging, setDragging] = useState(false);
-  const gesture = useRef(null);
-  const point = event => {
-    const matrix = svg.current?.getScreenCTM();
-    if (!matrix) return null;
-    const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    return { x: p.x, y: p.y };
-  };
+// React owns settled cameras. During a gesture only this hook writes the camera DOM.
+// The final frame is committed to React before normal rendering takes over again.
+export default function useMapCamera({ width, height, hasMap, onSelectionChange, onNavigationStart,
+  onOverviewReturn, onCameraFrame }) {
+  const [camera, setCamera] = useState(null);
+  const [arrival, setArrival] = useState('quiet');
+  const [phase, setPhase] = useState('visible');
+  const [focusZoom, setFocusZoom] = useState(1);
+  const svgRef = useRef(null);
+  const cameraRef = useRef(null);
+  const timer = useRef(null);
+  const destination = useRef(null);
+  const cancelGesture = useRef(null);
+  const callbacks = useRef(null);
+  useLayoutEffect(() => {
+    callbacks.current = { onSelectionChange, onNavigationStart, onOverviewReturn, onCameraFrame };
+  });
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const commitCamera = useCallback(next => {
+    const { id, ...position } = next ?? {};
+    setCamera(next ? position : null);
+    callbacks.current.onSelectionChange(id ?? null);
+  }, []);
+  // Reveal names when the CSS camera transition finishes.
   useEffect(() => {
-    const element = svg.current;
-    if (!element) return;
-    const wheel = event => {
-      event.preventDefault();
-      const matrix = element.getScreenCTM();
-      if (!matrix) return;
-      const p = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-      const pixels = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1);
-      setCamera(current => zoomAt(current, p, Math.exp(-Math.max(-500, Math.min(500, pixels)) * CAMERA.wheelSensitivity)));
+    if (phase !== 'hidden') return;
+    let current = true;
+    const frame = requestAnimationFrame(() => {
+      const motion = cameraRef.current?.getAnimations()
+        .find(animation => animation.transitionProperty === 'transform');
+      const reveal = () => { if (current) setPhase('visible'); };
+      if (motion) motion.finished.then(reveal, reveal);
+      else reveal();
+    });
+    return () => { current = false; cancelAnimationFrame(frame); };
+  }, [phase, camera]);
+  const gestureCamera = useRef(null);
+  const blockClick = useRef(0);
+  // Wheel, drag and pinch share the same SVG coordinate conversion.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const touches = new Map();
+    let frame = 0;
+    let settle;
+    let inverse;
+    function point(x, y) {
+      inverse ??= svg.getScreenCTM().inverse();
+      return new DOMPoint(x, y).matrixTransform(inverse);
+    }
+    let displayed;
+    let previousTime;
+    let smooth = false;
+    let idle = false;
+    function commit() {
+      if (!gestureCamera.current || frame || !idle) return;
+      commitCamera(gestureCamera.current);
+      setPhase('visible');
+      svg.classList.remove('smp-zooming');
+    }
+    function draw(time) {
+      frame = 0;
+      inverse = null;
+      const goal = gestureCamera.current;
+      if (!goal) return;
+      const dt = previousTime == null ? 16 : time - previousTime;
+      previousTime = time;
+      const weight = smooth ? -Math.expm1(-dt / 42) : 1;
+      const moving = weight < 1 && (
+        Math.abs(goal.zoom / displayed.zoom - 1) > .0001 ||
+        Math.abs(goal.dx - displayed.dx) > .1 || Math.abs(goal.dy - displayed.dy) > .1
+      );
+      const blend = moving ? weight : 1;
+      const zoom = displayed.zoom + (goal.zoom - displayed.zoom) * blend;
+      const dx = displayed.dx + (goal.dx - displayed.dx) * blend;
+      const dy = displayed.dy + (goal.dy - displayed.dy) * blend;
+      cameraRef.current.style.transform = `translate(${dx}px, ${dy}px) scale(${zoom})`;
+      callbacks.current.onCameraFrame(zoom);
+      displayed = {zoom, dx, dy};
+      if (moving) frame = requestAnimationFrame(draw);
+      else commit();
+    }
+    function zoomAt(from, to, factor, easeWheel = false) {
+      clearTimeout(timer.current);
+      if (!svg.classList.contains("smp-zooming")) callbacks.current.onNavigationStart();
+      let prev = gestureCamera.current;
+      if (!prev) {
+        const matrix = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
+        prev = { zoom: matrix.a, dx: matrix.e, dy: matrix.f };
+      }
+      if (!svg.classList.contains('smp-zooming') || !displayed) {
+        displayed = prev;
+        previousTime = null;
+      }
+      idle = false;
+      smooth = easeWheel && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const zoom = Math.max(1, Math.min(2048, prev.zoom * factor));
+      const ratio = zoom / prev.zoom;
+      const camera = {
+        id: destination.current, manual: true, zoom,
+        dx: Math.max(width * (.7 - zoom), Math.min(width * .3, to.x - (from.x - prev.dx) * ratio)),
+        dy: Math.max(height * (.7 - zoom), Math.min(height * .3, to.y - (from.y - prev.dy) * ratio)),
+      };
+      gestureCamera.current = camera;
+      svg.classList.add('smp-zooming');
+      if (!frame) frame = requestAnimationFrame(draw);
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        idle = true;
+        commit();
+      }, 120);
+    }
+    function wheel(e) {
+      if (!frame) inverse = null;
+      e.preventDefault();
+      const anchor = point(e.clientX, e.clientY);
+      const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? svg.clientHeight : 1);
+      zoomAt(anchor, anchor, Math.exp(-pixels * (e.ctrlKey ? .012 : .002)), true);
+    }
+    function pair() {
+      const [a,b] = touches.values();
+      return { center: point((a.x+b.x)/2, (a.y+b.y)/2), span: Math.hypot(a.x-b.x,a.y-b.y) };
+    }
+    let dragging = false;
+    function down(e) {
+      inverse = null;
+      if (e.button !== 0 || touches.size >= 2) return;
+      if (!touches.size) blockClick.current = 0;
+      touches.set(e.pointerId, {x:e.clientX, y:e.clientY});
+      if (touches.size === 2) {
+        dragging = true;
+        for (const id of touches.keys()) svg.setPointerCapture(id);
+        blockClick.current = Infinity;
+      }
+    }
+    function move(e) {
+      const previous = touches.get(e.pointerId);
+      if (!previous) return;
+      const next = {x:e.clientX, y:e.clientY};
+      if (!dragging) {
+        if (Math.hypot(next.x - previous.x, next.y - previous.y) < 6) return;
+        dragging = true;
+        svg.setPointerCapture(e.pointerId);
+        blockClick.current = Infinity;
+      }
+      const before = touches.size === 2 && pair();
+      touches.set(e.pointerId, next);
+      if (before) {
+        const after = pair();
+        if (before.span && after.span) zoomAt(before.center, after.center, after.span / before.span);
+      } else {
+        zoomAt(point(previous.x, previous.y), point(next.x, next.y), 1);
+      }
+    }
+    function up(e) {
+      if (!touches.delete(e.pointerId)) return;
+      if (!touches.size && dragging) {
+        dragging = false;
+        blockClick.current = performance.now() + 300;
+      }
+    }
+    // A click transition must not compete with an unfinished gesture frame.
+    function cancel() {
+      cancelAnimationFrame(frame);
+      clearTimeout(settle);
+      frame = 0;
+      gestureCamera.current = null;
+      svg.classList.remove('smp-zooming');
+    }
+    cancelGesture.current = cancel;
+    svg.addEventListener('wheel', wheel, {passive:false});
+    svg.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      cancel();
+      cancelGesture.current = null;
+      svg.removeEventListener('wheel', wheel);
+      svg.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
-    element.addEventListener('wheel', wheel, { passive: false });
-    return () => element.removeEventListener('wheel', wheel);
-  }, [svg, records]);
+  }, [hasMap, commitCamera, width, height]);
 
-  function focusIsland(id) {
-    const record = records.find(item => item.id === id);
-    if (!record) return;
-    setSelectedId(id);
-    setCamera(focusBounds(record.bounds, width, height));
+  // Keep the existing departure and arrival timing for click navigation.
+  function moveTo(next) {
+    const id = next?.id ?? null;
+    if (destination.current === id && !gestureCamera.current && !next) return;
+    const current = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
+    const target = next ?? { zoom: 1, dx: 0, dy: 0 };
+    const ratio = target.zoom / current.a;
+    const shiftX = (width / 2 - current.e) * ratio + target.dx - width / 2;
+    const shiftY = (height / 2 - current.f) * ratio + target.dy - height / 2;
+    const nearby = Math.abs(Math.log2(ratio)) < .22 &&
+      Math.hypot(shiftX / width, shiftY / height) < .10;
+    const gentleFocus = nearby && id === 'montreal';
+    const switchingIsland = Boolean(id && destination.current && id !== destination.current);
+    const quiet = nearby && !gentleFocus && !switchingIsland;
+    if (gentleFocus) next = { ...next, gentleFocus: true };
+    const nextArrival = switchingIsland ? 'island' : quiet ? 'quiet' : !next || ratio < .8 ? 'overview' : 'island';
+    function commitSelection(camera) {
+      setFocusZoom(camera?.zoom ?? 1);
+      setArrival(nextArrival);
+      commitCamera(camera);
+    }
+    if (gestureCamera.current) {
+      setCamera({ zoom: current.a, dx: current.e, dy: current.f, manual: true });
+    }
+    cancelGesture.current?.();
+    svgRef.current?.classList.remove('smp-zooming');
+    gestureCamera.current = null;
+    callbacks.current.onNavigationStart();
+    destination.current = id;
+    clearTimeout(timer.current);
+    if (quiet && next) {
+      commitSelection({ ...next, zoom: current.a, dx: current.e, dy: current.f });
+      setPhase('visible');
+      return;
+    }
+    if (quiet || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      commitSelection(next);
+      setPhase('visible');
+      return;
+    }
+    setPhase('sinking');
+    timer.current = setTimeout(() => {
+      if (!next) callbacks.current.onOverviewReturn();
+      setPhase('hidden');
+      commitSelection(next);
+    }, 210);
   }
-  const cancel = () => { gesture.current = null; setDragging(false); };
-  return { camera, selectedId, dragging, focusIsland,
-    reset: () => { cancel(); setCamera(INITIAL_CAMERA); setSelectedId(null); },
-    handlers: {
-      onPointerDown(event) {
-        if (event.button !== 0 || gesture.current) return;
-        const p = point(event);
-        if (!p) return;
-        gesture.current = { pointerId: event.pointerId, start: p, camera,
-          clientX: event.clientX, clientY: event.clientY,
-          islandId: event.target.closest('[data-island-id]')?.getAttribute('data-island-id'), moved: false };
-        event.currentTarget.setPointerCapture(event.pointerId);
-      },
-      onPointerMove(event) {
-        const g = gesture.current;
-        if (!g || g.pointerId !== event.pointerId) return;
-        const p = point(event);
-        if (!p) return;
-        g.moved ||= Math.hypot(event.clientX - g.clientX, event.clientY - g.clientY) > CAMERA.dragThreshold;
-        if (!g.moved) return;
-        setDragging(true);
-        setCamera({ ...g.camera, x: g.camera.x + p.x - g.start.x, y: g.camera.y + p.y - g.start.y });
-      },
-      onPointerUp(event) {
-        const g = gesture.current;
-        if (!g || g.pointerId !== event.pointerId) return;
-        if (!g.moved) {
-          if (g.islandId) focusIsland(g.islandId);
-          else setSelectedId(null);
-        }
-        cancel();
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-      },
-      onPointerCancel: cancel,
-      onLostPointerCapture: cancel,
+  function focusIsland(id, bounds) {
+    if (id === destination.current) return;
+    const zoom = Math.min(2048, 0.62 * Math.min(width / bounds.width, height / bounds.height));
+    moveTo({
+      id, zoom,
+      dx: width / 2 - (bounds.x + bounds.width / 2) * zoom,
+      dy: height / 2 - (bounds.y + bounds.height / 2) * zoom,
+    });
+  }
+
+  const zoom = camera?.zoom ?? 1;
+  const dx = camera?.dx ?? 0;
+  const dy = camera?.dy ?? 0;
+  return {
+    camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland,
+    resetCamera: () => moveTo(null),
+    captureClick(event) {
+      if (performance.now() < blockClick.current) event.stopPropagation();
+    },
+    cameraStyle: {
+      transitionProperty: camera?.manual ? 'none' : undefined,
+      transitionDuration: camera?.gentleFocus ? '320ms' : undefined,
+      transform: `translate(${dx}px, ${dy}px) scale(${zoom})`,
     },
   };
 }

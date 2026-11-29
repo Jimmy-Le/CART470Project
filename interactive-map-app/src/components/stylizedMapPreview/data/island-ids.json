@@ -1,0 +1,94 @@
+[
+  {
+    "mapID": "sainte-helene",
+    "name": "Île Sainte-Hélène"
+  },
+  {
+    "mapID": "notre-dame",
+    "name": "Île Notre-Dame"
+  },
+  {
+    "mapID": "montreal",
+    "name": "Montréal"
+  },
+  {
+    "mapID": "deslauriers",
+    "name": "Île Deslauriers"
+  },
+  {
+    "mapID": "annexe",
+    "name": "Île Annexe"
+  },
+  {
+    "mapID": "sainte-therese",
+    "name": "Île Sainte-Thérèse"
+  },
+  {
+    "mapID": "charron",
+    "name": "Île Charron"
+  },
+  {
+    "mapID": "aigle",
+    "name": "Île Aigle"
+  },
+  {
+    "mapID": "bonfoin",
+    "name": "Île Bonfoin"
+  },
+  {
+    "mapID": "cerfeuils",
+    "name": "Île des Cerfeuils"
+  },
+  {
+    "mapID": "beauregard",
+    "name": "Île Beauregard"
+  },
+  {
+    "mapID": "herons",
+    "name": "Heron Island"
+  },
+  {
+    "mapID": "kennedy",
+    "name": "Kennedy Island"
+  },
+  {
+    "mapID": "jesus",
+    "name": "Île Jésus"
+  },
+  {
+    "mapID": "perrot",
+    "name": "Île Perrot"
+  },
+  {
+    "mapID": "lapierre",
+    "name": "Île Lapierre"
+  },
+  {
+    "mapID": "dorval",
+    "name": "Île Dorval"
+  },
+  {
+    "mapID": "verte",
+    "name": "Île Verte"
+  },
+  {
+    "mapID": "saint-laurent",
+    "name": "Île St. Laurent"
+  },
+  {
+    "mapID": "bourdon",
+    "name": "Île Bourdon"
+  },
+  {
+    "mapID": "bizard",
+    "name": "Île Bizard"
+  },
+  {
+    "mapID": "soeurs",
+    "name": "Île des Sœurs"
+  },
+  {
+    "mapID": "truie",
+    "name": "Île à la Truie"
+  }
+]
