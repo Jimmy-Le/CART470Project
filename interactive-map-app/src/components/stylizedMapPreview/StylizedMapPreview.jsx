@@ -1,13 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import islandSource from './data/hochelaga-target-islands-filtered.geojson?raw';
 import waterSource from './data/hochelaga-water-preview-v2.geojson?raw';
-import { fitProjection, geometryPath, mapRecords } from './mapGeometry.js';
+import { fitProjection, mapRecords } from './mapGeometry.js';
+import { prepareBaseMapWater } from './baseMapCoastlines.js';
 import StylizedIslandLayer from './StylizedIslandLayer.jsx';
 import StylizedWaterLayer from './StylizedWaterLayer.jsx';
 import IslandFolio from './IslandFolio.jsx';
 import IslandLabelLayer from './IslandLabelLayer.jsx';
 import useMapCamera from './useMapCamera.js';
-import { createWaterCulling, projectedBounds } from './mapCulling.js';
+import { createWaterCulling } from './mapCulling.js';
 import './stylizedMapPreview.css';
 
 // Vite reads these files as text, so turn them into objects first.
@@ -60,11 +61,12 @@ export default function StylizedMapPreview({
   const geometry = useMemo(() => {
     if (!islands.features.length) return null;
     const project = fitProjection(islands.features, WIDTH, HEIGHT);
+    const waterGeometry = prepareBaseMapWater(water.features, islands.features, project);
     return {
       project,
-      // Keep water holes intact and share these paths across every island LOD.
-      waterPaths: water.features.map(f => geometryPath(f.geometry, project)),
-      waterBounds: water.features.map(f => projectedBounds(f.geometry, project)),
+      // Shared coastlines follow island LOD; other water boundaries stay full detail.
+      waterGeometry,
+      waterBounds: waterGeometry.bounds,
       cache: new Map(),
     };
   }, [islands, water]);
@@ -72,8 +74,11 @@ export default function StylizedMapPreview({
     if (!geometry) return null;
     if (!geometry.cache.has(tolerance)) {
       geometry.cache.set(tolerance, {
-        records: mapRecords(islands.features, geometry.project, tolerance),
-        waterPaths: geometry.waterPaths,
+        records: mapRecords(islands.features, geometry.project, tolerance).map(record => {
+          const path = geometry.waterGeometry.islandPathAt(record.id, tolerance);
+          return path ? { ...record, path } : record;
+        }),
+        waterPaths: geometry.waterGeometry.pathsAt(tolerance),
       });
     }
     return geometry.cache.get(tolerance);
