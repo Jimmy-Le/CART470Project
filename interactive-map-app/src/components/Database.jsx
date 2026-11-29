@@ -1,24 +1,29 @@
 import { useEffect, useState } from "react";
 
-/***
- * This function creates an empty Connection Object
- */
-function createEmptyConnection(){
+
+function createEmptyConnection() {
 	return {
 		category: "",
 		name: "",
 		description: "",
+		linkedIsland: "",
+		enabled: true,
 	}
 }
 
-/***
- * This function create an Empty Language Template
- */
-function createEmptyLanguage(){
-	return{
+function createEmptyLanguage() {
+	return {
 		name: "",
-		description:"",
-		connections:[createEmptyConnection()],
+		description: "",
+		connections: [createEmptyConnection()],
+		enabled: true,
+	}
+}
+
+function createEmptyAudio() {
+	return {
+		name: "",
+		driveFileId: "",
 	}
 }
 
@@ -26,16 +31,24 @@ function createEmptyLanguage(){
 // This function will normalize (set the information in the right position) the data
 function normalizeIsland(data) {
   return {
-	  ...data,
-    _id: data._id,
-    identifier: data.identifier ?? "New Island",
-    islandImageID: data.islandImageID ?? "",
-    imageID: data.imageID ?? "",
-    enabled: data.enabled ?? true,
-    EN: data.EN ?? createEmptyLanguage(),
-    FR: data.FR ?? createEmptyLanguage(),
-    IN: data.IN ?? createEmptyLanguage(),
-  };
+		...data,
+		_id: data._id,
+		mapID: data.mapID,
+		identifier: data.identifier ?? "New Island",
+		islandImageID: data.islandImageID ?? "",
+		imageID: data.imageID ?? "",
+		svgImageID: data.svgImageID ?? "",
+		decorationImageID: data.decorationImageID ?? "",
+		enabled: data.enabled ?? true,
+		audio: data.audio ?? createEmptyAudio(),
+		x: data.x ?? 0,
+		y: data.y ?? 0,
+		width: data.width ?? 300,
+		height: data.height ?? 300,
+		EN: data.EN ?? createEmptyLanguage(),
+		FR: data.FR ?? createEmptyLanguage(),
+		IN: data.IN ?? createEmptyLanguage(),
+	};
 }
 
 

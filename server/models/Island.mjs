@@ -52,7 +52,6 @@ const audioSchema = new mongoose.Schema(
 );
 
 
-
 const localizedIslandSchema = new mongoose.Schema(
   {
     name: {
@@ -77,6 +76,10 @@ const localizedIslandSchema = new mongoose.Schema(
 const islandSchema = new mongoose.Schema(
   {
     identifier: {
+      type: String,
+      default: "",
+    },
+    mapID:{
       type: String,
       default: "",
     },

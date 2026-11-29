@@ -31,10 +31,11 @@ router.get("/:_id", async (req, res) => {
 // CREATE an island
 router.post("/", async (req, res) => {
 	try {
-		const { identifier, islandImageID, imageID, svgImageID, decorationImageID, audio, enabled, EN, FR, IN, x, y, height, width, camera, label } = req.body;
+		const { identifier, mapID, islandImageID, imageID, svgImageID, decorationImageID, audio, enabled, EN, FR, IN, x, y, height, width, camera, label } = req.body;
 
 		const island = await Island.create({
 			identifier: identifier,
+			mapID: mapID,
 			islandImageID:  islandImageID ?? "",
 			imageID: imageID ?? "",
 			svgImageID: svgImageID ?? "",
