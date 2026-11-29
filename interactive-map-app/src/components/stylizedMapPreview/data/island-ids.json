@@ -1,94 +1,94 @@
 [
   {
-    "id": "sainte-helene",
+    "mapID": "sainte-helene",
     "name": "Île Sainte-Hélène"
   },
   {
-    "id": "notre-dame",
+    "mapID": "notre-dame",
     "name": "Île Notre-Dame"
   },
   {
-    "id": "montreal",
+    "mapID": "montreal",
     "name": "Montréal"
   },
   {
-    "id": "deslauriers",
+    "mapID": "deslauriers",
     "name": "Île Deslauriers"
   },
   {
-    "id": "annexe",
+    "mapID": "annexe",
     "name": "Île Annexe"
   },
   {
-    "id": "sainte-therese",
+    "mapID": "sainte-therese",
     "name": "Île Sainte-Thérèse"
   },
   {
-    "id": "charron",
+    "mapID": "charron",
     "name": "Île Charron"
   },
   {
-    "id": "aigle",
+    "mapID": "aigle",
     "name": "Île Aigle"
   },
   {
-    "id": "bonfoin",
+    "mapID": "bonfoin",
     "name": "Île Bonfoin"
   },
   {
-    "id": "cerfeuils",
+    "mapID": "cerfeuils",
     "name": "Île des Cerfeuils"
   },
   {
-    "id": "beauregard",
+    "mapID": "beauregard",
     "name": "Île Beauregard"
   },
   {
-    "id": "herons",
+    "mapID": "herons",
     "name": "Heron Island"
   },
   {
-    "id": "kennedy",
+    "mapID": "kennedy",
     "name": "Kennedy Island"
   },
   {
-    "id": "jesus",
+    "mapID": "jesus",
     "name": "Île Jésus"
   },
   {
-    "id": "perrot",
+    "mapID": "perrot",
     "name": "Île Perrot"
   },
   {
-    "id": "lapierre",
+    "mapID": "lapierre",
     "name": "Île Lapierre"
   },
   {
-    "id": "dorval",
+    "mapID": "dorval",
     "name": "Île Dorval"
   },
   {
-    "id": "verte",
+    "mapID": "verte",
     "name": "Île Verte"
   },
   {
-    "id": "saint-laurent",
+    "mapID": "saint-laurent",
     "name": "Île St. Laurent"
   },
   {
-    "id": "bourdon",
+    "mapID": "bourdon",
     "name": "Île Bourdon"
   },
   {
-    "id": "bizard",
+    "mapID": "bizard",
     "name": "Île Bizard"
   },
   {
-    "id": "soeurs",
+    "mapID": "soeurs",
     "name": "Île des Sœurs"
   },
   {
-    "id": "truie",
+    "mapID": "truie",
     "name": "Île à la Truie"
   }
 ]
