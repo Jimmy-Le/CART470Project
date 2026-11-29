@@ -117,10 +117,13 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
 
   return (
       <aside className="smp-folio" aria-labelledby="smp-folio-title" lang="fr">
+        {/* -------TOP NAV BAR------ */}
         <div className="smp-folio-top"><i>Archipel d’Hochelaga</i>
           <button type="button" ref={closeButtonRef} onClick={onClose}>Fermer ×</button></div>
+        {/* Island Name as title and subtitle? */}
         <h2 id="smp-folio-title">{feature.properties.projectName}</h2>
         {feature.properties.projectIslandId === 'deslauriers' && <i lang="en">Seagull Island</i>}
+        {/* --------MAP SVG IMAGE------- */}
         <svg viewBox="0 0 340 220" role="img" aria-label={`Carte de ${feature.properties.projectName}`}>
 
           <rect x="2" y="2" width="336" height="216" fill="#e7dcc0" stroke="#a49b78"/>
@@ -140,6 +143,7 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
           </g>
           <path d={plate.waves} fill="none" stroke="#788477" strokeLinecap="round" strokeLinejoin="round" strokeWidth=".65" clipPath="url(#smp-water-clip)"/>
           <defs><clipPath id="smp-water-clip"><path d={plate.water} clipRule="evenodd"/></clipPath></defs>
+          {/* Seagull svg */}
           {feature.properties.projectIslandId === 'deslauriers' &&
           <g transform="translate(25 172)" fill="#f3ead2" stroke="#615c49" strokeWidth="1" strokeLinejoin="round" aria-hidden="true">
             <path d="M2 14Q15 12 22 11Q34 9 42 4Q46 0 50 3L57 6L50 7Q47 16 36 19Q25 22 12 16L4 18Z"/>
@@ -171,7 +175,9 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
             </text>
           </g>}
         </svg>
+        {/* Coordinates */}
         <div className="smp-coordinates">{[feature.properties.referenceLat,feature.properties.referenceLon].map((v,i) => Number.isFinite(v) ? Math.abs(v).toFixed(4).replace('.',',')+'° '+(i ? (v<0?'O':'E') : (v<0?'S':'N')) : '').filter(Boolean).join(' · ')}</div>
+        {/* Description */}
         {feature.properties.projectIslandId === 'deslauriers' && <p className="smp-folio-copy">À l’est de Montréal, l’île Deslauriers se trouve dans le fleuve Saint-Laurent. Les goélands à bec cerclé y viennent nicher.</p>}
       </aside>
   );
