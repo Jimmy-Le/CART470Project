@@ -500,13 +500,20 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
       )}
 
       {/* CONNECTIONS */}
-      {databaseConnections.map((connection) => (
-        <IslandFolioConnections
-          connectionName={connection.name}
-          connectionDescription={connection.description}
-          connectionCategory={connection.category}
-        />
-      ))}
+      {databaseConnections.map(function (connection) {
+        if (!connection.enabled) {
+          return null;
+        }
+
+        return (
+          <IslandFolioConnections
+            key={connection._id}
+            connectionName={connection.name}
+            connectionDescription={connection.description}
+            connectionCategory={connection.category}
+          />
+        );
+      })}
     </aside>
   );
 }
