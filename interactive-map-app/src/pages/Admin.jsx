@@ -276,6 +276,10 @@ export default function Admin() {
   }
 
   function isIslandUnsaved(island) {
+    if (!island) {
+      return false;
+    }
+
     const savedIsland = savedIslands.find((row) => row._id === island._id);
 
     if (!savedIsland) {
@@ -312,7 +316,7 @@ export default function Admin() {
     setIslands((prev) =>
       prev.map((island) => {
         if (island._id !== islandId) {
-          return;
+          return island;
         }
 
         return {
