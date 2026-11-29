@@ -2,6 +2,7 @@ import ConnectionTable from "./ConnectionTable";
 import NameInput from "./NameInput";
 import DescriptionInput from "./DescriptionInput";
 import Categories from "./Categories";
+import ActionButton from "./ActionButton";
 
 const categories = [ 
 	{label: "Threat", value: "Threat"},
@@ -9,10 +10,10 @@ const categories = [
 	{label: "Communities", value: "Communities"},
 ];
 
+const saveButtonColor = "bg-[#587D32]";
 
 
-
-export default function LanguagePanel({island, language, onLanguageChange, onUpdateLanguage, onClose, onAddConnection, onUpdateConnection, onRemoveConnection, islands}){
+export default function LanguagePanel({island, language, onLanguageChange, onUpdateLanguage, onClose, onAddConnection, onUpdateConnection, onRemoveConnection, islands, onSave}){
 	const availableLanguages = ["EN", "FR", "IN"];
 
 
@@ -30,10 +31,15 @@ export default function LanguagePanel({island, language, onLanguageChange, onUpd
 					<h2 className="text-xl font-bold">
 						{island._id} - {language}
 					</h2>
+					<div className="flex flex-row space-x-5">
+						{/* Save */}
+						<ActionButton color={saveButtonColor} text="Save" action={onSave} data={island} />
 
-					<button type="button" onClick={onClose}>
-						Close
-					</button>
+
+						<button type="button" onClick={onClose}>
+							Close
+						</button>
+					</div>
 				</div>
 				<div className="mt-4 flex gap-2">
 					{availableLanguages.map((lang) => (

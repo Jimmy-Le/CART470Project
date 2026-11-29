@@ -400,6 +400,7 @@ export default function Admin() {
           onAddConnection={addConnection}
           onUpdateConnection={updateConnection}
           onRemoveConnection={removeConnection}
+          onSave={saveIsland}
         />
       )}
       <div className="flex flex-row justify-end">
