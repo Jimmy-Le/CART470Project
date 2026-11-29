@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
 import dropDownIcon from "../../assets/dropDownIcon.svg";
+import placeholderIcon from "../../assets/placeholderIcon.png";
 
-function IslandFolioConnections({ connectionName, connectionDescription }) {
+function IslandFolioConnections({
+  connectionName,
+  connectionDescription,
+  connectionCategory,
+}) {
   const [isOpen, setIsOpen] = useState(false);
 
   //arrow icon rotation
@@ -9,6 +14,26 @@ function IslandFolioConnections({ connectionName, connectionDescription }) {
 
   if (isOpen) {
     arrowRotation = "rotate(180deg)";
+  }
+
+  let connectionIcon = placeholderIcon;
+
+  switch (connectionCategory) {
+    case "Paths": {
+      connectionIcon = placeholderIcon;
+      break;
+    }
+    case "Communities": {
+      connectionIcon = placeholderIcon;
+      break;
+    }
+    case "Threat": {
+      connectionIcon = placeholderIcon;
+      break;
+    }
+    default: {
+      connectionIcon = placeholderIcon;
+    }
   }
 
   // Put HTML in here. Whatever is in here will render on screen when the component is called.
@@ -19,7 +44,8 @@ function IslandFolioConnections({ connectionName, connectionDescription }) {
         className="relative flex w-full items-center justify-center"
         onClick={() => setIsOpen(!isOpen)}
       >
-        <h3 className="w-full text-left">{connectionName}</h3>
+        <img className="absolute left-0 w-5" src={connectionIcon}></img>
+        <h3 className="w-8/10 ml-5 text-left">{connectionName}</h3>
         <img
           className="absolute right-0"
           src={dropDownIcon}

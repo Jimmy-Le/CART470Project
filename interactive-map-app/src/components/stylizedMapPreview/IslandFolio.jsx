@@ -448,13 +448,16 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
           .filter(Boolean)
           .join(" · ")}
       </div>
+
       {/* Description */}
       <p className="smp-folio-copy">
-        {islandDescription}
-
         {loading === false && (
-          <img src={`/api/images/${databaseIsland.decorationImageID}`}></img>
+          <img
+            className="float-right w-1/2"
+            src={`/api/images/${databaseIsland.decorationImageID}`}
+          ></img>
         )}
+        {islandDescription}
       </p>
       {/* {feature.properties.projectIslandId === "deslauriers" && (
         <p className="smp-folio-copy">
@@ -462,16 +465,17 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
           Saint-Laurent. Les goélands à bec cerclé y viennent nicher.
         </p>
       )} */}
-
       {/* Beautiful image of the island */}
       {loading === false && (
         <img src={`/api/images/${databaseIsland.imageID}`}></img>
       )}
+
       {/* CONNECTIONS */}
       {databaseConnections.map((connection) => (
         <IslandFolioConnections
           connectionName={connection.name}
           connectionDescription={connection.description}
+          connectionCategory={connection.category}
         />
       ))}
     </aside>
