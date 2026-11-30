@@ -172,6 +172,7 @@ export default function StylizedMapPreview({
           <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
             selectedId={selectedId} focusZoom={focusZoom} phase={phase}
             arrival={arrival} showLabels={showLabels} />
+          <MapPaperLayer width={WIDTH} height={HEIGHT} />
         </g>
       </svg>
 

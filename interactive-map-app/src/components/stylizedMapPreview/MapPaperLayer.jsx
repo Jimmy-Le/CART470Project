@@ -7,6 +7,8 @@ export default function MapPaperLayer({ width, height, controllerRef }) {
   const layerRef = useRef(null);
   const [surface, setSurface] = useState(null);
 
+  const anchor = useRef(null);
+
   useLayoutEffect(() => {
     const svg = layerRef.current.ownerSVGElement;
 
@@ -15,6 +17,17 @@ export default function MapPaperLayer({ width, height, controllerRef }) {
       if (!current || current.a <= 0 || current.d <= 0) return;
       const viewport = svg.getBoundingClientRect();
       if (!viewport.width || !viewport.height) return;
+      if (!anchor.current) {
+        const frame = svg.parentElement;
+        const bounds = frame.getBoundingClientRect();
+        const tilePixels = parseFloat(getComputedStyle(frame).getPropertyValue('--smp-paper-grain-size')) || 128;
+        anchor.current = {
+          x: (bounds.left + frame.clientLeft - current.e) / current.a,
+          y: (bounds.top + frame.clientTop - current.f) / current.d,
+          tile: tilePixels / current.a,
+          scale: current.a,
+        };
+      }
       // Overscan covers letterboxing and the existing bounded pan range. Only
       // coverage changes on resize; tile size and geographic phase never do.
       const x = (viewport.left-current.e)/current.a-width;
@@ -35,7 +48,8 @@ export default function MapPaperLayer({ width, height, controllerRef }) {
   const paints = useRef([]);
   const baseScale = useRef(1);
   function updateZoom(zoom) {
-    const level = Math.log2(zoom * baseScale.current);
+    if (!anchor.current || !(zoom > 0)) return;
+    const level = Math.log2(zoom * baseScale.current / anchor.current.scale);
     const lower = Math.floor(level);
     const fraction = level - lower;
     for (let offset = 0; offset < 2; offset++) {
@@ -43,13 +57,13 @@ export default function MapPaperLayer({ width, height, controllerRef }) {
       const slot = ((octave % 2) + 2) % 2;
       const pattern = patterns.current[slot];
       if (!pattern) continue;
-      const size = String(220 / 2 ** octave);
+      const size = String(anchor.current.tile / 2 ** octave);
       if (pattern.getAttribute('width') !== size) {
         pattern.setAttribute('width', size);
         pattern.setAttribute('height', size);
       }
       const weight = offset ? fraction : 1 - fraction;
-      paints.current[slot].style.opacity = String(Math.sqrt(weight) * 0.36);
+      paints.current[slot].style.setProperty('--smp-paper-weight', String(Math.sqrt(weight)));
     }
   }
   useImperativeHandle(controllerRef, () => ({ updateZoom }), []);
@@ -91,7 +105,7 @@ export default function MapPaperLayer({ width, height, controllerRef }) {
     {surface && [0, 1].map(slot => <g key={slot}>
       <defs>
         <pattern ref={el => { patterns.current[slot] = el; }} id={patternId + slot}
-          patternUnits="userSpaceOnUse" viewBox="0 0 512 512">
+          x={anchor.current.x} y={anchor.current.y} patternUnits="userSpaceOnUse" viewBox="0 0 512 512">
           <image href={paperUrl} width="512" height="512" />
         </pattern>
       </defs>

@@ -10,6 +10,8 @@
   --smp-context: #CBC5B4;
   --smp-blue: #739497;
   --smp-water-wash-opacity: 0.72;
+  --smp-paper-grain-size: 128px;
+  --smp-paper-grain-opacity: 0.35;
   --smp-paper-grain-blend: soft-light;
   --smp-island: #E0D6BC;
   --smp-island-light: #E7DFC9;
@@ -49,7 +51,7 @@
 /* Inside the geographic camera, below labels; HTML UI and Folio stay outside. */
 .smp-paper-grain {
   pointer-events: none;
-  opacity: 0;
+  opacity: calc(var(--smp-paper-grain-opacity) * var(--smp-paper-weight, 0));
   mix-blend-mode: var(--smp-paper-grain-blend);
 }
 
@@ -467,4 +469,11 @@
   .smp-reading .smp-map-credit {
     bottom: calc(55% + 5px);
   }
+}
+
+.smp-label-leader {
+  stroke: var(--smp-ink);
+  stroke-width: 0.85;
+  stroke-opacity: 0.68;
+  stroke-linecap: round;
 }
