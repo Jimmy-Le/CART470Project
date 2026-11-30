@@ -67,6 +67,9 @@ export default function StylizedMapPreview({
     onOverviewReturn() {
       if (renderedDetail < .5) setReturnDetail(renderedDetail);
     },
+    onClickMoveEnd() {
+      setFadeOutline(true);
+    },
     onCameraFrame(zoom) {
       paperRef.current?.updateZoom(zoom);
       labelLayerRef.current?.updateCameraScale(zoom, navigation.focusZoom);
@@ -153,9 +156,7 @@ export default function StylizedMapPreview({
         </defs>
         {/* Draw the water first, then put the islands on top. */}
         <rect className="smp-context" width={WIDTH} height={HEIGHT} />
-        <g ref={cameraRef} onTransitionEnd={event => {
-          if (returnDetail !== null && event.target === event.currentTarget && event.propertyName === 'transform') setFadeOutline(true);
-        }} className="smp-camera" style={navigation.cameraStyle}>
+        <g ref={cameraRef} className="smp-camera" style={navigation.cameraStyle}>
           <StylizedWaterLayer paths={map.waterPaths} textured={texturedWater} />
           {texturedWater && <WatercolorShorelines islands={map.records} waterPaths={map.waterPaths}
             cameraSnapshot={camera} controllerRef={shorelineRef}
@@ -172,7 +173,6 @@ export default function StylizedMapPreview({
           <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
             selectedId={selectedId} focusZoom={focusZoom} phase={phase}
             arrival={arrival} showLabels={showLabels} />
-          <MapPaperLayer width={WIDTH} height={HEIGHT} />
         </g>
       </svg>
 

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 // React owns settled cameras. During a gesture only this hook writes the camera DOM.
 // The final frame is committed to React before normal rendering takes over again.
 export default function useMapCamera({ width, height, hasMap, onSelectionChange, onNavigationStart,
-  onOverviewReturn, onCameraFrame }) {
+  onOverviewReturn, onClickMoveEnd, onCameraFrame }) {
   const [camera, setCamera] = useState(null);
   const [arrival, setArrival] = useState('quiet');
   const [phase, setPhase] = useState('visible');
@@ -18,28 +18,19 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
   const cancelGesture = useRef(null);
   const callbacks = useRef(null);
   useLayoutEffect(() => {
-    callbacks.current = { onSelectionChange, onNavigationStart, onOverviewReturn, onCameraFrame };
+    callbacks.current = { onSelectionChange, onNavigationStart, onOverviewReturn, onClickMoveEnd, onCameraFrame };
   });
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const flight = useRef(0);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    cancelAnimationFrame(flight.current);
+  }, []);
 
   const commitCamera = useCallback(next => {
     const { id, ...position } = next ?? {};
     setCamera(next ? position : null);
     callbacks.current.onSelectionChange(id ?? null);
   }, []);
-  // Reveal names when the CSS camera transition finishes.
-  useEffect(() => {
-    if (phase !== 'hidden') return;
-    let current = true;
-    const frame = requestAnimationFrame(() => {
-      const motion = cameraRef.current?.getAnimations()
-        .find(animation => animation.transitionProperty === 'transform');
-      const reveal = () => { if (current) setPhase('visible'); };
-      if (motion) motion.finished.then(reveal, reveal);
-      else reveal();
-    });
-    return () => { current = false; cancelAnimationFrame(frame); };
-  }, [phase, camera]);
   const gestureCamera = useRef(null);
   const blockClick = useRef(0);
   // Wheel, drag and pinch share the same SVG coordinate conversion.
@@ -88,6 +79,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     }
     function zoomAt(from, to, factor, easeWheel = false) {
       clearTimeout(timer.current);
+      cancelAnimationFrame(flight.current);
       if (!svg.classList.contains("smp-zooming")) callbacks.current.onNavigationStart();
       let prev = gestureCamera.current;
       if (!prev) {
@@ -194,6 +186,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
   function moveTo(next) {
     const id = next?.id ?? null;
     if (destination.current === id && !gestureCamera.current && !next) return;
+    cancelAnimationFrame(flight.current);
     const current = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
     const target = next ?? { zoom: 1, dx: 0, dy: 0 };
     const ratio = target.zoom / current.a;
@@ -234,7 +227,28 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     timer.current = setTimeout(() => {
       if (!next) callbacks.current.onOverviewReturn();
       setPhase('hidden');
-      commitSelection(next);
+      const element = cameraRef.current;
+      const start = new DOMMatrix(getComputedStyle(element).transform);
+      const duration = gentleFocus ? 320 : 850;
+      let started;
+      function draw(time) {
+        started ??= time;
+        const t = Math.min(1, (time - started) / duration);
+        const eased = t * t * (3 - 2 * t);
+        const scale = start.a + (target.zoom - start.a) * eased;
+        const x = start.e + (target.dx - start.e) * eased;
+        const y = start.f + (target.dy - start.f) * eased;
+        element.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        callbacks.current.onCameraFrame(scale);
+        if (t < 1) {
+          flight.current = requestAnimationFrame(draw);
+        } else {
+          commitSelection(next);
+          setPhase('visible');
+          if (!next) callbacks.current.onClickMoveEnd();
+        }
+      }
+      flight.current = requestAnimationFrame(draw);
     }, 210);
   }
   function focusIsland(id, bounds) {
@@ -257,7 +271,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       if (performance.now() < blockClick.current) event.stopPropagation();
     },
     cameraStyle: {
-      transitionProperty: camera?.manual ? 'none' : undefined,
+      transitionProperty: 'none',
       transitionDuration: camera?.gentleFocus ? '320ms' : undefined,
       transform: `translate(${dx}px, ${dy}px) scale(${zoom})`,
     },

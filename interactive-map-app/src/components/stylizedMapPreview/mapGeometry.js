@@ -86,7 +86,18 @@ export function mapRecords(features, project, tolerance = 0) {
       ? project([referenceLon, referenceLat])
       : null;
 
+    const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const polygon of polygons(feature.geometry)) {
+      for (const point of polygon[0] ?? []) {
+        const [x, y] = project(point);
+        bounds.left = Math.min(bounds.left, x);
+        bounds.right = Math.max(bounds.right, x);
+        bounds.top = Math.min(bounds.top, y);
+        bounds.bottom = Math.max(bounds.bottom, y);
+      }
+    }
     return {
+      bounds,
       id: projectIslandId,
       name: projectName,
       path: geometryPath(feature.geometry, project, tolerance),

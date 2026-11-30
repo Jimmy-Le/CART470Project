@@ -24,6 +24,8 @@ export default function WatercolorShorelines({ islands, waterPaths,
     const camera = layerRef.current.closest('.smp-camera');
     const groups = [...layerRef.current.children];
     const bounds = groups.map(group => {
+      // A previously culled group has an empty bounding box while hidden.
+      group.style.display = '';
       const box = group.getBBox();
       return { minX: box.x, minY: box.y, maxX: box.x + box.width, maxY: box.y + box.height };
     });
