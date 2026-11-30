@@ -171,3 +171,32 @@
 .smp-folio {
   scrollbar-color: #876c4e #eee3c8;
 }
+
+.ink-scroll-page { scrollbar-width: none; }
+.ink-scroll-page::-webkit-scrollbar { display:none; }
+.ink-rail {
+  position:absolute; inset:12px 1px 12px auto; width:24px; z-index:4;
+  background:linear-gradient(#90754c30,#90754c55,#90754c20) center / 1px 100% no-repeat;
+}
+.ink-rail input {
+  position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0;
+  writing-mode:vertical-lr; direction:ltr; appearance:none; cursor:grab; touch-action:none;
+}
+.ink-rail input::-webkit-slider-thumb { appearance:none; width:24px; height:var(--ink-length,44px); }
+.ink-rail input::-moz-range-thumb { width:24px; height:var(--ink-length,44px); border:0; }
+.ink-rail input:active { cursor:grabbing; }
+.ink-rail input:focus-visible + i { outline: 2px solid #85492f; outline-offset: 3px; }
+.ink-rail i {
+  position:absolute; pointer-events:none; top:0; left:8px; width:8px; height:var(--ink-length,44px);
+  transform:translateY(var(--position,0px));
+}
+.ink-rail i::after {
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(88deg,#7d3326 8%,#b64c32 32%,#973f2d 56%,transparent 62%,#bf6244 71%,#8f3827 85%);
+  clip-path:polygon(24% 3%,42% 9%,63% 0,75% 7%,83% 25%,98% 61%,87% 93%,72% 83%,65% 100%,47% 90%,32% 98%,18% 77%,6% 46%,14% 20%);
+  transform-origin:center var(--anchor,center); transform:scaleY(var(--pull,1));
+  transition:transform 160ms cubic-bezier(.2,.85,.3,1.23);
+}
+@media (prefers-reduced-motion:reduce) { .ink-rail i::after { transform:none; transition:none; } }
+@media (forced-colors:active) { .ink-scroll-page { scrollbar-width:auto; } .ink-scroll-page::-webkit-scrollbar { display:block; } .ink-rail { display:none; } }
+@media (max-width:700px) { .ink-rail { top:calc(45% + 12px); } }

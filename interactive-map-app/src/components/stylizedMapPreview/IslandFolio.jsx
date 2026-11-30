@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import InkScroll from "./InkScroll.jsx";
 import IslandChart from "./IslandChart.jsx";
 import "./islandFolio.css";
 import { useDatabase } from "../Database.jsx";
@@ -83,6 +84,7 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
   }
 
   return (
+    <>
     <aside className="smp-folio" aria-labelledby="smp-folio-title">
       {/* -------TOP NAV BAR------ */}
       <div className="smp-folio-top">
@@ -135,5 +137,7 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
         );
       })}
     </aside>
+    <InkScroll />
+    </>
   );
 }
