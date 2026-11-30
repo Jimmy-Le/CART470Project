@@ -1,0 +1,370 @@
+{
+  "kind": "shore-distance pseudo-bathymetric decoration; NOT measured bathymetry",
+  "measuredDepthCoverage": "none; no measured depth data used",
+  "source": "Existing project water polygons; OpenStreetMap contributors",
+  "sourceLicense": "ODbL; retain existing OpenStreetMap attribution",
+  "sourceHashes": {
+    "hochelaga-target-islands-filtered.geojson": "8f8755d92097bbdae6b79ddc72de548a8f52dc3897e233386d7cf6e807580e98",
+    "hochelaga-water-preview-v2.geojson": "3f5bea57443473bb07cc1fb01ce689347208d613f9412102ef6e76711b0af56e"
+  },
+  "investigationDate": "2026-11-29",
+  "sourceVersion": "Local project GeoJSON identified by SHA-256 above",
+  "inputResolution": "Vector shoreline geometry; no depth raster or vertical datum",
+  "bathymetryDecision": "Approach C: NONNA service unavailable; local Quebec lake entries PDF-only",
+  "researchSources": [
+    "https://www.cartes-charts.gc.ca/data-gestion/nonna/index-eng.html",
+    "https://open.canada.ca/data/en/dataset/d3881c4c-650d-4070-bf9b-1e00aabf0a1d",
+    "https://www.donneesquebec.ca/recherche/dataset/bathymetries-lacs"
+  ],
+  "worldBounds": {
+    "x": -723.0,
+    "y": -1134.0,
+    "width": 2170.0,
+    "height": 2575.0
+  },
+  "projection": "Existing fitProjection(islands.features, 1400, 900), padding 90",
+  "geographicExtent": {
+    "islands": [
+      -74.0009248,
+      45.3453023,
+      -73.4039926,
+      45.7576752
+    ],
+    "water": [
+      -74.8644685,
+      44.9852261,
+      -73.0932358,
+      46.4574984
+    ]
+  },
+  "pixelSize": [
+    3452,
+    4096
+  ],
+  "shoreDistanceStopsWorldUnits": [
+    0,
+    1.5,
+    5,
+    15,
+    35
+  ],
+  "distanceMethod": "Two-pass eight-neighbour chamfer approximation; no random fields",
+  "softenPixels": 0.65,
+  "watercolorEdges": {
+    "seed": 4702,
+    "widthWorldUnits": 1.6,
+    "milkyColor": "#D8E1DE",
+    "milkyOpacity": 0.26,
+    "pigmentColor": "#577C85",
+    "pigmentOpacity": 0.1
+  },
+  "targetWatercolorEdges": {
+    "strength": "intermediate",
+    "paleColor": "#DFDCD0",
+    "washColor": "#B8C8C3",
+    "diffusionColor": "#91AAA9",
+    "pigmentColor": "#577C85",
+    "bloomWidth": 3.6,
+    "diffusionWidth": 11.0,
+    "bloomOpacity": 0.644,
+    "diffusionOpacity": 0.56,
+    "pigmentOpacity": 0.16,
+    "washOpacity": 0.55,
+    "paleChannelRestraint": 0.4,
+    "paleVariation": 0.2,
+    "channelRadius": 9.0,
+    "channelRestraint": 0.75,
+    "variationSeed": 4703,
+    "variationSpacing": [
+      10.0,
+      2.5
+    ],
+    "bloomFalloff": 2.2,
+    "diffusionFalloff": 1.7
+  },
+  "palette": {
+    "base": "#6F8F96",
+    "tones": [
+      "#ADBDB6",
+      "#9DB2B0",
+      "#88A3A5",
+      "#75949B",
+      "#66868E"
+    ]
+  },
+  "processing": [
+    "Project original water using shared JavaScript projection",
+    "Rasterize polygon union with holes for local-width guidance",
+    "Exclude target island polygons from offline water mask",
+    "Approximate distance to land with deterministic chamfer sweeps",
+    "Smooth color zones by shore distance; narrow channels stay in light zones",
+    "Decorative milky shoreline bloom and broken pigment rim; weaken pigment in narrow channels",
+    "Separate target-island distance field; irregular ivory bloom and blue-gray diffusion",
+    "Local water-coverage restraint narrows and weakens target washes in channels",
+    "Lossless RGB WebP; runtime paths supply exact LOD boundaries"
+  ],
+  "limitations": [
+    "No measured bathymetry, depth units, vertical datum or validity raster",
+    "Original raster mask is guidance only, never a runtime coastline",
+    "At extreme zoom, smooth raster sampling cannot add geographic detail"
+  ],
+  "referencePoints": [
+    {
+      "id": "sainte-helene",
+      "lonLat": [
+        -73.534202,
+        45.513666
+      ],
+      "world": [
+        905.7211956728893,
+        516.0382386912429
+      ]
+    },
+    {
+      "id": "notre-dame",
+      "lonLat": [
+        -73.527388,
+        45.508233
+      ],
+      "world": [
+        914.0524194952586,
+        525.5242160675509
+      ]
+    },
+    {
+      "id": "montreal",
+      "lonLat": [
+        -73.646388,
+        45.500277
+      ],
+      "world": [
+        768.5555549717499,
+        539.4153325788445
+      ]
+    },
+    {
+      "id": "deslauriers",
+      "lonLat": [
+        -73.44136,
+        45.712375
+      ],
+      "world": [
+        1019.2356485812105,
+        169.09381048075602
+      ]
+    },
+    {
+      "id": "annexe",
+      "lonLat": [
+        -73.45158,
+        45.723032
+      ],
+      "world": [
+        1006.7400355103632,
+        150.48676816541146
+      ]
+    },
+    {
+      "id": "sainte-therese",
+      "lonLat": [
+        -73.470277,
+        45.681666
+      ],
+      "world": [
+        983.8799105020066,
+        222.7114948630254
+      ]
+    },
+    {
+      "id": "charron",
+      "lonLat": [
+        -73.483054,
+        45.58361
+      ],
+      "world": [
+        968.2579488379996,
+        393.91653767742855
+      ]
+    },
+    {
+      "id": "aigle",
+      "lonLat": [
+        -73.466038,
+        45.705519
+      ],
+      "world": [
+        989.0627778021319,
+        181.06433521698222
+      ]
+    },
+    {
+      "id": "bonfoin",
+      "lonLat": [
+        -73.497991,
+        45.701505
+      ],
+      "world": [
+        949.9950356834775,
+        188.07274920345816
+      ]
+    },
+    {
+      "id": "cerfeuils",
+      "lonLat": [
+        -73.458022,
+        45.713791
+      ],
+      "world": [
+        998.8636422224693,
+        166.6214850684914
+      ]
+    },
+    {
+      "id": "beauregard",
+      "lonLat": [
+        -73.409138,
+        45.752466
+      ],
+      "world": [
+        1058.6322869734554,
+        99.0952242497074
+      ]
+    },
+    {
+      "id": "herons",
+      "lonLat": [
+        -73.578924,
+        45.423313
+      ],
+      "world": [
+        851.041273192037,
+        673.7939011026187
+      ]
+    },
+    {
+      "id": "kennedy",
+      "lonLat": [
+        -73.801666,
+        45.611388
+      ],
+      "world": [
+        578.7029320349363,
+        345.41635737945455
+      ]
+    },
+    {
+      "id": "jesus",
+      "lonLat": [
+        -73.723332,
+        45.610555
+      ],
+      "world": [
+        674.4789940986699,
+        346.87076915093627
+      ]
+    },
+    {
+      "id": "perrot",
+      "lonLat": [
+        -73.943341,
+        45.372402
+      ],
+      "world": [
+        405.48219017469194,
+        762.6841264302273
+      ]
+    },
+    {
+      "id": "lapierre",
+      "lonLat": [
+        -73.611694,
+        45.636555
+      ],
+      "world": [
+        810.9746156253539,
+        301.47496355846795
+      ]
+    },
+    {
+      "id": "dorval",
+      "lonLat": [
+        -73.741777,
+        45.432216
+      ],
+      "world": [
+        651.9269800975262,
+        658.249329672252
+      ]
+    },
+    {
+      "id": "verte",
+      "lonLat": [
+        -73.850075,
+        45.515977
+      ],
+      "world": [
+        519.5150520793103,
+        512.0032499710841
+      ]
+    },
+    {
+      "id": "saint-laurent",
+      "lonLat": [
+        -73.449152,
+        45.722243
+      ],
+      "world": [
+        1009.7086606117446,
+        151.86435626589844
+      ]
+    },
+    {
+      "id": "bourdon",
+      "lonLat": [
+        -73.486635,
+        45.708413
+      ],
+      "world": [
+        963.8795936122827,
+        176.01143285604053
+      ]
+    },
+    {
+      "id": "bizard",
+      "lonLat": [
+        -73.898505,
+        45.494038
+      ],
+      "world": [
+        460.30149620642794,
+        550.3085799285017
+      ]
+    },
+    {
+      "id": "soeurs",
+      "lonLat": [
+        -73.547277,
+        45.460744
+      ],
+      "world": [
+        889.7348805162089,
+        608.4396549821814
+      ]
+    },
+    {
+      "id": "truie",
+      "lonLat": [
+        -73.458433,
+        45.704472
+      ],
+      "world": [
+        998.3611278416363,
+        182.89238938833986
+      ]
+    }
+  ],
+  "tools": {
+    "numpy": "1.26.4",
+    "pillow": "10.4.0"
+  }
+}

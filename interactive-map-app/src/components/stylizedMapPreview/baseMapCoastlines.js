@@ -1,3 +1,10 @@
+/**
+ * Applies the coastline repairs defined in coastlinePlan.js.
+ * Ensures that islands and water share consistent boundaries
+ * to prevent visible gaps at different levels of detail (LOD).
+ * The original GeoJSON data remains unchanged.
+ */
+
 import { geometryPath, polygons } from './mapGeometry.js';
 import savedPlan from './coastlinePlan.js';
 
@@ -152,8 +159,10 @@ export function prepareBaseMapWater(waterFeatures, islandFeatures, project, { us
 
       const runs = [];
       if (plan) {
-        for (const run of planned.runs) runs.push({ ...run, coast: run.coast ? coastsByKey.get(run.coast) : null,
-          points: ring.slice(run.waterStart, run.waterEnd + 1), source: projected.slice(run.waterStart, run.waterEnd + 1) });
+        for (const run of planned.runs) runs.push({
+          ...run, coast: run.coast ? coastsByKey.get(run.coast) : null,
+          points: ring.slice(run.waterStart, run.waterEnd + 1), source: projected.slice(run.waterStart, run.waterEnd + 1)
+        });
       } else {
         const edges = ring.slice(0, -1).map((point, edge) => {
           const matches = [];
@@ -169,8 +178,10 @@ export function prepareBaseMapWater(waterFeatures, islandFeatures, project, { us
               }
             }
           }
-          return { ...(matches.length === 1 ? matches[0] : { points: [point, ring[edge + 1]] }),
-            source: [projected[edge], projected[edge + 1]], waterStart: edge, waterEnd: edge + 1 };
+          return {
+            ...(matches.length === 1 ? matches[0] : { points: [point, ring[edge + 1]] }),
+            source: [projected[edge], projected[edge + 1]], waterStart: edge, waterEnd: edge + 1
+          };
         });
         for (const edge of edges) {
           const previous = runs.at(-1);
@@ -184,10 +195,12 @@ export function prepareBaseMapWater(waterFeatures, islandFeatures, project, { us
         }
       }
       if (!runs.some(run => run.coast)) return { path: geometryPath({ type: 'Polygon', coordinates: [ring] }, project) };
-      generatedRings.push({ water: feature.id, polygonIndex, ringIndex, runs: runs.map(run => ({
-        coast: run.coast ? coastKey(run.coast) : null, start: run.start, end: run.end, direction: run.direction,
-        waterStart: run.waterStart, waterEnd: run.waterEnd,
-      })) });
+      generatedRings.push({
+        water: feature.id, polygonIndex, ringIndex, runs: runs.map(run => ({
+          coast: run.coast ? coastKey(run.coast) : null, start: run.start, end: run.end, direction: run.direction,
+          waterStart: run.waterStart, waterEnd: run.waterEnd,
+        }))
+      });
       for (const run of runs) {
         if (!run.coast) {
           run.path = geometryPath({ type: 'Polygon', coordinates: [run.points] }, project).slice(0, -1);
@@ -199,8 +212,10 @@ export function prepareBaseMapWater(waterFeatures, islandFeatures, project, { us
           for (const other of runs) if (other.coast !== run.coast) run.coast.seams.add(other.source);
         }
         include(box, walk(run.coast, run.start, run.end, run.direction).map(i => run.coast.projected[i]));
-        correspondences.push({ island: run.coast.id, water: feature.id, polygonIndex, ringIndex,
-          kind: 'partial', start: run.start, end: run.end, direction: run.direction });
+        correspondences.push({
+          island: run.coast.id, water: feature.id, polygonIndex, ringIndex,
+          kind: 'partial', start: run.start, end: run.end, direction: run.direction
+        });
       }
       return { runs };
     }));

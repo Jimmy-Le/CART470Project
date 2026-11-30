@@ -1,3 +1,11 @@
+/**
+ * Manages viewport culling for water geometries.
+ * Hides water features outside the visible map area
+ * to reduce unnecessary rendering.
+ *
+ * Keeps interactive islands available for user interaction.
+ */
+
 import { polygons } from './mapGeometry.js';
 
 export const CULLING_PADDING_PX = 160;
@@ -36,9 +44,9 @@ export function visibleWorldRect(svg, camera, padding = CULLING_PADDING_PX) {
     const inverse = camera.getScreenCTM()?.inverse();
     if (!inverse) return null;
     const points = [[left - padding, top - padding], [right + padding, top - padding],
-      [left - padding, bottom + padding], [right + padding, bottom + padding]]
+    [left - padding, bottom + padding], [right + padding, bottom + padding]]
       .map(([x, y]) => [inverse.a * x + inverse.c * y + inverse.e,
-        inverse.b * x + inverse.d * y + inverse.f]);
+      inverse.b * x + inverse.d * y + inverse.f]);
     if (!points.flat().every(Number.isFinite)) return null;
     return {
       minX: Math.min(...points.map(p => p[0])), minY: Math.min(...points.map(p => p[1])),

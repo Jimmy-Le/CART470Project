@@ -1,13 +1,25 @@
-@font-face { font-family: 'IM Fell English'; src: url('./fonts/IMFeENrm28P.ttf') format('truetype'); font-display: swap; }
+@font-face {
+  font-family: 'IM Fell English';
+  src: url('./fonts/IMFeENrm28P.ttf') format('truetype');
+  font-display: swap;
+}
+
 /* Change the map colors here. */
-.smp-page, .smp-map {
+.smp-page,
+.smp-map {
   --smp-context: #C3BDAB;
   --smp-blue: #6F8F96;
-  --smp-island: #D8CFB5;
-  --smp-coast: #5E5648;
+  --smp-water-wash-opacity: 0.82;
+  --smp-paper-grain-opacity: 0.35;
+  --smp-paper-grain-size: 512px;
+  --smp-paper-grain-blend: soft-light;
+  --smp-island: #E0D6BC;
+  --smp-island-light: #E7DFC9;
+  --smp-island-shade: #D8CCAF;
+  --smp-coast: #766B59;
   --smp-ink: #4B4338;
-  --smp-hover: #E7DDC7;
-  --smp-focused: #E2D6BC;
+  --smp-hover: #EEE4CD;
+  --smp-focused: #EAE0C8;
   --smp-hover-stroke: var(--smp-coast);
 }
 
@@ -20,20 +32,81 @@
   border-radius: 12px;
 }
 
-.smp-map > svg {
+.smp-map>svg {
+  /* Base-map ink only; Folio keeps its own styling. */
+  --smp-coast: #4B4338;
+  --smp-coast-width: 1.5;
+  --smp-coast-hover-width: 1.8;
+  --smp-hover-stroke: var(--smp-coast);
+  --smp-label-halo-width: 0.4;
+  --smp-label-halo-opacity: 0.45;
+  --smp-label-halo-color: var(--smp-island);
+  --smp-label-title-shadow: none;
   display: block;
   width: 100%;
   height: auto;
   aspect-ratio: 14 / 9;
 }
 
-/* The land and water are just solid fills. */
-.smp-map .smp-context { fill: var(--smp-context); }
-.smp-water-base { fill: var(--smp-blue); stroke: none; }
+/* Later positioned UI paints above this non-interactive surface. */
+.smp-paper-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url('./textures/paper-grain.webp') repeat 0 0;
+  background-size: var(--smp-paper-grain-size) var(--smp-paper-grain-size);
+  opacity: var(--smp-paper-grain-opacity);
+  mix-blend-mode: var(--smp-paper-grain-blend);
+}
+
+/* Water decoration stays inside the existing paths, including every land hole. */
+.smp-map .smp-context {
+  fill: var(--smp-context);
+}
+
+.smp-water-base {
+  fill: var(--smp-blue);
+  stroke: none;
+}
+
+.smp-water-color {
+  fill: var(--smp-blue);
+}
+
+.smp-water-wash {
+  opacity: var(--smp-water-wash-opacity);
+  image-rendering: auto;
+}
+
+/* Target-only watercolor accent, below island ink and the existing paper.
+   Widths are screen pixels: no giant halos at extreme geographic zoom. */
+.smp-map > svg {
+  --smp-shore-strength: 1;
+  --smp-shore-width: 2.6;
+}
+.smp-shorelines { pointer-events: none; --smp-shore-band: calc(var(--smp-shore-width) * var(--smp-shore-scale)); }
+.smp-shore-diffuse { stroke: #91AAA9; stroke-width: calc(20px * var(--smp-shore-band)); stroke-opacity: calc(.10 * var(--smp-shore-strength)); }
+.smp-shore-outer { stroke: #91AAA9; stroke-width: calc(13px * var(--smp-shore-band)); stroke-opacity: calc(.18 * var(--smp-shore-strength)); }
+.smp-shore-wash { stroke: #B8C8C3; stroke-width: calc(8.1px * var(--smp-shore-band)); stroke-opacity: calc(.27 * var(--smp-shore-strength)); }
+.smp-shore-bloom { stroke: #DFDCD0; stroke-width: calc(4.8px * var(--smp-shore-band)); stroke-opacity: calc(.378 * var(--smp-shore-strength)); }
+.smp-shore-chalk { stroke: #DFDCD0; stroke-width: calc(2.8px * var(--smp-shore-band)); stroke-opacity: calc(.49 * var(--smp-shore-strength)); }
+
+.smp-land-light {
+  stop-color: var(--smp-island-light);
+}
+
+.smp-land-middle {
+  stop-color: var(--smp-island);
+}
+
+.smp-land-shade {
+  stop-color: var(--smp-island-shade);
+}
+
 .smp-land {
-  fill: var(--smp-island);
+  fill: var(--smp-land-fill, var(--smp-island));
   stroke: var(--smp-coast);
-  stroke-width: 0.8;
+  stroke-width: var(--smp-coast-width, 0.7);
   stroke-linejoin: round;
   pointer-events: visibleFill;
   transition: fill 140ms ease, stroke 140ms ease, stroke-width 140ms ease;
@@ -43,65 +116,156 @@
 .smp-land:hover {
   fill: var(--smp-hover);
   stroke: var(--smp-hover-stroke);
-  stroke-width: 1.25;
+  stroke-width: var(--smp-coast-hover-width, 1.25);
 }
 
 /* Let the mouse reach the island even when a label is above it. */
-.smp-water, .smp-map .smp-context, .smp-labels {
+.smp-water,
+.smp-map .smp-context,
+.smp-labels {
   pointer-events: none;
 }
+
 .smp-labels text {
   font: 500 13px Georgia, serif;
   fill: var(--smp-ink);
-  stroke: var(--smp-island);
-  stroke-width: 1.1;
-  stroke-opacity: 0.9;
+  stroke: var(--smp-label-halo-color, var(--smp-island));
+  stroke-width: var(--smp-label-halo-width, 1.1);
+  stroke-opacity: var(--smp-label-halo-opacity, 0.9);
   paint-order: stroke fill;
   stroke-linejoin: round;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .smp-land { transition: none; }
+  .smp-land {
+    transition: none;
+  }
 }
 
 /* Keep the existing page layout working. */
 .smp-page {
-  width: 100%; min-height: 100svh; box-sizing: border-box;
-  padding: clamp(18px, 3vw, 42px); text-align: left;
-  background: var(--smp-context); color: var(--smp-ink);
+  width: 100%;
+  min-height: 100svh;
+  box-sizing: border-box;
+  padding: clamp(18px, 3vw, 42px);
+  text-align: left;
+  background: var(--smp-context);
+  color: var(--smp-ink);
   font: 14px/1.6 'Montserrat', 'Segoe UI', sans-serif;
 }
-.smp-page .smp-page-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
-.smp-page .smp-subtitle { color: #4b716e; font-size: 14px; margin: 0 0 6px; }
-.smp-page h1 { font: 500 clamp(30px, 4vw, 46px)/1.12 Georgia, serif; letter-spacing: -1px; color: var(--smp-ink); margin: 0 0 10px; }
-.smp-page p { margin: 0; max-width: 76ch; }
-.smp-page a { color: #275c6b; text-decoration: underline; text-underline-offset: 4px; }
-.smp-page-header > a { flex-shrink: 0; font-size: 12px; }
-.smp-page a:focus-visible { outline: 3px solid #226e9c; outline-offset: 5px; }
-.smp-page-footer { display: flex; justify-content: space-between; gap: 28px; margin-top: 18px; color: #59716b; font-size: 11px; }
-.smp-page-footer p { flex: 1; }
-.smp-empty { padding: 60px 24px; color: var(--smp-ink); text-align: center; }
+
+.smp-page .smp-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.smp-page .smp-subtitle {
+  color: #4b716e;
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+
+.smp-page h1 {
+  font: 500 clamp(30px, 4vw, 46px)/1.12 Georgia, serif;
+  letter-spacing: -1px;
+  color: var(--smp-ink);
+  margin: 0 0 10px;
+}
+
+.smp-page p {
+  margin: 0;
+  max-width: 76ch;
+}
+
+.smp-page a {
+  color: #275c6b;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.smp-page-header>a {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.smp-page a:focus-visible {
+  outline: 3px solid #226e9c;
+  outline-offset: 5px;
+}
+
+.smp-page-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 28px;
+  margin-top: 18px;
+  color: #59716b;
+  font-size: 11px;
+}
+
+.smp-page-footer p {
+  flex: 1;
+}
+
+.smp-empty {
+  padding: 60px 24px;
+  color: var(--smp-ink);
+  text-align: center;
+}
+
 @media (max-width: 640px) {
-  .smp-page .smp-page-header { align-items: flex-start; flex-direction: column; gap: 12px; }
-  .smp-page-footer { flex-direction: column; gap: 10px; }
+  .smp-page .smp-page-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .smp-page-footer {
+    flex-direction: column;
+    gap: 10px;
+  }
 }
 
 /* Fill the screen when we only want to show the map. */
 #root:has(> .smp-page--presentation) {
-  width: 100%; max-width: none; margin: 0; border: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border: 0;
 }
+
 .smp-page.smp-page--presentation {
-  padding: 0; height: 100svh; height: 100dvh; min-height: 0; overflow: hidden;
+  padding: 0;
+  height: 100svh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
 }
+
 .smp-map.smp-map--presentation {
-  width: 100%; height: 100%; border: 0; border-radius: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
 }
-.smp-map--presentation > svg { width: 100%; height: 100%; aspect-ratio: auto; }
+
+.smp-map--presentation>svg {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
 
 /* Keep the source credit visible even in presentation mode. */
 .smp-map .smp-map-credit {
   display: block;
-  position: absolute; left: 8px; bottom: 6px; right: auto;
-  width: fit-content; margin: 0;
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  right: auto;
+  width: fit-content;
+  margin: 0;
   font-size: 10px;
   line-height: 1.4;
   color: var(--smp-ink);
@@ -110,78 +274,203 @@
 }
 
 
-@keyframes smp-ink { from { opacity: 0; } }
+@keyframes smp-ink {
+  from {
+    opacity: 0;
+  }
+}
 
-.smp-camera { transition: transform 850ms cubic-bezier(.35, 0, .15, 1); }
-.smp-land[role="button"] { cursor: pointer; }
-@media (prefers-reduced-motion: reduce) { .smp-camera { transition: none; } }
-.smp-map .smp-land[role="button"]:focus { outline: none; }
-.smp-map .smp-land[role="button"]:focus-visible { stroke: var(--smp-ink); stroke-width: 2.5; }
-.smp-map .smp-land[role="button"]:focus-visible:not(:hover) { fill: var(--smp-focused); }
+.smp-camera {
+  transition: transform 850ms cubic-bezier(.35, 0, .15, 1);
+}
+
+.smp-land[role="button"] {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smp-camera {
+    transition: none;
+  }
+}
+
+.smp-map .smp-land[role="button"]:focus {
+  outline: none;
+}
+
+.smp-map .smp-land[role="button"]:focus-visible {
+  stroke: var(--smp-ink);
+  stroke-width: 2.5;
+}
+
+.smp-map .smp-land[role="button"]:focus-visible:not(:hover) {
+  fill: var(--smp-focused);
+}
 
 .smp-island-title {
-  display: flex; align-items: center; justify-content: center; height: 100%;
-  color: var(--smp-ink); font: 400 15px/1.3 'IM Fell English', Palatino, Georgia, serif;
-  text-shadow: 0 0 2px var(--smp-island), 0 1px 1px var(--smp-island);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--smp-ink);
+  font: 400 15px/1.3 'IM Fell English', Palatino, Georgia, serif;
+  text-shadow: var(--smp-label-title-shadow, 0 0 2px var(--smp-island), 0 1px 1px var(--smp-island));
 }
 
-.smp-map > svg { touch-action: none; }
-.smp-island-title.selected { font-size: 38px; }
+.smp-map>svg {
+  touch-action: none;
+}
+
+.smp-island-title.selected {
+  font-size: 38px;
+}
+
 .smp-island-title span {
-  display: inline-block; white-space: pre;
+  display: inline-block;
+  white-space: pre;
   transform: translateY(var(--arch)) rotate(var(--tilt));
 }
-@property --smp-opening { syntax: '<percentage>'; inherits: false; initial-value: 145%; }
+
+@property --smp-opening {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 145%;
+}
+
 .smp-labels--visible span {
   animation: smp-surface 950ms ease-out var(--delay) backwards;
 }
+
 @keyframes smp-surface {
-  from { --smp-opening: 0%; opacity: 0; filter: blur(2.4px); }
-  to { --smp-opening: 145%; opacity: 1; filter: blur(0); }
+  from {
+    --smp-opening: 0%;
+    opacity: 0;
+    filter: blur(2.4px);
+  }
+
+  to {
+    --smp-opening: 145%;
+    opacity: 1;
+    filter: blur(0);
+  }
 }
-.smp-labels--visible span { mask-image: radial-gradient(ellipse at center, black max(0%, calc(var(--smp-opening) - 22%)), transparent max(.1%, var(--smp-opening)));
+
+.smp-labels--visible span {
+  mask-image: radial-gradient(ellipse at center, black max(0%, calc(var(--smp-opening) - 22%)), transparent max(.1%, var(--smp-opening)));
 }
-.smp-labels--sinking span { opacity: 0; filter: blur(2px); transition: opacity 100ms, filter 100ms; }
-.smp-labels--hidden { visibility: hidden; }
-@media (prefers-reduced-motion: reduce) { .smp-labels--visible span { animation: none; } }
+
+.smp-labels--sinking span {
+  opacity: 0;
+  filter: blur(2px);
+  transition: opacity 100ms, filter 100ms;
+}
+
+.smp-labels--hidden {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smp-labels--visible span {
+    animation: none;
+  }
+}
 
 .smp-labels .smp-overview-name {
   font: 400 15px 'IM Fell English', Palatino, Georgia, serif;
   fill: var(--smp-ink);
 }
-.smp-labels--sinking .smp-overview-name { opacity: 0; }
-.smp-zooming .smp-camera { transition: none !important; }
+
+.smp-labels--sinking .smp-overview-name {
+  opacity: 0;
+}
+
+.smp-zooming .smp-camera {
+  transition: none !important;
+}
 
 
-.smp-outline-blend { pointer-events: none; animation: smp-outline-fade 260ms ease-out both; }
-@keyframes smp-outline-fade { from { opacity: 1; } to { opacity: 0; } }
-.smp-map { --folio-width: clamp(320px,35%,500px); }
-.smp-map.smp-reading > svg { width:100%; transform:translateX(calc(var(--folio-width) / -2)); }
-.smp-map > svg { transition:transform 520ms cubic-bezier(.2,.75,.2,1); }
+.smp-outline-blend {
+  pointer-events: none;
+  animation: smp-outline-fade 260ms ease-out both;
+}
+
+@keyframes smp-outline-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.smp-map {
+  --folio-width: clamp(320px, 35%, 500px);
+}
+
+.smp-map.smp-reading>svg {
+  width: 100%;
+  transform: translateX(calc(var(--folio-width) / -2));
+}
+
+.smp-map>svg {
+  transition: transform 520ms cubic-bezier(.2, .75, .2, 1);
+}
+
 @media(prefers-reduced-motion:reduce) {
-  .smp-map > svg {transition:none;}
+  .smp-map>svg {
+    transition: none;
+  }
 }
 
 /* Keep neighbouring place names level, like lettering on a chart. */
-.smp-neighbour span { transform:none; }
+.smp-neighbour span {
+  transform: none;
+}
+
 .smp-labels--visible .smp-neighbour span {
-  animation-delay:calc(110ms + var(--delay));
+  animation-delay: calc(110ms + var(--delay));
 }
 
-.smp-labels .smp-overview-name { transition:font-size 180ms ease, fill 180ms ease, opacity 100ms ease; }
-.smp-labels .smp-chosen { font-size:19px; fill:var(--smp-ink); }
+.smp-labels .smp-overview-name {
+  transition: font-size 180ms ease, fill 180ms ease, opacity 100ms ease;
+}
+
+.smp-labels .smp-chosen {
+  font-size: 19px;
+  fill: var(--smp-ink);
+}
+
 @media (prefers-reduced-motion:no-preference) {
-  .smp-labels--visible.smp-arrival-overview { animation:smp-ink 220ms ease-out; }
-  .smp-labels--visible.smp-arrival-island .smp-overview-name { animation:smp-ink 220ms 110ms backwards; }
+  .smp-labels--visible.smp-arrival-overview {
+    animation: smp-ink 220ms ease-out;
+  }
+
+  .smp-labels--visible.smp-arrival-island .smp-overview-name {
+    animation: smp-ink 220ms 110ms backwards;
+  }
 }
 
-@font-face { font-family:Allura; src:url('./fonts/Allura-Regular.ttf') format('truetype'); font-display:swap; }
+@font-face {
+  font-family: Allura;
+  src: url('./fonts/Allura-Regular.ttf') format('truetype');
+  font-display: swap;
+}
 
 /* Fade the whole label layer while any in-progress letter reveal continues. */
-.smp-labels.smp-departing { opacity:0; transition:opacity 200ms ease-out; animation:none; }
+.smp-labels.smp-departing {
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+  animation: none;
+}
 
 /* Make room for the folio without changing world coordinates. */
 @media (max-width: 700px) {
-  .smp-map.smp-reading > svg { transform: translateY(-27.5%); }
-  .smp-reading .smp-map-credit { bottom: calc(55% + 5px); }
+  .smp-map.smp-reading>svg {
+    transform: translateY(-27.5%);
+  }
+
+  .smp-reading .smp-map-credit {
+    bottom: calc(55% + 5px);
+  }
 }

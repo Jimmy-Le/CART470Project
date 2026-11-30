@@ -1,3 +1,11 @@
+/**
+ * Displays island names on the map.
+ * Manages label positioning, sizing, visibility, and animations.
+ *
+ * Adjusts labels according to the map zoom level
+ * and reduces overlapping labels to improve readability.
+ */
+
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
 function titleScale(zoom, baseline) {
@@ -37,7 +45,7 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
     let active = true;
     document.fonts.load('15px "IM Fell English"').then(() => {
       if (active) setFontReady(true);
-    }).catch(() => {});
+    }).catch(() => { });
     return () => { active = false; };
   }, []);
   const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady) : [],
@@ -54,11 +62,11 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   }), []);
   if (!showLabels) return null;
   return (
-        <g ref={layerRef} className={`smp-labels smp-labels--${phase === 'sinking' ? 'visible smp-departing' : phase} smp-arrival-${arrival}`} aria-hidden="true">
-          {labels.map(island => <g key={island.id} transform={`translate(${island.anchor[0]} ${island.anchor[1]})`}>
-            <g data-label-scale="" data-selected={island.id === selectedId || undefined}
-              transform={`scale(${(island.id === selectedId ? titleScale(zoom, focusZoom) : 1) / zoom})`}>
-            {island.id !== selectedId || arrival !== 'island' ? (
+    <g ref={layerRef} className={`smp-labels smp-labels--${phase === 'sinking' ? 'visible smp-departing' : phase} smp-arrival-${arrival}`} aria-hidden="true">
+      {labels.map(island => <g key={island.id} transform={`translate(${island.anchor[0]} ${island.anchor[1]})`}>
+        <g data-label-scale="" data-selected={island.id === selectedId || undefined}
+          transform={`scale(${(island.id === selectedId ? titleScale(zoom, focusZoom) : 1) / zoom})`}>
+          {island.id !== selectedId || arrival !== 'island' ? (
             <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '')} key={island.id}
               x="0" y="0"
               textAnchor="middle" dominantBaseline="central">{island.name}</text>
@@ -74,6 +82,6 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
               </div>
             </foreignObject>
           )}</g></g>)}
-        </g>
+    </g>
   );
 }

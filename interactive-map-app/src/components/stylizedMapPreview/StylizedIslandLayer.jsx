@@ -1,3 +1,11 @@
+/**
+ * Renders interactive islands using SVG paths.
+ * Handles island selection and interaction events.
+ *
+ * Island geometries are prepared before rendering,
+ * and visual styles are defined in stylizedMapPreview.css.
+ */
+
 export default function StylizedIslandLayer({ islands, onSelect }) {
   // Give each island its own path and ID so we can match it to backend data later.
   return (

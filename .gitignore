@@ -1,7 +1,4 @@
 node_modules/
-dist/
 .env
-.env.local
+google-drive-key.json
 *.log
-.DS_Store
-Thumbs.db

@@ -1,3 +1,6 @@
+//this file is about the camera movement of the map, including zooming and panning. It handles user interactions like mouse wheel, drag, and pinch gestures to update the camera position and zoom level. It also manages the transition between different camera states and ensures smooth animations during navigation.
+
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // React owns settled cameras. During a gesture only this hook writes the camera DOM.
@@ -79,7 +82,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       const dy = displayed.dy + (goal.dy - displayed.dy) * blend;
       cameraRef.current.style.transform = `translate(${dx}px, ${dy}px) scale(${zoom})`;
       callbacks.current.onCameraFrame(zoom);
-      displayed = {zoom, dx, dy};
+      displayed = { zoom, dx, dy };
       if (moving) frame = requestAnimationFrame(draw);
       else commit();
     }
@@ -121,15 +124,15 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       zoomAt(anchor, anchor, Math.exp(-pixels * (e.ctrlKey ? .012 : .002)), true);
     }
     function pair() {
-      const [a,b] = touches.values();
-      return { center: point((a.x+b.x)/2, (a.y+b.y)/2), span: Math.hypot(a.x-b.x,a.y-b.y) };
+      const [a, b] = touches.values();
+      return { center: point((a.x + b.x) / 2, (a.y + b.y) / 2), span: Math.hypot(a.x - b.x, a.y - b.y) };
     }
     let dragging = false;
     function down(e) {
       inverse = null;
       if (e.button !== 0 || touches.size >= 2) return;
       if (!touches.size) blockClick.current = 0;
-      touches.set(e.pointerId, {x:e.clientX, y:e.clientY});
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) {
         dragging = true;
         for (const id of touches.keys()) svg.setPointerCapture(id);
@@ -139,7 +142,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     function move(e) {
       const previous = touches.get(e.pointerId);
       if (!previous) return;
-      const next = {x:e.clientX, y:e.clientY};
+      const next = { x: e.clientX, y: e.clientY };
       if (!dragging) {
         if (Math.hypot(next.x - previous.x, next.y - previous.y) < 6) return;
         dragging = true;
@@ -171,7 +174,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       svg.classList.remove('smp-zooming');
     }
     cancelGesture.current = cancel;
-    svg.addEventListener('wheel', wheel, {passive:false});
+    svg.addEventListener('wheel', wheel, { passive: false });
     svg.addEventListener('pointerdown', down);
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);

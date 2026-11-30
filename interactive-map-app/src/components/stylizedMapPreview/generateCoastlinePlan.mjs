@@ -1,3 +1,13 @@
+/**
+ * Generates the coastline repair plan by comparing
+ * the boundaries of island and water geometries.
+ *
+ * Run this script offline to generate coastlinePlan.js.
+ * It does not need to run when the website is running.
+ *
+ * The original GeoJSON data remains unchanged.
+ */
+
 // Run from the app: node src/components/stylizedMapPreview/generateCoastlinePlan.mjs
 import fs from 'node:fs';
 import { fitProjection } from './mapGeometry.js';

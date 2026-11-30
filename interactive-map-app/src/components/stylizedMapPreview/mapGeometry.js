@@ -1,4 +1,6 @@
+// Convert GeoJSON geometry into SVG path data for the islands.
 // Some islands have more than one polygon. Treat both types the same way.
+
 export function polygons(geometry) {
   if (geometry.type === 'Polygon') return [geometry.coordinates];
   if (geometry.type === 'MultiPolygon') return geometry.coordinates;

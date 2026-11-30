@@ -1,0 +1,30 @@
+{
+  "kind": "Original procedural decorative paper; no geographic or depth data",
+  "license": "Original project-generated asset; no third-party texture used",
+  "size": [
+    512,
+    512
+  ],
+  "seed": 4701,
+  "contrast": 32,
+  "method": "Periodic fine tooth, short fibres, soft absorption; no nonlinear pigment clumps",
+  "weights": {
+    "tooth": 0.52,
+    "absorption": 0.17,
+    "broad": 0.03,
+    "fibers": 0.28
+  },
+  "fieldScalesPixels": {
+    "tooth": 0.6,
+    "absorption": 3.2,
+    "broad": 14,
+    "fiberLength": 4,
+    "fiberWidth": 0.55
+  },
+  "rendering": "Native-size CSS repeat; camera-linked translation, compensated zoom, one soft-light blend",
+  "sha256": "b1da447ba1b7dc4b22103ec68b44cc4216f4d74ff9a5eb731c593f1508857386",
+  "tools": {
+    "numpy": "1.26.4",
+    "pillow": "10.4.0"
+  }
+}
