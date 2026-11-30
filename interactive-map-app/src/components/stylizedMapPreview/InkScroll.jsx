@@ -34,6 +34,38 @@ export default function InkScroll() {
       if (!frame) frame = requestAnimationFrame(paint);
     }
     function scrub() { page.scrollTop = Number(input.value); }
+    // Touch and trackpads use native scrolling. A mouse can also grab the page.
+    let drag = null;
+    function startDrag(event) {
+      if (event.pointerType !== "mouse" || event.button !== 0 ||
+          page.scrollHeight <= page.clientHeight ||
+          event.target.closest("button,a,input,textarea,select,summary,label,audio,video,[role=button],[contenteditable=true]")) return;
+      drag = { id: event.pointerId, y: event.clientY, top: page.scrollTop, active: false };
+    }
+    function moveDrag(event) {
+      if (!drag || event.pointerId !== drag.id) return;
+      if (!(event.buttons & 1)) return endDrag();
+      const distance = event.clientY - drag.y;
+      if (!drag.active && Math.abs(distance) < 6) return;
+      if (!drag.active) {
+        page.setPointerCapture(drag.id);
+        page.classList.add("is-grabbing");
+        drag.active = true;
+      }
+      page.scrollTop = drag.top - distance;
+    }
+    function endDrag() {
+      if (drag && page.hasPointerCapture(drag.id)) page.releasePointerCapture(drag.id);
+      drag = null;
+      page.classList.remove("is-grabbing");
+    }
+    const events = new AbortController();
+    const options = { signal: events.signal };
+    page.addEventListener("pointerdown", startDrag, options);
+    window.addEventListener("pointermove", moveDrag, options);
+    window.addEventListener("pointerup", endDrag, options);
+    window.addEventListener("pointercancel", endDrag, options);
+    window.addEventListener("blur", endDrag, options);
     const observer = new ResizeObserver(schedule);
     observer.observe(page);
     for (const child of page.children) observer.observe(child);
@@ -47,6 +79,8 @@ export default function InkScroll() {
     input.addEventListener("input", scrub);
     paint();
     return () => {
+      events.abort();
+      endDrag();
       observer.disconnect();
       changes.disconnect();
       clearTimeout(settle);
