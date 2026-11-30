@@ -17,11 +17,11 @@ import { prepareBaseMapWater } from './baseMapCoastlines.js';
 import StylizedIslandLayer from './StylizedIslandLayer.jsx';
 import StylizedWaterLayer from './StylizedWaterLayer.jsx';
 import WatercolorShorelines from './WatercolorShorelines.jsx';
+import MapPaperLayer from './MapPaperLayer.jsx';
 import IslandFolio from './IslandFolio.jsx';
 import IslandLabelLayer from './IslandLabelLayer.jsx';
 import useMapCamera from './useMapCamera.js';
 import { createWaterCulling } from './mapCulling.js';
-import { createPaperMotion } from './paperMotion.js';
 import './stylizedMapPreview.css';
 
 // Vite reads these files as text, so turn them into objects first.
@@ -50,8 +50,6 @@ export default function StylizedMapPreview({
   const labelLayerRef = useRef(null);
   const waterCullingRef = useRef(null);
   const shorelineRef = useRef(null);
-  const paperRef = useRef(null);
-  const paperMotionRef = useRef(null);
   function finishReturn() {
     setReturnDetail(null);
     setFadeOutline(false);
@@ -70,7 +68,6 @@ export default function StylizedMapPreview({
     },
     onCameraFrame(zoom) {
       labelLayerRef.current?.updateCameraScale(zoom, navigation.focusZoom);
-      paperMotionRef.current?.update();
     },
   });
   const { camera, svgRef, cameraRef, phase, arrival, focusZoom } = navigation;
@@ -110,12 +107,6 @@ export default function StylizedMapPreview({
 
   useLayoutEffect(() => {
     if (!geometry) return;
-    const motion = createPaperMotion(svgRef.current, cameraRef.current, paperRef.current);
-    paperMotionRef.current = motion;
-    return () => { motion.destroy(); paperMotionRef.current = null; };
-  }, [geometry, svgRef, cameraRef]);
-  useLayoutEffect(() => {
-    if (!geometry) return;
     const culling = createWaterCulling(svgRef.current, cameraRef.current, geometry.waterBounds);
     waterCullingRef.current = culling;
     return () => { culling.destroy(); waterCullingRef.current = null; };
@@ -123,7 +114,6 @@ export default function StylizedMapPreview({
   useLayoutEffect(() => {
     // Keep complete water layers throughout gestures and outline transitions.
     waterCullingRef.current?.setPaused(phase !== 'visible' || returnDetail !== null);
-    paperMotionRef.current?.update();
   }, [camera, phase, returnDetail, folioOpen, geometry]);
 
   const feature = folioOpen && islands.features.find(f => f.properties.projectIslandId === selectedId);
@@ -174,11 +164,10 @@ export default function StylizedMapPreview({
           <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
             selectedId={selectedId} focusZoom={focusZoom} phase={phase}
             arrival={arrival} showLabels={showLabels} />
+          <MapPaperLayer width={WIDTH} height={HEIGHT} />
         </g>
       </svg>
 
-      {/* Paper follows camera movement without inheriting geographic enlargement. */}
-      <div ref={paperRef} className="smp-paper-grain" aria-hidden="true" />
       <a className="smp-map-credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
       {selectedId && phase === 'visible' && !folioOpen &&
         <button type="button" ref={exploreRef} className="smp-explore" onClick={() => setFolioOpen(true)}>

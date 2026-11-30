@@ -11,7 +11,8 @@
   --smp-blue: #6F8F96;
   --smp-water-wash-opacity: 0.82;
   --smp-paper-grain-opacity: 0.35;
-  --smp-paper-grain-size: 512px;
+  /* Smaller = finer grain; 128px = 25%, 256px = 50%, 512px = 100%. Reload after changing; paper still scales with the map. */
+  --smp-paper-grain-size: 128px;
   --smp-paper-grain-blend: soft-light;
   --smp-island: #E0D6BC;
   --smp-island-light: #E7DFC9;
@@ -48,13 +49,9 @@
   aspect-ratio: 14 / 9;
 }
 
-/* Later positioned UI paints above this non-interactive surface. */
+/* Inside the geographic camera, above labels; HTML UI and Folio stay outside. */
 .smp-paper-grain {
-  position: absolute;
-  inset: 0;
   pointer-events: none;
-  background: url('./textures/paper-grain.webp') repeat 0 0;
-  background-size: var(--smp-paper-grain-size) var(--smp-paper-grain-size);
   opacity: var(--smp-paper-grain-opacity);
   mix-blend-mode: var(--smp-paper-grain-blend);
 }
