@@ -147,7 +147,7 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
           <g aria-hidden="true">
             <path className="smp-detail-rule" d="M-33,9 L-19,0 H-9" />
             <path className="smp-detail-star" d="M0,-7 L1.8,-1.8 6,0 1.8,1.8 0,7 -1.8,1.8 -6,0 -1.8,-1.8 Z" />
-            <text className="smp-detail-name" x="12" y="5">Détail · {group.members.length} îles</text>
+            <text className="smp-overview-name" x="12" y="0" dominantBaseline="central">Détail · {group.members.length} îles</text>
           </g>
         </g>
       </g>)}
