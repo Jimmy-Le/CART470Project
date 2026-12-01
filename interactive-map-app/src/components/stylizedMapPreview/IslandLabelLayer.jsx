@@ -8,39 +8,67 @@
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 
+import { groupSmallIslands, regionLabels } from './islandGroups.js';
+
 function titleScale(zoom, baseline) {
   return Math.max(.32, Math.min(1.8, (zoom / baseline) ** .45));
 }
 
-function visibleLabels(records, zoom, selectedId, fontReady) {
-  const occupied = [];
+// The rendered coast paths contain straight M/L/Z segments. Cache their bounds
+// so label placement also accounts for the edge of a neighbouring large island.
+const coastCache = new WeakMap();
+function shoresFor(records) {
+  if (coastCache.has(records)) return coastCache.get(records);
+  const edges = [];
+  for (const island of records) {
+    let start, previous;
+    for (const match of island.path.matchAll(/([ML])(-?[\d.]+),(-?[\d.]+)|(Z)/g)) {
+      const point = match[4] ? start : [Number(match[2]), Number(match[3])];
+      if (match[1] === 'M') start = point;
+      else if (previous && point) edges.push([Math.min(previous[0], point[0]), Math.min(previous[1], point[1]),
+        Math.max(previous[0], point[0]), Math.max(previous[1], point[1])]);
+      previous = point;
+    }
+  }
+  coastCache.set(records, edges);
+  return edges;
+}
+
+function visibleLabels(records, zoom, selectedId, fontReady, groups, region) {
+  const edges = shoresFor(records);
+  const crossesCoast = (x, y, half) => edges.some(([left, top, right, bottom]) =>
+    left * zoom < x + half + 3 && right * zoom > x - half - 3 &&
+    top * zoom < y + 10 && bottom * zoom > y - 10);
   const priority = ['montreal', 'jesus', 'bizard', 'sainte-helene'];
   const rank = id => priority.includes(id) ? priority.indexOf(id) : priority.length;
   const context = document.createElement('canvas').getContext('2d');
   const family = fontReady ? '"IM Fell English", Palatino, Georgia, serif' : 'Palatino, Georgia, serif';
   context.font = `400 15px ${family}`;
-  const candidates = records.filter(island => island.anchor)
+  const memberIds = new Set(groups.flatMap(g => g.members.map(i => i.id)));
+  const expanded = new Set(region?.members);
+  const regionNames = regionLabels(records.filter(i => expanded.has(i.id)), zoom, name => context.measureText(name).width);
+  const reserved = [
+    ...groups.map(g => ({ x: g.x * zoom + 36, y: g.y * zoom, half: 76 })),
+    ...regionNames.map(i => ({ x: i.anchor[0] * zoom + i.dx, y: i.anchor[1] * zoom + i.dy, half: i.half })),
+  ];
+  const candidates = records.filter(island => island.anchor && !memberIds.has(island.id) && !expanded.has(island.id))
     .sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId) || rank(a.id) - rank(b.id));
-  if (selectedId) return candidates.filter(({ name, anchor: [x, y] }) => {
-      const half = context.measureText(name).width / 2 + 5;
-      if (occupied.some(box => Math.abs(box.y - y) * zoom < 20 && Math.abs(box.x - x) * zoom < box.half + half)) return false;
-      occupied.push({ x, y, half });
-      return true;
-    });
   const centered = [];
   const small = [];
   for (const island of candidates) {
     const [x, y] = island.anchor;
     const { left, right, top, bottom } = island.bounds;
     const half = context.measureText(island.name).width / 2;
-    const fits = Math.min(x - left, right - x) * zoom >= half + 2
+    const fits = island.id === selectedId || !crossesCoast(x * zoom, y * zoom, half) && Math.min(x - left, right - x) * zoom >= half + 2
       && Math.min(y - top, bottom - y) * zoom >= 9;
+    if (fits && reserved.some(b => Math.abs(b.x - x * zoom) < b.half + half + 6 && Math.abs(b.y - y * zoom) < 25)) continue;
     if (fits && centered.some(b => Math.abs(b.anchor[0] - x) * zoom < b.half + half + 6
       && Math.abs(b.anchor[1] - y) * zoom < 21)) continue;
     (fits ? centered : small).push({ ...island, half });
   }
   // Arrange in the same units as the counter-scaled SVG text.
   const boxes = centered.map(({ anchor: [x, y], half }) => ({ x: x * zoom, y: y * zoom, half }));
+  boxes.push(...reserved);
   const smallBounds = records.map(({ bounds: b }) => ({
     x: (b.left + b.right) * zoom / 2, y: (b.top + b.bottom) * zoom / 2,
     w: (b.right - b.left) * zoom / 2, h: (b.bottom - b.top) * zoom / 2,
@@ -55,8 +83,9 @@ function visibleLabels(records, zoom, selectedId, fontReady) {
     const before = Math.min(0, left - ax) * zoom - half - 10;
     // Try short callouts first, then diagonal placements in crowded channels.
     for (const [dx, dy] of [[0, below], [after, 0], [before, 0], [0, above],
-      [after, below], [before, below], [after, above], [before, above]]) {
+      [after, below], [before, below], [after, above], [before, above], [before, above - 18], [after, below + 18], [before, below + 18], [after, above - 18]]) {
       const x = ax * zoom + dx, y = ay * zoom + dy;
+      if (crossesCoast(x, y, half)) continue;
       if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < 21)) continue;
       if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
       boxes.push({ x, y, half });
@@ -64,7 +93,7 @@ function visibleLabels(records, zoom, selectedId, fontReady) {
       break;
     }
   }
-  return centered;
+  return [...centered, ...regionNames];
 }
 
 function letterStyle(index, length) {
@@ -76,7 +105,7 @@ function letterStyle(index, length) {
   };
 }
 
-export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels }) {
+export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect }) {
   const layerRef = useRef(null);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => {
@@ -86,8 +115,10 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
     }).catch(() => { });
     return () => { active = false; };
   }, []);
-  const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady) : [],
-    [records, zoom, selectedId, showLabels, fontReady]);
+  const groups = useMemo(() => showLabels && !region && !selectedId ? groupSmallIslands(records, zoom) : [],
+    [records, zoom, selectedId, showLabels, region]);
+  const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady, groups, region) : [],
+    [records, zoom, selectedId, showLabels, fontReady, groups, region]);
 
   // The camera calls this during gestures. React takes over again when movement settles.
   useImperativeHandle(ref, () => ({
@@ -98,9 +129,28 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
       }
     },
   }), []);
+  function activateWithKeyboard(event) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      event.currentTarget.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+  }
   if (!showLabels) return null;
   return (
-    <g ref={layerRef} className={`smp-labels smp-labels--${phase === 'sinking' ? 'visible smp-departing' : phase} smp-arrival-${arrival}`} aria-hidden="true">
+    <g ref={layerRef} className={`smp-labels smp-labels--${phase === 'sinking' ? 'visible smp-departing' : phase} smp-arrival-${arrival}`} >
+      {groups.map(group => <g key={group.members[0].id} transform={`translate(${group.x} ${group.y})`}>
+        <g className="smp-region-seal" data-label-scale="" transform={`scale(${1 / zoom})`}
+          role="button" tabIndex={phase === 'visible' ? 0 : -1} aria-label={`Afficher les ${group.members.length} îles`}
+          onClick={event => { event.stopPropagation(); onRegion(group.members.map(i => i.id), group.bounds); }}
+          onKeyDown={activateWithKeyboard}>
+          <rect x="-37" y="-27" width="152" height="58" fill="transparent" stroke="none" />
+          <g aria-hidden="true">
+            <path className="smp-detail-rule" d="M-33,9 L-19,0 H-9" />
+            <path className="smp-detail-star" d="M0,-7 L1.8,-1.8 6,0 1.8,1.8 0,7 -1.8,1.8 -6,0 -1.8,-1.8 Z" />
+            <text className="smp-detail-name" x="12" y="5">Détail · {group.members.length} îles</text>
+          </g>
+        </g>
+      </g>)}
       {labels.map(island => <g key={island.id} transform={`translate(${island.anchor[0]} ${island.anchor[1]})`}>
         <g data-label-scale="" data-selected={island.id === selectedId || undefined}
           transform={`scale(${(island.id === selectedId ? titleScale(zoom, focusZoom) : 1) / zoom})`}>
@@ -109,6 +159,15 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
             y2={island.dy - Math.sign(island.dy) * 9} />}
           {island.id !== selectedId || arrival !== 'island' ? (
             <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '')} key={island.id}
+              role={region?.members.includes(island.id) ? 'button' : undefined}
+              tabIndex={region?.members.includes(island.id) && phase === 'visible' ? 0 : undefined}
+              onKeyDown={activateWithKeyboard}
+              onClick={event => {
+                if (!region?.members.includes(island.id)) return;
+                event.stopPropagation();
+                const b = island.bounds;
+                onSelect(island.id, { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top });
+              }}
               x={island.dx ?? 0} y={island.dy ?? 0}
               textAnchor="middle" dominantBaseline="central">{island.name}</text>
           ) : (

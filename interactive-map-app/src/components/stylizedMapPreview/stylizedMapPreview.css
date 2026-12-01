@@ -404,21 +404,6 @@
   --folio-width: clamp(320px, 35%, 500px);
 }
 
-.smp-map.smp-reading>svg {
-  width: 100%;
-  transform: translateX(calc(var(--folio-width) / -2));
-}
-
-.smp-map>svg {
-  transition: transform 520ms cubic-bezier(.2, .75, .2, 1);
-}
-
-@media(prefers-reduced-motion:reduce) {
-  .smp-map>svg {
-    transition: none;
-  }
-}
-
 /* Keep neighbouring place names level, like lettering on a chart. */
 .smp-neighbour span {
   transform: none;
@@ -462,12 +447,10 @@
 
 /* Make room for the folio without changing world coordinates. */
 @media (max-width: 700px) {
-  .smp-map.smp-reading>svg {
-    transform: translateY(-27.5%);
-  }
+
 
   .smp-reading .smp-map-credit {
-    bottom: calc(55% + 5px);
+    bottom: calc(46% + 5px);
   }
 }
 
@@ -477,3 +460,25 @@
   stroke-opacity: 0.68;
   stroke-linecap: round;
 }
+
+.smp-region-seal {
+  fill: var(--smp-island, #e5d7b3);
+  stroke: var(--smp-ink, #514735);
+  stroke-width: 1;
+}
+
+.smp-labels--visible .smp-region-seal,
+.smp-labels--visible text[role="button"] {
+  pointer-events: all;
+  cursor: pointer;
+}
+
+.smp-region-seal .smp-detail-name { font: 17px 'IM Fell English', Georgia, serif; fill: var(--smp-ink); stroke: none; }
+.smp-detail-rule { fill: none; stroke: var(--smp-coast); stroke-width: .8; }
+.smp-detail-star { fill: #824d38; stroke: none; }
+.smp-map { -webkit-tap-highlight-color: transparent; }
+.smp-map[data-pointer-input] :focus { outline: none; }
+.smp-map[data-pointer-input] .ink-rail input:focus + i { outline: none; }
+.smp-region-seal:active .smp-detail-name,
+.smp-region-seal:focus-visible .smp-detail-name { text-decoration: underline; }
+.smp-labels .smp-overview-name { stroke-width: 2.2; stroke-opacity: .88; }

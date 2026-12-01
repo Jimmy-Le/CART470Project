@@ -32,6 +32,10 @@ const waterData = JSON.parse(waterSource);
 const WIDTH = 1400;
 const HEIGHT = 900;
 
+function detailAt(zoom) {
+  return zoom <= 2 ? .5 : zoom <= 8 ? .125 : zoom <= 32 ? .03 : 0;
+}
+
 export default function StylizedMapPreview({
   islands = islandData,
   water = waterData,
@@ -39,11 +43,15 @@ export default function StylizedMapPreview({
   showLabels = true,
   presentationOnly = false,
 }) {
-  const [folioOpen, setFolioOpen] = useState(false);
+  const [folioState, setFolioState] = useState("closed");
+  const folioOpen = folioState !== "closed";
   const landFillId = `island-fill-${useId().replaceAll(':', '')}`;
   const exploreRef = useRef(null);
   function closeFolio() {
-    setFolioOpen(false);
+    setFolioState("closing");
+  }
+  function finishClosing() {
+    setFolioState("closed");
     requestAnimationFrame(() => exploreRef.current?.focus({ preventScroll: true }));
   }
 
@@ -106,6 +114,7 @@ export default function StylizedMapPreview({
 
 
 
+  const [flightDetail, setFlightDetail] = useState(null);
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
@@ -120,7 +129,8 @@ export default function StylizedMapPreview({
     width: WIDTH, height: HEIGHT,
     hasMap: Boolean(islands.features.length),
     onSelectionChange: setSelectedId,
-    onNavigationStart() {
+    onNavigationStart(targetZoom) {
+      setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
       waterCullingRef.current?.showAll();
       shorelineRef.current?.showAll();
       finishReturn();
@@ -145,7 +155,7 @@ export default function StylizedMapPreview({
   }, [zoomLevel]);
   // This offline asset belongs to the bundled geography and its fitted projection.
   const texturedWater = islands === islandData && water === waterData;
-  const detail = zoomLevel <= 2 ? .5 : zoomLevel <= 8 ? .125 : zoomLevel <= 32 ? .03 : 0;
+  const detail = detailAt(zoomLevel);
   // Reuse each detail level instead of rebuilding paths while navigating.
   const geometry = useMemo(() => {
     if (!islands.features.length) return null;
@@ -172,7 +182,7 @@ export default function StylizedMapPreview({
     }
     return geometry.cache.get(tolerance);
   }
-  const renderedDetail = returnDetail !== null && !fadeOutline ? returnDetail : detail;
+  const renderedDetail = returnDetail !== null && !fadeOutline ? returnDetail : Math.min(detail, flightDetail ?? detail);
   const map = geometryAt(renderedDetail);
   const previousMap = fadeOutline && returnDetail !== null ? geometryAt(returnDetail) : null;
 
@@ -192,15 +202,17 @@ export default function StylizedMapPreview({
 
   const zoom = camera?.zoom ?? 1;
   function selectIsland(id, bounds) {
-    setFolioOpen(false);
+    setFolioState("closed");
     navigation.focusIsland(id, bounds);
   }
   function resetCamera() {
-    setFolioOpen(false);
+    setFolioState("closed");
     navigation.resetCamera();
   }
   return (
-    <figure onKeyDownCapture={e => {
+    <figure onPointerDownCapture={e => { e.currentTarget.dataset.pointerInput = ''; }}
+      onKeyDownCapture={e => {
+      delete e.currentTarget.dataset.pointerInput;
       if (e.key === 'Escape' && folioOpen) { e.stopPropagation(); closeFolio(); }
     }} className={`smp-map ${folioOpen ? 'smp-reading' : ''} ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
       <svg ref={svgRef} onClickCapture={navigation.captureClick} onClick={event => { if (!event.target.closest("[data-island-id]")) resetCamera(); }}
@@ -240,6 +252,7 @@ export default function StylizedMapPreview({
 
 
           <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
+            region={camera?.region} onRegion={navigation.focusRegion} onSelect={selectIsland}
             selectedId={selectedId} focusZoom={focusZoom} phase={phase}
             arrival={arrival} showLabels={showLabels} />
         </g>
@@ -247,10 +260,10 @@ export default function StylizedMapPreview({
 
       <a className="smp-map-credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
       {selectedId && phase === 'visible' && !folioOpen &&
-        <button type="button" ref={exploreRef} className="smp-explore" onClick={() => setFolioOpen(true)}>
+        <button type="button" ref={exploreRef} className="smp-explore" onClick={() => setFolioState("open")}>
           Explorer l’île <span aria-hidden="true">↗</span>
         </button>}
-      {feature && <IslandFolio feature={feature} islands={islands} water={water} onClose={closeFolio} />}
+      {feature && <IslandFolio feature={feature} islands={islands} water={water} closing={folioState === "closing"} onClosed={finishClosing} onClose={closeFolio} />}
     </figure>
   );
 }

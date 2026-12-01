@@ -1,11 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import InkScroll from "./InkScroll.jsx";
 import IslandChart from "./IslandChart.jsx";
 import "./islandFolio.css";
 import { useDatabase } from "../Database.jsx";
 import IslandFolioConnections from "./IslandFolioConnections.jsx";
 
-export default function IslandFolio({ feature, islands, water, onClose }) {
+export default function IslandFolio({ feature, islands, water, closing, onClosed, onClose }) {
+  const panelRef = useRef(null);
+  useLayoutEffect(() => {
+    if (!closing) return;
+    let active = true;
+    const motion = panelRef.current.getAnimations().filter(a => a.transitionProperty === 'transform');
+    Promise.allSettled(motion.map(a => a.finished)).then(() => {
+      if (active) onClosed();
+    });
+    return () => { active = false; };
+  }, [closing, onClosed]);
   const closeButtonRef = useRef(null);
   useEffect(() => {
     closeButtonRef.current?.focus({ preventScroll: true });
@@ -51,14 +61,6 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
     FR: "Île non-disponible",
   };
 
-  if (!islandEnabled) {
-    return (
-      <aside className="smp-folio" aria-labelledby="smp-folio-title">
-        <p className="text-center">{unavailable[lang]}</p>
-      </aside>
-    );
-  }
-
   //get the descrciption from th database for the specific island
   let islandDescription;
 
@@ -77,7 +79,7 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
   let databaseConnections;
   if (loading) {
     databaseConnections = [];
-  } else if (databaseIsland[lang].connections) {
+  } else if (databaseIsland?.[lang]?.connections) {
     databaseConnections = databaseIsland[lang].connections;
   } else {
     databaseConnections = [];
@@ -85,7 +87,7 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
 
   return (
     <>
-    <aside className="smp-folio" aria-labelledby="smp-folio-title">
+    <aside ref={panelRef} data-closing={closing || undefined} className="smp-folio" aria-labelledby="smp-folio-title">
       {/* -------TOP NAV BAR------ */}
       <div className="smp-folio-top">
         <i>Archipel d’Hochelaga</i>
@@ -95,6 +97,8 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
       </div>
       {/* Island Name as title and subtitle? */}
       <h2 id="smp-folio-title">{feature.properties.projectName}</h2>
+      {!islandEnabled && <p role="status">{loading ? "Chargement…" : unavailable[lang]}</p>}
+      {islandEnabled && <>
       {feature.properties.projectIslandId === "deslauriers" && (
         <i lang="en">Seagull Island</i>
       )}
@@ -136,6 +140,7 @@ export default function IslandFolio({ feature, islands, water, onClose }) {
           />
         );
       })}
+      </>}
     </aside>
     <InkScroll />
     </>

@@ -51,7 +51,23 @@
     #f3e9d1 88%,
     #e8dbbb
   );
-  animation: smp-unfold 480ms cubic-bezier(0.18, 0.75, 0.22, 1) both;
+  --folio-away: translateX(104%) rotate(2deg);
+  transform-origin: right center;
+  transform: none;
+  transition: transform 720ms cubic-bezier(.38, .05, .17, 1);
+}
+@starting-style {
+  .smp-folio { transform: var(--folio-away); }
+}
+.smp-folio[data-closing] {
+  transform: var(--folio-away);
+  transition: transform 430ms cubic-bezier(.45,.02,.78,.5);
+}
+.smp-folio[data-closing] + .ink-rail { visibility: hidden; }
+.smp-folio + .ink-rail { animation: smp-ink 240ms 510ms backwards; }
+@media (prefers-reduced-motion:reduce) {
+  .smp-folio, .smp-folio[data-closing] { transition: none; }
+  .smp-folio + .ink-rail { animation: none; }
 }
 .smp-folio-top {
   display: flex;
@@ -114,21 +130,12 @@
 .smp-folio-copy {
   animation: smp-ink 320ms 170ms backwards;
 }
-@keyframes smp-unfold {
-  from {
-    transform: translateX(100%);
-  }
-}
-@keyframes smp-rise {
-  from {
-    transform: translateY(100%);
-  }
-}
 @media (max-width: 700px) {
   .smp-folio {
     width: 100%;
-    top: 45%;
-    animation-name: smp-rise;
+    top: 54%;
+    --folio-away: translateY(104%) rotate(-1deg);
+    transform-origin: center bottom;
     clip-path: polygon(
       0 2px,
       19% 4px,
@@ -199,7 +206,7 @@
 }
 @media (prefers-reduced-motion:reduce) { .ink-rail i::after { transform:none; transition:none; } }
 @media (forced-colors:active) { .ink-scroll-page { scrollbar-width:auto; } .ink-scroll-page::-webkit-scrollbar { display:block; } .ink-rail { display:none; } }
-@media (max-width:700px) { .ink-rail { top:calc(45% + 12px); } }
+@media (max-width:700px) { .ink-rail { top:calc(54% + 12px); } }
 
 .ink-scroll-page { touch-action: pan-y pinch-zoom; overscroll-behavior-y: contain; }
 @media (any-pointer: fine) {

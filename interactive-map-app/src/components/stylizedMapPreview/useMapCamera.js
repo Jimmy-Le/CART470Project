@@ -15,6 +15,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
   const cameraRef = useRef(null);
   const timer = useRef(null);
   const destination = useRef(null);
+  const region = useRef(null);
   const cancelGesture = useRef(null);
   const callbacks = useRef(null);
   useLayoutEffect(() => {
@@ -95,6 +96,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       const zoom = Math.max(1, Math.min(2048, prev.zoom * factor));
       const ratio = zoom / prev.zoom;
       const camera = {
+        region: zoom > (region.current?.overviewZoom ?? Infinity) * 1.15 ? region.current : null,
         id: destination.current, manual: true, zoom,
         dx: Math.max(width * (.7 - zoom), Math.min(width * .3, to.x - (from.x - prev.dx) * ratio)),
         dy: Math.max(height * (.7 - zoom), Math.min(height * .3, to.y - (from.y - prev.dy) * ratio)),
@@ -185,7 +187,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
   // Keep the existing departure and arrival timing for click navigation.
   function moveTo(next) {
     const id = next?.id ?? null;
-    if (destination.current === id && !gestureCamera.current && !next) return;
+    if (destination.current === id && !gestureCamera.current && !region.current && !next) return;
     cancelAnimationFrame(flight.current);
     const current = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
     const target = next ?? { zoom: 1, dx: 0, dy: 0 };
@@ -210,7 +212,8 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     cancelGesture.current?.();
     svgRef.current?.classList.remove('smp-zooming');
     gestureCamera.current = null;
-    callbacks.current.onNavigationStart();
+    callbacks.current.onNavigationStart(next?.zoom);
+    region.current = next?.region ?? null;
     destination.current = id;
     clearTimeout(timer.current);
     if (quiet && next) {
@@ -251,11 +254,11 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       flight.current = requestAnimationFrame(draw);
     }, 210);
   }
-  function focusIsland(id, bounds) {
-    if (id === destination.current) return;
+  function focusBounds(id, bounds, region = null) {
+    if (id && id === destination.current) return;
     const zoom = Math.min(2048, 0.62 * Math.min(width / bounds.width, height / bounds.height));
     moveTo({
-      id, zoom,
+      id, region, zoom,
       dx: width / 2 - (bounds.x + bounds.width / 2) * zoom,
       dy: height / 2 - (bounds.y + bounds.height / 2) * zoom,
     });
@@ -265,7 +268,8 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
   const dx = camera?.dx ?? 0;
   const dy = camera?.dy ?? 0;
   return {
-    camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland,
+    camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland: focusBounds,
+    focusRegion: (members, bounds) => focusBounds(null, bounds, { members, overviewZoom: zoom }),
     resetCamera: () => moveTo(null),
     captureClick(event) {
       if (performance.now() < blockClick.current) event.stopPropagation();
