@@ -9,7 +9,7 @@
  * Also manages the opening and closing of IslandFolio.
  */
 
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import islandSource from './data/hochelaga-target-islands-filtered.geojson?raw';
 import waterSource from './data/hochelaga-water-preview-v2.geojson?raw';
 import { fitProjection, mapRecords } from './mapGeometry.js';
@@ -23,6 +23,8 @@ import IslandLabelLayer from './IslandLabelLayer.jsx';
 import useMapCamera from './useMapCamera.js';
 import { createWaterCulling } from './mapCulling.js';
 import './stylizedMapPreview.css';
+import findIslandConnections from './findIslandConnections.js';
+import IslandConnectionLayer from './IslandConnectionLayer.jsx';
 
 // Vite reads these files as text, so turn them into objects first.
 const islandData = JSON.parse(islandSource);
@@ -44,7 +46,66 @@ export default function StylizedMapPreview({
     setFolioOpen(false);
     requestAnimationFrame(() => exploreRef.current?.focus({ preventScroll: true }));
   }
+
+
+
+  /**
+   * Load island connections from the backend when the selected island changes.
+   * The connections are stored in the `connections` state variable.
+   * The `findIslandConnections` function is called to retrieve the connections.
+   * If no island is selected, the connections are cleared.
+   * If an error occurs during the fetch, it is logged to the console.
+   */
+
+  // Store the ID of the currently selected island
   const [selectedId, setSelectedId] = useState(null);
+
+  // Store connection data returned by findIslandConnections.js
+  const [connections, setConnections] = useState([]);
+
+  // Reload connection data whenever the selected island changes
+  useEffect(() => {
+
+    let cancelled = false;
+
+    // Clear the previous island's connections
+    setConnections([]);
+
+    // Asynchronously retrieve connection data
+    async function loadConnections() {
+
+      try {
+
+        // Pass the selected island ID to the backend data retrieval function
+        // Wait until the connection array is returned
+        const result = await findIslandConnections(selectedId);
+
+        if (!cancelled) {
+          setConnections(result);
+        }
+
+      } catch (error) {
+
+        // Report errors if connection data cannot be retrieved
+        if (!cancelled) {
+          console.error("Failed to load connections:", error);
+        }
+      }
+    }
+
+    // Start retrieving connection data
+    loadConnections();
+
+    // Invalidate the previous request when the selected island changes
+    // or when the map component is unmounted
+    return () => {
+      cancelled = true;
+    };
+
+  }, [selectedId]); // Run again whenever selectedId changes
+
+
+
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
@@ -161,15 +222,23 @@ export default function StylizedMapPreview({
           {texturedWater && <WatercolorShorelines islands={map.records} waterPaths={map.waterPaths}
             cameraSnapshot={camera} controllerRef={shorelineRef}
             paused={phase !== 'visible' || returnDetail !== null} />}
+
+
           <StylizedIslandLayer islands={map.records} onSelect={selectIsland} />
           {previousMap && <g className="smp-outline-blend" aria-hidden="true" pointerEvents="none"
             onAnimationEnd={event => { if (event.target === event.currentTarget) finishReturn(); }}>
             <rect className="smp-context" width={WIDTH} height={HEIGHT} />
+
             <StylizedWaterLayer paths={previousMap.waterPaths} textured={texturedWater} />
             {previousMap.records.map(island => <path key={island.id} d={island.path}
               fillRule="evenodd" className="smp-land" style={{ pointerEvents: 'none' }} vectorEffect="non-scaling-stroke" />)}
           </g>}
+
+          <IslandConnectionLayer connections={connections} islands={map.records} />
+
           <MapPaperLayer controllerRef={paperRef} width={WIDTH} height={HEIGHT} />
+
+
           <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
             selectedId={selectedId} focusZoom={focusZoom} phase={phase}
             arrival={arrival} showLabels={showLabels} />
