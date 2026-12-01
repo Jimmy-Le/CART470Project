@@ -1,0 +1,18 @@
+.smp-river-names text { font-family: Georgia, serif; font-style: normal; font-weight: 400; fill: #223f43; stroke: #e6e2ce; stroke-width: 1.15px; stroke-linejoin: round; paint-order: stroke fill; }
+.smp-zooming .smp-river-names { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .smp-river-names { animation: smp-river-appear 280ms ease-out; }
+  @keyframes smp-river-appear { from { opacity: 0; } }
+}
+.smp-chart-menu { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); color: #594b37; font: 16px 'IM Fell English', Georgia, serif; }
+.smp-chart-menu { display: grid; justify-items: center; }
+.smp-chart-menu button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; }
+.smp-chart-menu .smp-compass-dial { width: clamp(65px,6.5vw,94px); touch-action: none; user-select: none; cursor: grab; }
+.smp-compass-dial:active { cursor: grabbing; }
+.smp-compass-dial svg { display: block; width: 100%; }
+.smp-compass-needle { transition: transform 260ms ease-out; }
+.smp-bearing { display: flex; align-items: center; background: #e8dec8; border-bottom: 1px solid #948265; }
+.smp-bearing a { color: inherit; min-width: 6em; text-align: center; text-decoration: none; padding: 6px 0; }
+.smp-bearing button { min-height: 32px; min-width: 25px; font-size: 22px; }
+.smp-chart-menu :focus-visible { outline: 2px dotted #704e37; }
+@media (prefers-reduced-motion: reduce) { .smp-compass-needle { transition: none; } }
