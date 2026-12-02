@@ -23,7 +23,7 @@ import { fitProjection, mapRecords } from "./mapGeometry.js";
 import { prepareBaseMapWater } from "./baseMapCoastlines.js";
 import StylizedIslandLayer from "./StylizedIslandLayer.jsx";
 import StylizedWaterLayer from "./StylizedWaterLayer.jsx";
-import WatercolorShorelines, { warmShoreOutlines } from "./WatercolorShorelines.jsx";
+import WatercolorShorelines from "./WatercolorShorelines.jsx";
 import RiverNames from "./RiverNames.jsx";
 import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
 import { ChartMargins } from "./ChartMarginalia.jsx";
@@ -148,6 +148,7 @@ export default function StylizedMapPreview({
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
+  const shoreRef = useRef(null);
   const labelLayerRef = useRef(null);
   const waterCullingRef = useRef(null);
   function finishReturn() {
@@ -159,15 +160,10 @@ export default function StylizedMapPreview({
     height: HEIGHT,
     hasMap: Boolean(islands.features.length),
     onSelectionChange: setSelectedId,
-    onNavigationStart(targetZoom, clickFlight = false) {
+    onNavigationStart(targetZoom) {
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
       waterCullingRef.current?.showAll();
       finishReturn();
-      // Click flights reveal the shore slowly when they land; gestures keep
-      // the short fade. Written straight to the DOM so a gesture start does
-      // not cause an extra React render.
-      const svg = navigation.svgRef.current;
-      if (svg) svg.dataset.shoreReveal = clickFlight ? "ripple" : "fade";
     },
     onOverviewReturn() {
       if (renderedDetail < 0.5) setReturnDetail(renderedDetail);
@@ -177,6 +173,8 @@ export default function StylizedMapPreview({
     },
     onCameraFrame(zoom) {
       paperRef.current?.updateZoom(zoom);
+      // Engraved waterlines follow the live zoom; they are never hidden.
+      shoreRef.current?.updateZoom(zoom);
       labelLayerRef.current?.updateCameraScale(zoom, navigation.focusZoom);
     },
   });
@@ -221,7 +219,6 @@ export default function StylizedMapPreview({
       const tolerance = levels.shift();
       if (tolerance === undefined) return;
       const level = geometryAt(tolerance);
-      warmShoreOutlines(level.waterPaths);
       warmLabelShores(level.records);
       handle = requestIdle(warmNextLevel);
     });
@@ -337,10 +334,8 @@ export default function StylizedMapPreview({
           style={navigation.cameraStyle}
         >
           <StylizedWaterLayer paths={map.waterPaths} textured={texturedWater} />
-          {/* Halo + coast waterlines; skipped entirely while the camera moves. */}
-          {texturedWater && <WatercolorShorelines islands={map.records} waterPaths={map.waterPaths}
-            waterBounds={geometry.waterBounds} zoom={zoom}
-            moving={phase !== 'visible' || returnDetail !== null} />}
+          {/* Fixed engraved waterlines; they zoom with the map and are never hidden. */}
+          {texturedWater && <WatercolorShorelines controllerRef={shoreRef} zoom={zoom} />}
 
 
           <StylizedIslandLayer islands={map.records} onSelect={selectIsland} />
