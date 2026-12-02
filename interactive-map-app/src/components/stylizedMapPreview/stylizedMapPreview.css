@@ -81,12 +81,14 @@
 .smp-map > svg {
   --smp-shore-strength: 1;
   --smp-shore-width: 2.6;
-  --smp-shore-ink: #2E4447;
+  /* Ring ink: a deeper tone of the water rather than near-black. */
+  --smp-shore-ink: #46676B;
 }
 .smp-shorelines { pointer-events: none; --smp-shore-band: calc(var(--smp-shore-width) * var(--smp-shore-scale)); }
-.smp-shore-diffuse { stroke: #9DB3B1; stroke-width: calc(22px * var(--smp-shore-band)); stroke-opacity: calc(.15 * var(--smp-shore-strength)); }
-.smp-shore-wash { stroke: #C6D2CD; stroke-width: calc(10px * var(--smp-shore-band)); stroke-opacity: calc(.32 * var(--smp-shore-strength)); }
-.smp-shore-bloom { stroke: #E8E3D4; stroke-width: calc(4.2px * var(--smp-shore-band)); stroke-opacity: calc(.56 * var(--smp-shore-strength)); }
+/* Halo colours stay close to the water so it reads as a soft wash, not a white rim. */
+.smp-shore-diffuse { stroke: #8FA8A8; stroke-width: calc(18px * var(--smp-shore-band)); stroke-opacity: calc(.12 * var(--smp-shore-strength)); }
+.smp-shore-wash { stroke: #A9BEBC; stroke-width: calc(8px * var(--smp-shore-band)); stroke-opacity: calc(.22 * var(--smp-shore-strength)); }
+.smp-shore-bloom { stroke: #C9D3CC; stroke-width: calc(3.2px * var(--smp-shore-band)); stroke-opacity: calc(.32 * var(--smp-shore-strength)); }
 .smp-shore-rings { fill: var(--smp-shore-ink); opacity: var(--smp-shore-strength); }
 
 /* Performance: never repaint the clip/mask-heavy shore layer while the camera

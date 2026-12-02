@@ -30,10 +30,11 @@ export const landmarks = [
 // Engraved waterlines around every coast, drawn by WatercolorShorelines.jsx.
 // distance: screen pixels from the coast at overview (spreads a little when zoomed in)
 // opacity: ink strength of the ring; reveal: first zoom level that shows it.
+// Reveal > 1 keeps the overview (main page) free of waterlines.
 export const shoreLines = [
-  { distance: 3.6, opacity: .55, reveal: 1 },
-  { distance: 7.4, opacity: .34, reveal: 1 },
-  { distance: 12, opacity: .2, reveal: 1.8 },
+  { distance: 3.6, opacity: .4, reveal: 1.5 },
+  { distance: 7.4, opacity: .24, reveal: 1.5 },
+  { distance: 12, opacity: .13, reveal: 1.8 },
 ];
 
 export const landNames = [
