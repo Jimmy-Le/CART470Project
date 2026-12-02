@@ -96,7 +96,9 @@ export default function StylizedMapPreview({
 
   // Store the ID of the currently selected island
   const [selectedId, setSelectedId] = useState(null);
-  const [islandSelectionCount, setIslandSelectionCount] = useState(0);
+  // The title cartouche belongs to the overview: hidden by the first zoom,
+  // drag or click, shown again once the map is back at the overview.
+  const [guideDismissed, setGuideDismissed] = useState(false);
 
   // Store connection data returned by findIslandConnections.js
   const [connections, setConnections] = useState([]);
@@ -161,6 +163,7 @@ export default function StylizedMapPreview({
     hasMap: Boolean(islands.features.length),
     onSelectionChange: setSelectedId,
     onNavigationStart(targetZoom) {
+      setGuideDismissed(true);
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
       waterCullingRef.current?.showAll();
       finishReturn();
@@ -179,6 +182,11 @@ export default function StylizedMapPreview({
     },
   });
   const { camera, svgRef, cameraRef, phase, arrival, focusZoom } = navigation;
+  // A null camera only follows a return to the overview (click on open
+  // water) or the first load, so bring the cartouche back once it settles.
+  useEffect(() => {
+    if (!camera && phase === "visible") setGuideDismissed(false);
+  }, [camera, phase]);
   const zoomLevel = camera?.zoom ?? 1;
   useLayoutEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -281,8 +289,6 @@ export default function StylizedMapPreview({
 
   const zoom = camera?.zoom ?? 1;
   function selectIsland(id, bounds) {
-    // Count repeat selections of the same island as well.
-    setIslandSelectionCount((count) => count + 1);
     setFolioState("closed");
     navigation.focusIsland(id, bounds);
   }
@@ -354,7 +360,6 @@ export default function StylizedMapPreview({
             <MapOrnamentLayer project={geometry.project} zoom={zoom} islands={map.records}
               features={islands.features} selectedId={selectedId} />}
 
-          <MapGuide selectionCount={islandSelectionCount} hidden={folioOpen} />
           <MapPaperLayer
             controllerRef={paperRef}
             width={WIDTH}
@@ -381,6 +386,7 @@ export default function StylizedMapPreview({
       </svg>
 
       {presentationOnly && <ChartMargins />}
+      <MapGuide dismissed={guideDismissed} />
       {((selectedId && phase === "visible" && !folioOpen) ||
         exploreLeaving) && (
         <button

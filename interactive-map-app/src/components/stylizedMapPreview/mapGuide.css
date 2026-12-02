@@ -15,67 +15,82 @@
   inherits: false;
   initial-value: 145%;
 }
-.mg-placement { --mg-top: 115px; --mg-left: 145px; }
-.mg-guide {
+
+/* Title cartouche (MapGuide.jsx): shown on the overview, fades out on the
+   first zoom, drag or click and returns with the overview. */
+.mg-cartouche {
   --mg-ink: #4B4338;
   --mg-accent: #A25940;
-  --mg-size: 72px;
-  --mg-title: clamp(28px, 3.2vw, 36px);
-  --mg-body: 19px;
-  --mg-dismiss: 15px;
-  --mg-exit: 180ms;
   --mg-enter: 950ms;
-  --mg-ease: ease-out;
-  position: relative;
+  --mg-leave: 420ms;
+  position: absolute;
+  top: clamp(16px, 5vh, 56px);
+  left: clamp(16px, 4.5vw, 88px);
+  width: clamp(280px, 23vw, 420px);
+  aspect-ratio: 440 / 214;
+  container-type: inline-size;
   pointer-events: none;
   color: var(--mg-ink);
-  font: var(--mg-body)/1.4 'Map Guide Fell', Georgia, serif;
+  text-align: center;
+  z-index: 1;
 }
-.mg-guide button { background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-.mg-guide button:not([inert]) { pointer-events: auto; }
-.mg-guide .mg-copy, .mg-guide .mg-emblem {
-  opacity: 0;
-  transition: opacity var(--mg-exit) var(--mg-ease);
+.smp-reading .mg-cartouche { display: none; }
+
+.mg-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.mg-paper { fill: url(#mg-paper-tone); fill-opacity: .78; }
+.mg-line { fill: none; stroke: var(--mg-ink); stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.mg-line--heavy { stroke-width: 1.5; }
+.mg-line--hair { stroke-width: .6; stroke-opacity: .7; }
+
+.mg-text {
+  position: absolute;
+  inset: 15% 8% 14%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
-.mg-guide[data-expanded=true] .mg-copy, .mg-guide[data-expanded=false] .mg-emblem {
-  opacity: 1;
-  transition-delay: var(--mg-exit);
+.mg-cartouche p, .mg-cartouche h2 { margin: 0; color: inherit; letter-spacing: normal; }
+.mg-kicker {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  font: 400 3.4cqw/1.5 'Map Guide Fell', Georgia, serif;
+  text-transform: uppercase;
+  letter-spacing: .32em !important;
+  opacity: .8;
 }
-.mg-guide .mg-copy { font: italic 500 var(--mg-body)/1.55 'Map Guide Garamond', Palatino, Georgia, serif; }
-.mg-guide .mg-word { white-space: nowrap; }
-.mg-guide .mg-letter {
-  display: inline-block;
+.mg-kicker > span:not(.mg-kicker-rule) { margin-right: -.32em; }
+.mg-kicker-rule { width: 5cqw; height: 0; border-top: 1px solid currentColor; opacity: .7; }
+.mg-title {
+  margin-top: 2.2cqw !important;
+  font: 400 8cqw/1.05 'Map Guide Fell', Palatino, Georgia, serif;
+  white-space: nowrap;
 }
-.mg-guide[data-expanded=true] .mg-letter {
-  animation: mg-surface var(--mg-enter) var(--mg-ease) calc(var(--mg-exit) + var(--mg-delay)) backwards;
-  mask-image: radial-gradient(ellipse, black max(0%, calc(var(--mg-opening) - 22%)), transparent max(.1%, var(--mg-opening)));
+.mg-rule { display: block; width: 34%; height: 0; border-top: 1px solid currentColor; opacity: .75; margin: 3cqw 0 2.6cqw; }
+.mg-hint { font: italic 500 4.9cqw/1.25 'Map Guide Garamond', Palatino, Georgia, serif; white-space: nowrap; }
+.mg-word { white-space: nowrap; }
+.mg-letter { display: inline-block; padding-top: .2em; margin-top: -.2em; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Frame inks in first, then the lettering surfaces letter by letter. */
+  .mg-frame { animation: mg-ink 700ms ease-out 150ms backwards; }
+  .mg-rule, .mg-kicker-rule { animation: mg-ink 500ms ease-out 700ms backwards; }
+  .mg-letter {
+    animation: mg-surface var(--mg-enter) ease-out calc(350ms + var(--mg-delay)) backwards;
+    mask-image: radial-gradient(ellipse, black max(0%, calc(var(--mg-opening) - 22%)), transparent max(.1%, var(--mg-opening)));
+  }
+  .mg-hint .mg-letter { animation-delay: calc(900ms + var(--mg-delay)); }
+  .mg-cartouche.is-leaving { animation: mg-leave var(--mg-leave) ease-in forwards; }
 }
+@media (prefers-reduced-motion: reduce) {
+  .mg-cartouche.is-leaving { display: none; }
+}
+@keyframes mg-ink { from { opacity: 0; } }
 @keyframes mg-surface {
   from { --mg-opening: 0%; opacity: 0; filter: blur(2.4px); }
   to { --mg-opening: 145%; opacity: 1; filter: blur(0); }
 }
-.mg-guide { text-align: left; letter-spacing: normal; }
-.mg-guide h2, .mg-guide p { font: inherit; color: inherit; letter-spacing: inherit; }
-.mg-guide h2 { margin: 0 0 .5em; font-size: var(--mg-title); line-height: 1.2; }
-.mg-guide p { margin: .55em 0; }
-.mg-guide .mg-copy button { font-size: var(--mg-dismiss); text-decoration: underline; text-underline-offset: .2em; }
-.mg-guide .mg-emblem { position: absolute; inset: 0 auto auto 0; width: var(--mg-size); height: var(--mg-size); transition-property: opacity, color; }
-.mg-guide .mg-emblem:is(:hover,:focus-visible) { color: var(--mg-accent); }
-.mg-guide .mg-emblem svg { display: block; }
-@media (prefers-reduced-motion: reduce) {
-  .mg-guide[data-expanded=true] .mg-letter { animation: none; }
-  .mg-guide { --mg-enter: 0s; --mg-exit: 0s; }
+@keyframes mg-leave {
+  to { opacity: 0; filter: blur(2px); transform: translateY(-4px); }
 }
-/* Leave room for the guide within compact map viewports. */
-@media (max-width: 700px), (max-height: 500px) {
-  .mg-placement {
-    --mg-top: 18px;
-    --mg-left: 18px;
-  }
-}
-
-
-
-.mg-guide .mg-emblem text { font-family: 'Map Guide Garamond', Georgia, serif; font-weight: 500; }
-
-
