@@ -264,7 +264,6 @@ export default function StylizedMapPreview({
 
 
       {presentationOnly && !folioOpen && <ChartMargins />}
-      <a className="smp-map-credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
       {selectedId && phase === 'visible' && !folioOpen &&
         <button type="button" ref={exploreRef} className="smp-explore" onClick={() => setFolioState("open")}>
           Explorer l’île <span aria-hidden="true">↗</span>

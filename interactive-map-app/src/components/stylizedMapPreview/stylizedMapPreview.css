@@ -253,22 +253,6 @@
   aspect-ratio: auto;
 }
 
-/* Keep the source credit visible even in presentation mode. */
-.smp-map .smp-map-credit {
-  display: block;
-  position: absolute;
-  left: 8px;
-  bottom: 6px;
-  right: auto;
-  width: fit-content;
-  margin: 0;
-  font-size: 10px;
-  line-height: 1.4;
-  color: var(--smp-ink);
-  background: var(--smp-context);
-  padding: 2px 4px;
-}
-
 
 @keyframes smp-ink {
   from {
@@ -443,20 +427,6 @@
   opacity: 0;
   transition: opacity 200ms ease-out;
   animation: none;
-}
-
-/* Make room for the folio without changing world coordinates. */
-@media (max-width: 700px) {
-
-
-  .smp-reading .smp-map-credit {
-    bottom: calc(46% + 5px);
-  }
-}
-
-.smp-map.smp-map--presentation:not(.smp-reading) .smp-map-credit {
-  left: 16px;
-  bottom: 16px;
 }
 
 .smp-label-leader {
