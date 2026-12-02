@@ -233,14 +233,17 @@ export default function MapOrnamentLayer({ project, zoom, waterPaths, islands, f
   const shown = ([x, y], reveal) => zoom >= reveal ||
     Boolean(focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4);
   const shores = outlines([...waterPaths, ...islands.map(island => island.path)]);
+  const step = 2 ** (Math.round(Math.log2(Math.max(1, zoom)) * 3) / 3);
+  const reach = step ** -.55;
+  const weight = .34 * step ** -.65;
 
   return <g className="smp-ornaments" pointerEvents="none" aria-hidden="true">
     <Symbols prefix={prefix} />
     <defs>
       <clipPath id={prefix + 'shore-water'}>{waterPaths.map((d, i) => <path key={i} d={d} clipRule="evenodd" />)}</clipPath>
       {shoreLines.map(({ distance }, i) => <mask key={i} id={prefix + 'ring-' + i} maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}>
-        <g fill="none" stroke="#fff" strokeWidth={distance * 2 + .3}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
-        <g fill="none" stroke="#000" strokeWidth={distance * 2 - .3}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
+        <g fill="none" stroke="#fff" strokeWidth={distance * reach * 2 + weight}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
+        <g fill="none" stroke="#000" strokeWidth={distance * reach * 2 - weight}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
         <g fill="#000" fillRule="evenodd">{islands.map(island => <path key={island.id} d={island.path} />)}</g>
       </mask>)}
     </defs>

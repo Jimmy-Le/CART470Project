@@ -12,11 +12,19 @@
   bottom: 6%;
   left: 50%;
   transform: translateX(-50%);
-  color: #eee4c9;
-  background: #354c42;
-  border: 3px double #d8c99d;
-  padding: 8px 22px;
+  min-width: 270px;
+  min-height: 66px;
+  padding: 4px 58px 16px;
+  color: #3b3127;
+  font-size: 19px;
+  letter-spacing: .04em;
+  border: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 70' preserveAspectRatio='none'%3E%3Cg stroke='%234b4338' stroke-width='1.2' stroke-linejoin='round'%3E%3Cpath d='M46 22H3l15 18-15 19h43z' fill='%23d3c29a'/%3E%3Cpath d='M254 22h43l-15 18 15 19h-43z' fill='%23d3c29a'/%3E%3Cpath d='M30 52l16 7V48z' fill='%23a8946c'/%3E%3Cpath d='M270 52l-16 7V48z' fill='%23a8946c'/%3E%3Cpath d='M30 9Q150 1 270 9V52Q150 44 30 52z' fill='%23ece1c4'/%3E%3C/g%3E%3Cpath d='M38 14Q150 7 262 14M38 47Q150 40 262 47' fill='none' stroke='%234b4338' stroke-width='.6' opacity='.55'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 2px rgba(60, 46, 28, .25));
+  transition: filter 200ms ease, transform 200ms ease;
 }
+.smp-explore:hover { filter: drop-shadow(0 3px 4px rgba(60, 46, 28, .32)); transform: translateX(-50%) translateY(-1px); }
+.smp-explore:focus-visible { outline: 2px dotted #704e37; outline-offset: 2px; }
 .smp-folio {
   position: absolute;
   right: 0;

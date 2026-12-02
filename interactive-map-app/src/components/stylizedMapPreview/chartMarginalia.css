@@ -21,7 +21,9 @@
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
+  transition: right 480ms cubic-bezier(.3, .7, .2, 1);
 }
+.smp-reading .smp-chart-menu { right: var(--folio-width); }
 .smp-chart-menu svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .smp-dial-face, .smp-dial-ring, .smp-dial-rose { pointer-events: visiblePainted; cursor: grab; }
 .is-turning .smp-dial-face, .is-turning .smp-dial-ring, .is-turning .smp-dial-rose { cursor: grabbing; }

@@ -251,7 +251,7 @@ export default function StylizedMapPreview({
 
           <IslandConnectionLayer connections={connections} islands={map.records} />
 
-          {texturedWater && !folioOpen &&
+          {texturedWater &&
             <MapOrnamentLayer project={geometry.project} zoom={zoom} waterPaths={map.waterPaths} islands={map.records}
               features={islands.features} selectedId={selectedId} width={WIDTH} height={HEIGHT} />}
 
@@ -268,7 +268,7 @@ export default function StylizedMapPreview({
       </svg>
 
 
-      {presentationOnly && !folioOpen && <ChartMargins />}
+      {presentationOnly && <ChartMargins />}
       {selectedId && phase === 'visible' && !folioOpen &&
         <button type="button" ref={exploreRef} className="smp-explore" onClick={() => setFolioState("open")}>
           Explorer l’île <span aria-hidden="true">↗</span>
