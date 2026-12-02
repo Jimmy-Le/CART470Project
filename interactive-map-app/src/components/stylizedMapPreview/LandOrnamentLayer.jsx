@@ -9,8 +9,8 @@
  * moves.
  *
  * Same rule as the island ornaments (MapOrnamentLayer.jsx): the closer you
- * get, the more detail. Trees and churches are drawn at the same map scale
- * as the island forests and the Pointe-du-Moulin windmill, so they grow as
+ * get, the more detail. Trees and settlement marks are drawn at the same map
+ * scale as the island forests and the Pointe-du-Moulin windmill, so they grow as
  * the camera approaches; the pen starts fine in the overview and thickens
  * with zoom (one CSS variable per frame). The mainland stays a step lighter
  * than the islands, and only fades out in very close views (small islands),
@@ -18,7 +18,7 @@
  *
  * <LandOrnamentLayer part="land" /> draws woods, fields, hills and roads and
  * sits under the water; <LandOrnamentLayer part="places" /> draws village
- * marks, village names and hill names above the water so the sea never
+ * settlement marks, village names and hill names above the water so the sea never
  * covers a name.
  */
 
@@ -28,8 +28,8 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } fro
 export const LAND_FADE_ZOOM = [9, 14];
 // Pen width in screen px: fine in the overview, never heavier than this.
 const PEN_PX = { min: .5, max: 1.25, perZoom: .22 };
-// Church size in map units (the windmill is 6).
-const CHURCH_SIZE = 6;
+// Settlement mark scale: the house is about 6 map units tall, like the windmill.
+const HOUSE_SCALE = .6;
 // Village names sit to the right of their mark unless moved here (screen px).
 const LABEL_OFFSETS = { 'La Prairie': [-2, 15] };
 
@@ -105,11 +105,13 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
       {data?.villages.map(({ name, at: [x, y] }) => {
         const [dx, dy] = LABEL_OFFSETS[name] ?? [4, 0];
         return <g key={name} transform={`translate(${x} ${y})`}>
-          {/* A small church (nave, roof and cross) at the windmill's map scale. */}
-          <path className="smp-land-church" transform={`scale(${CHURCH_SIZE / 10})`}
-            d="M-2.6 1.5h5.2v-3.8l-2.6-2.6-2.6 2.6zM0 -4.9v-3M-1.2 -7h2.4" vectorEffect="non-scaling-stroke" />
-          {/* The name keeps a fixed screen size beside the church. */}
-          <g transform={`translate(${CHURCH_SIZE * .28} 0)`}>
+          {/* The same small house for every town and community, so no place is
+              marked differently from another (no religious or "folkloric"
+              symbol); the names already say whose place it is. */}
+          <path className="smp-land-village" transform={`scale(${HOUSE_SCALE})`}
+            d="M-2.6 1.5h5.2v-3.3l-2.6-2.5-2.6 2.5zM-.6 1.5v-1.7h1.2v1.7" vectorEffect="non-scaling-stroke" />
+          {/* The name keeps a fixed screen size beside the mark. */}
+          <g transform={`translate(${HOUSE_SCALE * 3} 0)`}>
             <g data-place-scale="" transform={`scale(${1 / zoom})`}>
               <text x={dx} y={dy} dominantBaseline="central">{name}</text>
             </g>

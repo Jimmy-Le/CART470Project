@@ -7,7 +7,9 @@ draws a quiet, single-ink version of that once, offline, as fixed map
 geometry (data/landOrnaments.js), drawn by LandOrnamentLayer.jsx.
 
 What is real and what is drawn freely:
-* Villages: real positions of the historic parishes and missions.
+* Villages: approximate positions of the towns and of the Kanien'kehá:ka
+  (Mohawk) communities of Kahnawà:ke and Kanehsatà:ke, all marked with the
+  same small house sign (no religious or stereotyped symbol).
 * Hills: real positions and names of the Oka hills, Mont Saint-Bruno,
   Mont Saint-Hilaire and Mont Rigaud, each drawn from a profile that
   follows its real silhouette (ragged peaks, low dome, long ridge...).
@@ -82,6 +84,7 @@ PLACES = [
     ('Terrebonne', (-73.6333, 45.7000)),
     ('Saint-Eustache', (-73.9050, 45.5650)),
     ('Oka', (-74.0890, 45.4650)),
+    ('Kanehsatà:ke', (-74.1300, 45.4850)),
     ('Vaudreuil', (-74.0333, 45.4000)),
     ('Châteauguay', (-73.7500, 45.3800)),
     ('Kahnawà:ke', (-73.6890, 45.4060)),

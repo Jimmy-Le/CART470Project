@@ -482,7 +482,7 @@
 .smp-land-hills { stroke-opacity: .55; }
 .smp-land-roads { stroke-opacity: .5; }
 .smp-land-roads path { stroke-dasharray: 2.4 2.2; }
-.smp-land-church {
+.smp-land-village {
   fill: #D8CFB7;
   stroke: var(--smp-ink);
   stroke-width: var(--smp-land-pen, .5px);
