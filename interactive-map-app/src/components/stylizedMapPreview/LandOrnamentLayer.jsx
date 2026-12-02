@@ -18,7 +18,8 @@
  *
  * <LandOrnamentLayer part="land" /> draws woods, fields, hills and roads and
  * sits under the water; <LandOrnamentLayer part="places" /> draws village
- * marks and names above the water so the sea never covers a name.
+ * marks, village names and hill names above the water so the sea never
+ * covers a name.
  */
 
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
@@ -115,6 +116,12 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
           </g>
         </g>;
       })}
+      {/* Names of the best-known hills, centred under them. */}
+      {data?.hillNames?.map(({ name, at: [x, y] }) => <g key={name} transform={`translate(${x} ${y})`}>
+        <g data-place-scale="" transform={`scale(${1 / zoom})`}>
+          <text className="smp-land-hill-name" textAnchor="middle" dominantBaseline="central">{name}</text>
+        </g>
+      </g>)}
     </g>;
   }
 

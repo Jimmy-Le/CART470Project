@@ -1,18 +1,26 @@
 """Generates the engraved decoration on the mainland around the archipelago.
 
-Old charts of Montréal fill the surrounding country with woods, cleared
-fields, a few hills, roads and villages. This script draws a quiet,
-single-ink version of that once, offline, as fixed map geometry
-(data/landOrnaments.js), drawn by LandOrnamentLayer.jsx:
+Old charts of Montréal show the country around the islands much as it was:
+farms in long narrow lots running back from the river around each parish,
+forest behind them, a few hills, the old roads and the villages. This script
+draws a quiet, single-ink version of that once, offline, as fixed map
+geometry (data/landOrnaments.js), drawn by LandOrnamentLayer.jsx.
 
-* Woods: a few larger forests of small hand-drawn trees with clear open
-  ground between them, thinning out away from the islands so the map centre
-  stays the focus. Trees match the size of the island forests.
-* Fields: a few hatched plots on the settled shore near the villages.
-* Hills: a few hachured hills where the real ones stand (Oka, Saint-Bruno).
-* Roads: dotted tracks between villages, routed over land only.
-* Villages: a small church mark and a name (positions only; the layer draws
-  them at a fixed screen size).
+What is real and what is drawn freely:
+* Villages: real positions of the historic parishes and missions.
+* Hills: real positions and names of the Oka hills, Mont Saint-Bruno,
+  Mont Saint-Hilaire and Mont Rigaud, each drawn from a profile that
+  follows its real silhouette (ragged peaks, low dome, long ridge...).
+* Fields: the seigneurial long lots ("rangs") that still shape the land:
+  narrow parallel strips running back from the shore, only along the
+  settled shore around each village.
+* Woods: concentrated where real forests remain (Oka, Saint-Lazare,
+  Saint-Bruno, Saint-Hilaire, Rigaud, Mirabel, the Grand Coteau...), with a
+  few scattered stands elsewhere. Individual trees are placed freely, and
+  isolated trees are dropped so the woods read as stands.
+* Roads: the historic routes (Chemin du Roy, Chemin de Chambly, the shore
+  roads between parishes). Their course is traced over land by the script
+  and only follows the real one roughly.
 
 Nothing is placed on water, on the interactive islands, or right at the
 shore. Marks inside one tile are merged into a single path, so the browser
@@ -35,6 +43,7 @@ import subprocess
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 from shapely import contains_xy
 from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon, box
@@ -47,36 +56,79 @@ SEED = 1761
 
 # Area that can be panned into view (map units; the viewBox is 1400 x 900).
 EXTENT = box(-520, -320, 1920, 1220)
-CORE = Point(700, 450)            # density falls off away from the islands
+CORE = Point(700, 450)            # scattered stands thin out away from the islands
 SHORE_CLEARANCE = 3.0             # keep marks off the water's edge
 TILE = 160
 
 # Same scale as the island forests drawn by MapOrnamentLayer.jsx.
 TREE_SPACING = 3.3
-TREE_SIZE = 1.05                  # crown radius
-FIELD_SPACING = 1.15              # hatch spacing inside a field
+TREE_SIZE = 1.05
+FIELD_SPACING = 1.15              # kept for hatch(); long lots use LOT_WIDTH
 
-# name, (lon, lat), kind; positions are real, the drawing is decorative.
+# Long lots: strip width along the shore, depth inland, reach of a parish.
+LOT_WIDTH = 2.6
+LOT_DEPTH = (9, 12)
+PARISH_REACH = 55
+LOT_MIN_RUN = 6        # shorter runs read as stray lines, so they are dropped
+LOT_SMOOTHING = 14     # lots follow the general line of the shore, not each cove
+
+# name, (lon, lat); positions are real, the drawing is decorative.
 PLACES = [
-    ('Longueuil', (-73.5181, 45.5312), 'village'),
-    ('La Prairie', (-73.5000, 45.4167), 'village'),
-    ('Boucherville', (-73.4361, 45.5910), 'village'),
-    ('Varennes', (-73.4333, 45.6833), 'village'),
-    ('Repentigny', (-73.4500, 45.7422), 'village'),
-    ('Terrebonne', (-73.6333, 45.7000), 'village'),
-    ('Saint-Eustache', (-73.9050, 45.5650), 'village'),
-    ('Oka', (-74.0890, 45.4650), 'village'),
-    ('Vaudreuil', (-74.0333, 45.4000), 'village'),
-    ('Châteauguay', (-73.7500, 45.3800), 'village'),
-    ('Kahnawà:ke', (-73.6890, 45.4060), 'village'),
-    ('Beauharnois', (-73.8730, 45.3150), 'village'),
+    ('Longueuil', (-73.5181, 45.5312)),
+    ('La Prairie', (-73.5000, 45.4167)),
+    ('Boucherville', (-73.4361, 45.5910)),
+    ('Varennes', (-73.4333, 45.6833)),
+    ('Repentigny', (-73.4500, 45.7422)),
+    ('Terrebonne', (-73.6333, 45.7000)),
+    ('Saint-Eustache', (-73.9050, 45.5650)),
+    ('Oka', (-74.0890, 45.4650)),
+    ('Vaudreuil', (-74.0333, 45.4000)),
+    ('Châteauguay', (-73.7500, 45.3800)),
+    ('Kahnawà:ke', (-73.6890, 45.4060)),
+    ('Beauharnois', (-73.8730, 45.3150)),
+    ('Chambly', (-73.2870, 45.4490)),
 ]
+# Hills: (lon, lat), width, height, profile. Profiles follow each hill's
+# real silhouette: Saint-Hilaire's ragged peaks, Saint-Bruno's low dome,
+# Rigaud's long flat-topped ridge, the rolling Oka hills.
 HILLS = [
-    ((-74.030, 45.480), 1.6), ((-74.065, 45.492), 1.2), ((-73.995, 45.490), 1.0),
-    ((-73.320, 45.550), 1.7), ((-73.350, 45.544), 1.1),
+    ((-74.030, 45.480), 1.3, .8, 'knoll'), ((-74.062, 45.491), 1.0, .65, 'knoll'),
+    ((-74.000, 45.489), .8, .55, 'knoll'),                                         # Oka hills
+    ((-73.330, 45.549), 1.9, .75, 'dome'),                                          # Mont Saint-Bruno
+    ((-73.150, 45.555), 2.0, 1.25, 'peaks'),                                        # Mont Saint-Hilaire
+    ((-74.315, 45.468), 2.6, .8, 'ridge'),                                          # Mont Rigaud
 ]
+# Names of the best-known heights, placed under them: (name, lon, lat).
+HILL_NAMES = [
+    ('Collines d’Oka', (-74.030, 45.468)),
+    ('Mont Saint-Bruno', (-73.330, 45.540)),
+    ('Mont Saint-Hilaire', (-73.150, 45.545)),
+    ('Mont Rigaud', (-74.315, 45.459)),
+]
+PROFILES = {
+    'knoll': [(-1, 0), (-.45, .75), (0, 1), (.45, .7), (1, 0)],
+    'dome': [(-1, 0), (-.6, .5), (-.2, .88), (.15, 1), (.5, .78), (1, 0)],
+    'peaks': [(-1, 0), (-.65, .42), (-.38, .78), (-.18, .66), (.02, 1), (.2, .84), (.42, .62), (1, 0)],
+    'ridge': [(-1, 0), (-.78, .62), (-.45, .86), (0, .9), (.42, .88), (.76, .58), (1, 0)],
+}
+# Real wooded areas: (lon, lat), radius in map units, strength.
+WOODS = [
+    ((-74.020, 45.478), 46, 1.0),   # Oka hills and park
+    ((-74.130, 45.395), 55, .95),   # Saint-Lazare woods
+    ((-73.325, 45.550), 30, 1.0),   # Mont Saint-Bruno
+    ((-73.155, 45.555), 34, 1.0),   # Mont Saint-Hilaire
+    ((-74.300, 45.468), 44, .95),   # Mont Rigaud
+    ((-74.020, 45.655), 48, .85),   # Bois de Belle-Rivière, Mirabel
+    ((-73.660, 45.745), 50, .8),    # Grand Coteau, Terrebonne–Mascouche
+    ((-73.435, 45.560), 22, .75),   # Boisé du Tremblay
+    ((-73.880, 45.290), 40, .7),    # woods south of Beauharnois
+    ((-73.600, 45.340), 38, .6),    # Saint-Constant / Saint-Isidore
+]
+# Historic roads, as chains of villages or (lon, lat) waypoints.
 ROADS = [
     ['Beauharnois', 'Châteauguay', 'Kahnawà:ke', 'La Prairie', 'Longueuil', 'Boucherville', 'Varennes'],
+    ['Longueuil', 'Chambly'],                          # Chemin de Chambly
+    ['Repentigny', (-73.300, 45.835)],                 # Chemin du Roy, towards Québec
     ['Repentigny', 'Terrebonne', 'Saint-Eustache', 'Oka'],
 ]
 
@@ -139,17 +191,33 @@ def tree(x, y, rng):
     return path
 
 
-def hill(x, y, size, rng):
-    """Hachured hill: a ridge line with short strokes on the shaded side."""
-    w, h = 16 * size, 7 * size
-    ridge = [(x - w / 2, y), (x - w * .22, y - h * .7), (x, y - h), (x + w * .25, y - h * .65), (x + w / 2, y)]
+def hill(x, y, width, height, profile, rng):
+    """Hachured hill drawn from a profile: a smooth ridge line, long close
+    strokes on the shaded (east) slope and a few short ones on the lit side,
+    the usual convention of engraved maps."""
+    w, h = 16 * width, 8 * height
+    control = [(x + u * w / 2, y - v * h) for u, v in PROFILES[profile]]
+    # Catmull-Rom through the control points for a hand-drawn ridge.
+    ridge = []
+    pts = [control[0], *control, control[-1]]
+    for k in range(1, len(pts) - 2):
+        p0, p1, p2, p3 = pts[k - 1], pts[k], pts[k + 1], pts[k + 2]
+        for t in np.linspace(0, 1, 7, endpoint=False):
+            ridge.append(tuple(.5 * ((2 * p1[c]) + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t
+                                     + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t ** 3) for c in (0, 1)))
+    ridge.append(control[-1])
     d = 'M' + ' L'.join(f'{fmt(px)} {fmt(py)}' for px, py in ridge)
-    line = LineString(ridge)
-    for t in np.linspace(.48, .96, int(9 * size) + 3):
-        px, py = line.interpolate(t, normalized=True).coords[0]
-        drop = (y - py) * rng.uniform(.45, .7)
-        d += f'M{fmt(px)} {fmt(py + .4)}l{fmt(drop * .25)} {fmt(drop)}'
-    d += f'M{fmt(x - w * .6)} {fmt(y + .4)}h{fmt(w * .35)}M{fmt(x + w * .1)} {fmt(y + .8)}h{fmt(w * .45)}'
+    for k in range(1, len(ridge) - 1):
+        (ax, ay), (px, py), (bx, by) = ridge[k - 1], ridge[k], ridge[k + 1]
+        rise = y - py
+        if rise < h * .12:
+            continue
+        shaded = by > ay  # descending to the east
+        if not shaded and k % 3:
+            continue
+        drop = rise * (rng.uniform(.5, .75) if shaded else rng.uniform(.18, .3))
+        d += f'M{fmt(px)} {fmt(py + .35)}l{fmt(drop * (.18 if shaded else -.12))} {fmt(drop)}'
+    d += f'M{fmt(x - w * .62)} {fmt(y + .4)}h{fmt(w * .4)}M{fmt(x + w * .05)} {fmt(y + .8)}h{fmt(w * .5)}'
     return d
 
 
@@ -189,19 +257,42 @@ def route(a, b, cost, origin, cell):
 
 def generate():
     names = [p[0] for p in PLACES]
-    lonlat = [p[1] for p in PLACES] + [h[0] for h in HILLS]
+    waypoints = [w for chain in ROADS for w in chain if not isinstance(w, str)]
+    lonlat = ([p[1] for p in PLACES] + [h[0] for h in HILLS] + [w[0] for w in WOODS] + waypoints
+              + [n[1] for n in HILL_NAMES])
     source = json.loads(subprocess.check_output(
         ['node', '--input-type=module', '-e', SOURCE, json.dumps(lonlat)], cwd=HERE, encoding='utf-8'))
+    points = iter(source['points'])
+    place_points = [next(points) for _ in PLACES]
+    hill_points = [next(points) for _ in HILLS]
+    wood_points = [next(points) for _ in WOODS]
+    waypoint_points = {tuple(w): next(points) for w in waypoints}
+    hill_name_points = [next(points) for _ in HILL_NAMES]
+
     water = unary_union([polygon(p) for p in source['water']])
     islands = unary_union([polygon(p) for p in source['islands']])
     wet = unary_union([water, islands])
     land = EXTENT.intersection(box(*water.bounds)).difference(wet)
     usable = land.difference(wet.buffer(SHORE_CLEARANCE))
-    place_points = source['points'][:len(PLACES)]
-    hill_points = source['points'][len(PLACES):]
     rng = np.random.default_rng(SEED)
 
-    # Village labels and church marks keep a clearing around them.
+    # Distance to the water on a grid: drives the long lots and the roads.
+    cell = 2.0
+    ox, oy, ex, ey = EXTENT.bounds
+    cols, rows = int((ex - ox) / cell), int((ey - oy) / cell)
+    mx, my = np.meshgrid(ox + (np.arange(cols) + .5) * cell, oy + (np.arange(rows) + .5) * cell)
+    dry = contains_xy(land, mx, my)
+    inland = ndimage.distance_transform_edt(dry) * cell
+    grad_y, grad_x = np.gradient(ndimage.gaussian_filter(inland, 1.5))
+
+    def inward(x, y):
+        c = min(cols - 1, max(0, int((x - ox) / cell)))
+        r = min(rows - 1, max(0, int((y - oy) / cell)))
+        n = np.array([grad_x[r, c], grad_y[r, c]])
+        length = np.hypot(*n)
+        return n / length if length > 1e-6 else None
+
+    # Villages: church mark and name, with a clearing around them.
     villages = []
     clearings = []
     for name, (x, y) in zip(names, place_points):
@@ -212,37 +303,73 @@ def generate():
         villages.append({'name': name, 'at': [round(x, 2), round(y, 2)]})
         clearings.append(box(x - 5, y - 5, x + 5 + len(name) * 3.2, y + 7))
     hills = []
-    for (x, y), (_, size) in zip(hill_points, HILLS):
+    for (x, y), (_, width, height, profile) in zip(hill_points, HILLS):
         if contains_xy(usable, x, y):
-            hills.append((x, y, hill(x, y, size, rng)))
-            clearings.append(box(x - 10 * size, y - 8 * size, x + 10 * size, y + 3 * size))
+            hills.append((x, y, hill(x, y, width, height, profile, rng)))
+            clearings.append(box(x - 10 * width, y - 9 * height, x + 10 * width, y + 3))
+    hill_names = []
+    for (name, _), (x, y) in zip(HILL_NAMES, hill_name_points):
+        hill_names.append({'name': name, 'at': [round(x, 2), round(y, 2)]})
+        clearings.append(box(x - len(name) * 1.7, y - 3, x + len(name) * 1.7, y + 4))
+    clear = unary_union(clearings)
 
-    # Fields: hatched plots on the settled shore around each village.
-    fields = []
-    field_shapes = []
-    near_shore = usable.intersection(wet.buffer(26))
-    for _, (vx, vy) in zip(names, place_points):
-        for _ in range(22):
-            x, y = vx + rng.normal(0, 24), vy + rng.normal(0, 24)
-            w, h = rng.uniform(9, 18), rng.uniform(6, 11)
-            angle = rng.uniform(-35, 35)
-            plot = rotate(box(x - w / 2, y - h / 2, x + w / 2, y + h / 2), angle)
-            if plot.difference(near_shore).area > .08 * plot.area or any(plot.intersects(c) for c in clearings):
+    # Long lots: parallel strips running inland from the shore around each
+    # parish. Their direction follows a smoothed shore line, so neighbouring
+    # lots stay parallel instead of fanning round every cove; lots that would
+    # cross, and runs too short to read as a seigneury, are left out.
+    parishes = unary_union([Point(v['at']).buffer(PARISH_REACH) for v in villages])
+    shore = usable.boundary.intersection(parishes).intersection(wet.buffer(SHORE_CLEARANCE + .6))
+    shore_lines = [shore] if isinstance(shore, LineString) else [g for g in getattr(shore, 'geoms', []) if isinstance(g, LineString)]
+    lots = []
+    settled = []
+    for line in shore_lines:
+        if line.length < LOT_WIDTH * LOT_MIN_RUN:
+            continue
+        run, previous, misses = [], None, 0
+        depth = rng.uniform(*LOT_DEPTH)
+        def close_run():
+            if len(run) >= LOT_MIN_RUN:
+                for strip in run:
+                    (x0, y0), (x1, y1) = strip.coords
+                    lots.append((x0, y0, f'M{fmt(x0)} {fmt(y0)}L{fmt(x1)} {fmt(y1)}'))
+                    settled.append(strip.buffer(2.2))
+        for t in np.arange(LOT_WIDTH / 2, line.length, LOT_WIDTH):
+            x, y = line.interpolate(t).coords[0]
+            a = line.interpolate(max(0, t - LOT_SMOOTHING)).coords[0]
+            b = line.interpolate(min(line.length, t + LOT_SMOOTHING)).coords[0]
+            tx, ty = b[0] - a[0], b[1] - a[1]
+            length = math.hypot(tx, ty)
+            strip = None
+            if length > 1e-6:
+                nx, ny = -ty / length, tx / length
+                # Point the strip inland, and only where it faces open water.
+                if not contains_xy(usable, x + nx * 1.5, y + ny * 1.5):
+                    nx, ny = -nx, -ny
+                faces_water = contains_xy(water, x - nx * (SHORE_CLEARANCE + 3.5), y - ny * (SHORE_CLEARANCE + 3.5))
+                reach = depth + rng.uniform(-.4, .4)
+                end = (x + nx * reach, y + ny * reach)
+                candidate = LineString([(x, y), end])
+                on_land = contains_xy(usable, [x + nx * reach * f for f in (.15, .5, 1)],
+                                      [y + ny * reach * f for f in (.15, .5, 1)]).all()
+                if (faces_water and on_land and not candidate.intersects(clear)
+                        and (previous is None or not candidate.intersects(previous))):
+                    strip = candidate
+            if strip is None:
+                # One missing lot does not break a seigneury; two do.
+                misses += 1
+                if misses > 1:
+                    close_run()
+                    run, previous, misses = [], None, 0
+                    depth = rng.uniform(*LOT_DEPTH)
                 continue
-            plot = plot.intersection(near_shore)
-            if plot.geom_type != 'Polygon':
-                continue
-            if any(plot.distance(other) < 1.2 for other in field_shapes):
-                continue
-            field_shapes.append(plot)
-            d = hatch(plot, angle + rng.choice([0, 90]))
-            if d:
-                fields.append((x, y, d))
-    blocked = unary_union(clearings + [f.buffer(1.5) for f in field_shapes])
+            run.append(strip)
+            previous, misses = strip, 0
+        close_run()
+    blocked = unary_union([clear, *settled])
 
-    # Woods: jittered grid, kept where a smooth noise field forms clumps.
-    noise = value_noise(rng, 70)
-    detail = value_noise(rng, 14)
+    # Woods: where real forests stand, plus a few scattered stands.
+    noise = value_noise(rng, 55)
+    detail = value_noise(rng, 12)
     minx, miny, maxx, maxy = usable.bounds
     xs = np.arange(minx, maxx, TREE_SPACING)
     ys = np.arange(miny, maxy, TREE_SPACING * .86)
@@ -250,34 +377,42 @@ def generate():
     gx = gx + (np.arange(len(ys))[:, None] % 2) * TREE_SPACING / 2 + rng.uniform(-1, 1, gx.shape) * TREE_SPACING * .3
     gy = gy + rng.uniform(-1, 1, gy.shape) * TREE_SPACING * .3
     gx, gy = gx.ravel(), gy.ravel()
-    distance = np.hypot(gx - CORE.x, gy - CORE.y)
-    falloff = np.clip(1.1 - distance / 800, .15, 1)
-    field = .78 * noise(gx, gy) + .22 * detail(gx, gy)
-    # Only the crests of the noise become forest, so woods form a few
-    # separate stands with open country between them.
-    keep = field > 1 - .36 * falloff
-    keep &= rng.random(gx.shape) < .5 + .35 * falloff
+    density = np.zeros_like(gx)
+    for (wx, wy), (_, radius, strength) in zip(wood_points, WOODS):
+        # Each wood is a stretched, tilted stand rather than a round patch.
+        angle, stretch = rng.uniform(0, math.pi), rng.uniform(1.3, 1.9)
+        dx, dy = gx - wx, gy - wy
+        u = (dx * math.cos(angle) + dy * math.sin(angle)) / (radius * 1.5 * math.sqrt(stretch))
+        v = (-dx * math.sin(angle) + dy * math.cos(angle)) / (radius * 1.5 / math.sqrt(stretch))
+        density = np.maximum(density, strength * np.exp(-(u * u + v * v)))
+    scattered = .64 * np.clip(1.1 - np.hypot(gx - CORE.x, gy - CORE.y) / 900, 0, 1)
+    density = np.maximum(density, scattered)
+    # Noise breaks the edges up so woods never read as round blobs.
+    texture = .7 * noise(gx, gy) + .3 * detail(gx, gy)
+    # Soft threshold: trees thin out towards the edge of a wood instead of
+    # stopping at a hard outline.
+    score = density * (.25 + 1.1 * texture)
+    t = np.clip((score - .4) / .3, 0, 1)
+    keep = rng.random(gx.shape) < t * t * (3 - 2 * t) * .9
     gx, gy = gx[keep], gy[keep]
     inside = contains_xy(usable, gx, gy) & ~contains_xy(blocked, gx, gy)
-    order = np.argsort(gy[inside])  # draw back to front
-    trees = [(x, y, tree(x, y, rng)) for x, y in zip(gx[inside][order], gy[inside][order])]
+    gx, gy = gx[inside], gy[inside]
+    # Drop lone trees so every wood reads as a stand.
+    tree_index = cKDTree(np.column_stack([gx, gy]))
+    neighbours = np.array([len(n) for n in tree_index.query_ball_point(np.column_stack([gx, gy]), 7.5)])
+    gx, gy = gx[neighbours >= 4], gy[neighbours >= 4]
+    order = np.argsort(gy)  # draw back to front
+    trees = [(x, y, tree(x, y, rng)) for x, y in zip(gx[order], gy[order])]
 
     # Roads: least-cost tracks over land, preferring to stay a little inland.
-    cell = 2.0
-    ox, oy, ex, ey = EXTENT.bounds
-    cols, rows = int((ex - ox) / cell), int((ey - oy) / cell)
-    cx = ox + (np.arange(cols) + .5) * cell
-    cy = oy + (np.arange(rows) + .5) * cell
-    mx, my = np.meshgrid(cx, cy)
-    dry = contains_xy(land, mx, my)
-    inland = ndimage.distance_transform_edt(dry) * cell
-    # Cheapest a few units inland, so tracks follow the shore like old roads.
     cost = np.where(dry, 1 + 4 * np.exp(-inland / 6) + .03 * np.maximum(0, inland - 20), 4000)
     lookup = {v['name']: v['at'] for v in villages}
+    def at(stop):
+        return lookup[stop] if isinstance(stop, str) else waypoint_points[tuple(stop)]
     roads = []
     for chain in ROADS:
         for a, b in zip(chain, chain[1:]):
-            line = route(lookup[a], lookup[b], cost, (ox, oy), cell)
+            line = route(at(a), at(b), cost, (ox, oy), cell)
             coords = list(line.coords)
             # Gentle hand wobble, then corner cutting so the track curves.
             coords = [coords[0], *[(x + rng.normal(0, .8), y + rng.normal(0, .8)) for x, y in coords[1:-1]], coords[-1]]
@@ -290,16 +425,17 @@ def generate():
 
     data = {
         'trees': tiled(trees),
-        'fields': tiled(fields),
+        'fields': tiled(lots),
         'hills': [d for _, _, d in hills],
         'roads': roads,
         'villages': villages,
+        'hillNames': hill_names,
     }
     OUTPUT.write_text(
         '// Generated by textureGenerate/generateLandOrnaments.py; regenerate after changing geography.\n'
-        '// Engraved woods, fields, hills, roads and villages on the mainland, in map units.\n'
+        '// Engraved woods, long lots, hills, roads and villages on the mainland, in map units.\n'
         'export default ' + json.dumps(data, ensure_ascii=False, separators=(',', ':')) + ';\n', encoding='utf-8')
-    print(f'{len(trees)} trees, {len(fields)} fields, {len(hills)} hills, {len(roads)} roads, '
+    print(f'{len(trees)} trees, {len(lots)} lots, {len(hills)} hills, {len(roads)} roads, '
           f'{len(villages)} villages; {OUTPUT.stat().st_size} bytes')
 
 

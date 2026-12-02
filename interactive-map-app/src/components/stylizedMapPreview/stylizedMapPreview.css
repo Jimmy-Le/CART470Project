@@ -498,3 +498,11 @@
   stroke-linejoin: round;
   paint-order: stroke fill;
 }
+/* Hill names: smaller, spaced capitals, quieter than the villages. */
+.smp-land-places .smp-land-hill-name {
+  font-size: 9.5px;
+  font-style: normal;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  fill: #6A5C49;
+}
