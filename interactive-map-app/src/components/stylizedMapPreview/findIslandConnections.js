@@ -1,14 +1,10 @@
 // Find all connections related to the selected island.
-import { useDatabase } from "../Database.jsx";
 
-export default async function findIslandConnections(selectedId) {
+export default async function findIslandConnections(selectedId, islands, lang) {
   // No island is selected
   if (!selectedId) {
     return [];
   }
-
-  // gets the islands records from the database, and keeps track with a boolean if it is still searching or not (loading)
-  const { islands, loading } = useDatabase();
 
   //find the specific island we need from the database islands (compares the id in the database to the islandID prop)
   const databaseIsland = islands.find(
@@ -19,12 +15,7 @@ export default async function findIslandConnections(selectedId) {
   );
 
   //get the connections from the database
-  let databaseConnections = [];
-  if (loading) {
-    databaseConnections = [];
-  } else if (databaseIsland?.[lang]?.connections) {
-    databaseConnections = databaseIsland[lang].connections;
-  }
+  let databaseConnections = databaseIsland[lang].connections;
 
   //make the required connection object format with the data from the database
   let connections = [];
@@ -61,7 +52,9 @@ export default async function findIslandConnections(selectedId) {
         return island._id === targetIslandID;
       },
     );
-
+    if (!targetIsland) {
+      return;
+    }
     return targetIsland.mapID;
   }
 
