@@ -21,12 +21,7 @@ export const forests = [
   },
 ];
 
-export const hills = [
-  { id: 'mont-royal', at: [-73.59204,45.50173], width: 46, height: 11,
-    profile: [[-1,0],[-.82,-.2],[-.64,-.46],[-.5,-.54],[-.36,-.5],[-.2,-.66],[-.02,-.94],[.1,-1],[.24,-.86],[.4,-.62],[.58,-.38],[.78,-.16],[1,0]] },
-  { id: 'westmount', at: [-73.60022,45.498], width: 20, height: 5,
-    profile: [[-1,0],[-.6,-.45],[-.2,-.9],[.05,-1],[.4,-.72],[.7,-.36],[1,0]] },
-];
+export const hills = [];
 
 export const landmarks = [
   { id: 'pointe-du-moulin', symbol: 'windmill', at: [-73.85826,45.36631], size: 6, reveal: 5 },
@@ -39,6 +34,5 @@ export const shoreLines = [
 ];
 
 export const landNames = [
-  { name: 'MONT ROYAL', tier: 2, reveal: 2.2, size: 1.1, points: [[-73.61413,45.48969],[-73.59695,45.48797],[-73.57978,45.48969]] },
   { name: 'Pointe-du-Moulin', tier: 3, reveal: 5, size: .95, points: [[-73.84886,45.36373],[-73.84068,45.36316],[-73.8325,45.36373]] },
 ];
