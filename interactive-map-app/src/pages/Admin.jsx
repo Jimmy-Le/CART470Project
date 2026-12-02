@@ -127,6 +127,7 @@ export default function Admin() {
 
         setIslands(normalizedData);
         setSavedIslands(normalizedData);
+
       } catch (error) {
         console.error(error);
       } finally {
