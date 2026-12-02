@@ -24,6 +24,7 @@ import { prepareBaseMapWater } from "./baseMapCoastlines.js";
 import StylizedIslandLayer from "./StylizedIslandLayer.jsx";
 import StylizedWaterLayer from "./StylizedWaterLayer.jsx";
 import WatercolorShorelines from "./WatercolorShorelines.jsx";
+import LandOrnamentLayer from "./LandOrnamentLayer.jsx";
 import RiverNames from "./RiverNames.jsx";
 import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
 import { ChartMargins } from "./ChartMarginalia.jsx";
@@ -151,6 +152,8 @@ export default function StylizedMapPreview({
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
   const shoreRef = useRef(null);
+  const landRef = useRef(null);
+  const placesRef = useRef(null);
   const labelLayerRef = useRef(null);
   const waterCullingRef = useRef(null);
   function finishReturn() {
@@ -178,6 +181,9 @@ export default function StylizedMapPreview({
       paperRef.current?.updateZoom(zoom);
       // Engraved waterlines follow the live zoom; they are never hidden.
       shoreRef.current?.updateZoom(zoom);
+      // Mainland decoration fades out as the camera nears the islands.
+      landRef.current?.updateZoom(zoom);
+      placesRef.current?.updateZoom(zoom);
       labelLayerRef.current?.updateCameraScale(zoom, navigation.focusZoom);
     },
   });
@@ -339,6 +345,8 @@ export default function StylizedMapPreview({
           className="smp-camera"
           style={navigation.cameraStyle}
         >
+          {/* Woods, fields, hills and roads on the mainland, under the water. */}
+          {texturedWater && <LandOrnamentLayer controllerRef={landRef} zoom={zoom} part="land" />}
           <StylizedWaterLayer paths={map.waterPaths} textured={texturedWater} />
           {/* Fixed engraved waterlines; they zoom with the map and are never hidden. */}
           {texturedWater && <WatercolorShorelines controllerRef={shoreRef} zoom={zoom} />}
@@ -347,12 +355,15 @@ export default function StylizedMapPreview({
           <StylizedIslandLayer islands={map.records} onSelect={selectIsland} />
           {previousMap && <g className="smp-outline-blend" aria-hidden="true" pointerEvents="none"
             onAnimationEnd={event => { if (event.target === event.currentTarget) finishReturn(); }}>
-            <rect className="smp-context" width={WIDTH} height={HEIGHT} />
-
+            {/* No opaque background here: it would hide the mainland woods and
+                roads for a moment and make the return to the overview flash.
+                The old water and islands alone cover the coarser outlines. */}
             <StylizedWaterLayer paths={previousMap.waterPaths} textured={texturedWater} />
             {previousMap.records.map(island => <path key={island.id} d={island.path}
               fillRule="evenodd" className="smp-land" style={{ pointerEvents: 'none' }} vectorEffect="non-scaling-stroke" />)}
           </g>}
+          {/* Village marks and names, above the water (and the outline blend). */}
+          {texturedWater && <LandOrnamentLayer controllerRef={placesRef} zoom={zoom} part="places" />}
 
           <IslandConnectionLayer connections={connections} islands={map.records} />
 

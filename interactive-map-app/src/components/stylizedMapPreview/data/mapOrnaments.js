@@ -24,7 +24,7 @@ export const forests = [
 export const hills = [];
 
 export const landmarks = [
-  { id: 'pointe-du-moulin', symbol: 'windmill', at: [-73.85826,45.36631], size: 6, reveal: 5 },
+  { id: 'pointe-du-moulin', symbol: 'windmill', at: [-73.85826,45.36631], size: 6, reveal: 2.5 },
 ];
 
 // Engraved waterlines around every coast, drawn by WatercolorShorelines.jsx.
@@ -38,5 +38,5 @@ export const shoreLines = [
 ];
 
 export const landNames = [
-  { name: 'Pointe-du-Moulin', tier: 3, reveal: 5, size: .95, points: [[-73.84886,45.36373],[-73.84068,45.36316],[-73.8325,45.36373]] },
+  { name: 'Pointe-du-Moulin', tier: 3, reveal: 3, size: .95, points: [[-73.84886,45.36373],[-73.84068,45.36316],[-73.8325,45.36373]] },
 ];
