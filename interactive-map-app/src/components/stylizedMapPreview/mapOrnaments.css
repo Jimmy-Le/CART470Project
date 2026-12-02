@@ -6,10 +6,6 @@
 .smp-hill { --smp-ink-length: 70; }
 .smp-ornament[data-visible="true"] { stroke-dashoffset: 0; fill-opacity: 1; opacity: 1; }
 
-.smp-shore-ring { fill: #34484b; opacity: 0; }
-.smp-shore-ring--0[data-visible="true"] { opacity: .3; }
-.smp-shore-ring--1[data-visible="true"] { opacity: .18; }
-.smp-shore-ring--2[data-visible="true"] { opacity: .1; }
 
 .smp-land-name text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; fill: #4f4234; stroke: none; }
 .smp-land-name--3 text { fill: #5c4e3d; letter-spacing: .02em; }
@@ -18,8 +14,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .smp-ornament { transition: stroke-dashoffset 1200ms ease-out var(--delay, 0ms), fill-opacity 600ms ease-out calc(var(--delay, 0ms) + 350ms), opacity 250ms ease-out var(--delay, 0ms); }
   .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 500ms ease-in, fill-opacity 400ms ease-in, opacity 500ms ease-in 150ms; }
-  .smp-shore-ring { transition: opacity 900ms ease-out; }
-  .smp-shore-band { transition: stroke-width 1050ms cubic-bezier(.45, 0, .2, 1); }
   .smp-land-name tspan { transition: opacity 950ms ease-out var(--delay), filter 950ms ease-out var(--delay); }
   .smp-land-name[data-visible="false"] tspan { filter: blur(2.4px); }
 }
