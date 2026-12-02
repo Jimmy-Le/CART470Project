@@ -28,6 +28,7 @@ import { createWaterCulling } from './mapCulling.js';
 import './stylizedMapPreview.css';
 import findIslandConnections from './findIslandConnections.js';
 import IslandConnectionLayer from './IslandConnectionLayer.jsx';
+import MapGuide from './MapGuide.jsx';
 
 // Vite reads these files as text, so turn them into objects first.
 const islandData = JSON.parse(islandSource);
@@ -77,6 +78,7 @@ export default function StylizedMapPreview({
 
   // Store the ID of the currently selected island
   const [selectedId, setSelectedId] = useState(null);
+  const [islandSelectionCount, setIslandSelectionCount] = useState(0);
 
   // Store connection data returned by findIslandConnections.js
   const [connections, setConnections] = useState([]);
@@ -214,6 +216,8 @@ export default function StylizedMapPreview({
 
   const zoom = camera?.zoom ?? 1;
   function selectIsland(id, bounds) {
+    // Count repeat selections of the same island as well.
+    setIslandSelectionCount(count => count + 1);
     setFolioState("closed");
     navigation.focusIsland(id, bounds);
   }
@@ -224,9 +228,9 @@ export default function StylizedMapPreview({
   return (
     <figure onPointerDownCapture={e => { e.currentTarget.dataset.pointerInput = ''; }}
       onKeyDownCapture={e => {
-        delete e.currentTarget.dataset.pointerInput;
-        if (e.key === 'Escape' && folioOpen) { e.stopPropagation(); closeFolio(); }
-      }} className={`smp-map ${folioOpen ? 'smp-reading' : ''} ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
+      delete e.currentTarget.dataset.pointerInput;
+      if (e.key === 'Escape' && folioOpen) { e.stopPropagation(); closeFolio(); }
+    }} className={`smp-map ${folioOpen ? 'smp-reading' : ''} ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
       <svg ref={svgRef} onClickCapture={navigation.captureClick} onClick={event => { if (!event.target.closest("[data-island-id]")) resetCamera(); }}
         onKeyDown={event => { if (event.key === "Escape") resetCamera(); }}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Map of the Hochelaga Archipelago"
@@ -265,6 +269,7 @@ export default function StylizedMapPreview({
               lineZoom={phase !== 'visible' && flightZoom !== null ? flightZoom : zoom} waterPaths={map.waterPaths} islands={map.records}
               features={islands.features} selectedId={selectedId} width={WIDTH} height={HEIGHT} />}
 
+          <MapGuide selectionCount={islandSelectionCount} hidden={folioOpen} />
           <MapPaperLayer controllerRef={paperRef} width={WIDTH} height={HEIGHT} />
 
 
@@ -290,3 +295,5 @@ export default function StylizedMapPreview({
     </figure>
   );
 }
+
+

@@ -1,11 +1,11 @@
 @font-face {
   font-family: 'Map Guide Fell';
-  src: url('../stylizedMapPreview/fonts/IMFeENrm28P.ttf') format('truetype');
+  src: url('./fonts/IMFeENrm28P.ttf') format('truetype');
   font-display: swap;
 }
 @font-face {
   font-family: 'Map Guide Garamond';
-  src: url('../stylizedMapPreview/fonts/cormorant-garamond-latin-500-italic.woff2') format('woff2');
+  src: url('./fonts/cormorant-garamond-latin-500-italic.woff2') format('woff2');
   font-style: italic;
   font-weight: 500;
   font-display: swap;
@@ -15,20 +15,18 @@
   inherits: false;
   initial-value: 145%;
 }
+.mg-placement { --mg-top: 115px; --mg-left: 145px; }
 .mg-guide {
   --mg-ink: #4B4338;
   --mg-accent: #A25940;
   --mg-size: 72px;
-  --mg-top: 95px;
-  --mg-left: 115px;
-  --mg-title: clamp(24px, 3vw, 32px);
-  --mg-body: 18px;
+  --mg-title: clamp(28px, 3.2vw, 36px);
+  --mg-body: 19px;
+  --mg-dismiss: 15px;
   --mg-exit: 180ms;
   --mg-enter: 950ms;
   --mg-ease: ease-out;
-  position: absolute;
-  inset: var(--mg-top) auto auto var(--mg-left);
-  max-width: calc(100% - var(--mg-left) - 18px);
+  position: relative;
   pointer-events: none;
   color: var(--mg-ink);
   font: var(--mg-body)/1.4 'Map Guide Fell', Georgia, serif;
@@ -43,7 +41,7 @@
   opacity: 1;
   transition-delay: var(--mg-exit);
 }
-.mg-guide .mg-copy { font: italic 500 var(--mg-body)/1.5 'Map Guide Garamond', Palatino, Georgia, serif; }
+.mg-guide .mg-copy { font: italic 500 var(--mg-body)/1.55 'Map Guide Garamond', Palatino, Georgia, serif; }
 .mg-guide .mg-word { white-space: nowrap; }
 .mg-guide .mg-letter {
   display: inline-block;
@@ -58,23 +56,26 @@
 }
 .mg-guide { text-align: left; letter-spacing: normal; }
 .mg-guide h2, .mg-guide p { font: inherit; color: inherit; letter-spacing: inherit; }
-.mg-guide h2 { margin: 0 0 .5em; font-size: var(--mg-title); }
+.mg-guide h2 { margin: 0 0 .5em; font-size: var(--mg-title); line-height: 1.2; }
 .mg-guide p { margin: .55em 0; }
-.mg-guide .mg-copy button { font-size: .85em; text-decoration: underline; text-underline-offset: .2em; }
+.mg-guide .mg-copy button { font-size: var(--mg-dismiss); text-decoration: underline; text-underline-offset: .2em; }
 .mg-guide .mg-emblem { position: absolute; inset: 0 auto auto 0; width: var(--mg-size); height: var(--mg-size); transition-property: opacity, color; }
 .mg-guide .mg-emblem:is(:hover,:focus-visible) { color: var(--mg-accent); }
 .mg-guide .mg-emblem svg { display: block; }
-.mg-guide .mg-emblem text { font-family: 'Map Guide Fell', Georgia, serif; }
 @media (prefers-reduced-motion: reduce) {
   .mg-guide[data-expanded=true] .mg-letter { animation: none; }
   .mg-guide { --mg-enter: 0s; --mg-exit: 0s; }
 }
 /* Leave room for the guide within compact map viewports. */
 @media (max-width: 700px), (max-height: 500px) {
-  .mg-guide {
+  .mg-placement {
     --mg-top: 18px;
     --mg-left: 18px;
   }
 }
+
+
+
+.mg-guide .mg-emblem text { font-family: 'Map Guide Garamond', Georgia, serif; font-weight: 500; }
 
 
