@@ -9,26 +9,37 @@
  * Also manages the opening and closing of IslandFolio.
  */
 
-import { useId, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import islandSource from './data/hochelaga-target-islands-filtered.geojson?raw';
-import waterSource from './data/hochelaga-water-preview-v2.geojson?raw';
-import { fitProjection, mapRecords } from './mapGeometry.js';
-import { prepareBaseMapWater } from './baseMapCoastlines.js';
-import StylizedIslandLayer from './StylizedIslandLayer.jsx';
-import StylizedWaterLayer from './StylizedWaterLayer.jsx';
-import WatercolorShorelines from './WatercolorShorelines.jsx';
+import {
+  useId,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import islandSource from "./data/hochelaga-target-islands-filtered.geojson?raw";
+import waterSource from "./data/hochelaga-water-preview-v2.geojson?raw";
+import { fitProjection, mapRecords } from "./mapGeometry.js";
+import { prepareBaseMapWater } from "./baseMapCoastlines.js";
+import StylizedIslandLayer from "./StylizedIslandLayer.jsx";
+import StylizedWaterLayer from "./StylizedWaterLayer.jsx";
+import WatercolorShorelines from "./WatercolorShorelines.jsx";
 import RiverNames from "./RiverNames.jsx";
 import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
-import { ChartMargins } from './ChartMarginalia.jsx';
-import MapPaperLayer from './MapPaperLayer.jsx';
-import IslandFolio from './IslandFolio.jsx';
-import IslandLabelLayer from './IslandLabelLayer.jsx';
-import useMapCamera from './useMapCamera.js';
-import { createWaterCulling } from './mapCulling.js';
-import './stylizedMapPreview.css';
-import findIslandConnections from './findIslandConnections.js';
-import IslandConnectionLayer from './IslandConnectionLayer.jsx';
-import MapGuide from './MapGuide.jsx';
+import { ChartMargins } from "./ChartMarginalia.jsx";
+import MapPaperLayer from "./MapPaperLayer.jsx";
+import IslandFolio from "./IslandFolio.jsx";
+import IslandLabelLayer from "./IslandLabelLayer.jsx";
+import useMapCamera from "./useMapCamera.js";
+import { createWaterCulling } from "./mapCulling.js";
+import "./stylizedMapPreview.css";
+import findIslandConnections from "./findIslandConnections.js";
+import IslandConnectionLayer from "./IslandConnectionLayer.jsx";
+import MapGuide from "./MapGuide.jsx";
+import { useDatabase } from "../Database.jsx";
+
+//language variable
+const lang = "FR";
 
 // Vite reads these files as text, so turn them into objects first.
 const islandData = JSON.parse(islandSource);
@@ -37,36 +48,43 @@ const WIDTH = 1400;
 const HEIGHT = 900;
 
 function detailAt(zoom) {
-  return zoom <= 2 ? .5 : zoom <= 8 ? .125 : zoom <= 32 ? .03 : 0;
+  return zoom <= 2 ? 0.5 : zoom <= 8 ? 0.125 : zoom <= 32 ? 0.03 : 0;
 }
 
 export default function StylizedMapPreview({
   islands = islandData,
   water = waterData,
-  className = '',
+  className = "",
   showLabels = true,
   presentationOnly = false,
 }) {
   const [folioState, setFolioState] = useState("closed");
   const folioOpen = folioState !== "closed";
-  const landFillId = `island-fill-${useId().replaceAll(':', '')}`;
+  const landFillId = `island-fill-${useId().replaceAll(":", "")}`;
   const exploreRef = useRef(null);
   const [exploreLeaving, setExploreLeaving] = useState(false);
   function openFolio() {
     if (exploreLeaving) return;
     setExploreLeaving(true);
     setFolioState("open");
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setExploreLeaving(false);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      setExploreLeaving(false);
   }
   function closeFolio() {
     setFolioState("closing");
   }
   function finishClosing() {
     setFolioState("closed");
-    requestAnimationFrame(() => exploreRef.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() =>
+      exploreRef.current?.focus({ preventScroll: true }),
+    );
   }
 
+  /**
+   * For the database connection :)
+   */
 
+  const { islands: databaseIslands, loading } = useDatabase();
 
   /**
    * Load island connections from the backend when the selected island changes.
@@ -85,7 +103,6 @@ export default function StylizedMapPreview({
 
   // Reload connection data whenever the selected island changes
   useEffect(() => {
-
     let cancelled = false;
 
     // Clear the previous island's connections
@@ -93,19 +110,23 @@ export default function StylizedMapPreview({
 
     // Asynchronously retrieve connection data
     async function loadConnections() {
-
       try {
-
         // Pass the selected island ID to the backend data retrieval function
         // Wait until the connection array is returned
-        const result = await findIslandConnections(selectedId);
+        //make sure the database is finished loading so we can pass the database info
+        let result;
+        if (!loading) {
+          result = await findIslandConnections(
+            selectedId,
+            databaseIslands,
+            lang,
+          );
+        }
 
         if (!cancelled) {
           setConnections(result);
         }
-
       } catch (error) {
-
         // Report errors if connection data cannot be retrieved
         if (!cancelled) {
           console.error("Failed to load connections:", error);
@@ -121,10 +142,7 @@ export default function StylizedMapPreview({
     return () => {
       cancelled = true;
     };
-
   }, [selectedId]); // Run again whenever selectedId changes
-
-
 
   const [flightDetail, setFlightDetail] = useState(null);
   const [returnDetail, setReturnDetail] = useState(null);
@@ -137,7 +155,8 @@ export default function StylizedMapPreview({
     setFadeOutline(false);
   }
   const navigation = useMapCamera({
-    width: WIDTH, height: HEIGHT,
+    width: WIDTH,
+    height: HEIGHT,
     hasMap: Boolean(islands.features.length),
     onSelectionChange: setSelectedId,
     onNavigationStart(targetZoom) {
@@ -146,7 +165,7 @@ export default function StylizedMapPreview({
       finishReturn();
     },
     onOverviewReturn() {
-      if (renderedDetail < .5) setReturnDetail(renderedDetail);
+      if (renderedDetail < 0.5) setReturnDetail(renderedDetail);
     },
     onClickMoveEnd() {
       setFadeOutline(true);
@@ -159,7 +178,7 @@ export default function StylizedMapPreview({
   const { camera, svgRef, cameraRef, phase, arrival, focusZoom } = navigation;
   const zoomLevel = camera?.zoom ?? 1;
   useLayoutEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       paperRef.current?.updateZoom(zoomLevel);
     }
   }, [zoomLevel]);
@@ -170,7 +189,11 @@ export default function StylizedMapPreview({
   const geometry = useMemo(() => {
     if (!islands.features.length) return null;
     const project = fitProjection(islands.features, WIDTH, HEIGHT);
-    const waterGeometry = prepareBaseMapWater(water.features, islands.features, project);
+    const waterGeometry = prepareBaseMapWater(
+      water.features,
+      islands.features,
+      project,
+    );
     return {
       project,
       // Shared coastlines follow island LOD; other water boundaries stay full detail.
@@ -183,37 +206,58 @@ export default function StylizedMapPreview({
     if (!geometry) return null;
     if (!geometry.cache.has(tolerance)) {
       geometry.cache.set(tolerance, {
-        records: mapRecords(islands.features, geometry.project, tolerance).map(record => {
-          const path = geometry.waterGeometry.islandPathAt(record.id, tolerance);
-          return path ? { ...record, path } : record;
-        }),
+        records: mapRecords(islands.features, geometry.project, tolerance).map(
+          (record) => {
+            const path = geometry.waterGeometry.islandPathAt(
+              record.id,
+              tolerance,
+            );
+            return path ? { ...record, path } : record;
+          },
+        ),
         waterPaths: geometry.waterGeometry.pathsAt(tolerance),
       });
     }
     return geometry.cache.get(tolerance);
   }
-  const renderedDetail = returnDetail !== null && !fadeOutline ? returnDetail : Math.min(detail, flightDetail ?? detail);
+  const renderedDetail =
+    returnDetail !== null && !fadeOutline
+      ? returnDetail
+      : Math.min(detail, flightDetail ?? detail);
   const map = geometryAt(renderedDetail);
-  const previousMap = fadeOutline && returnDetail !== null ? geometryAt(returnDetail) : null;
+  const previousMap =
+    fadeOutline && returnDetail !== null ? geometryAt(returnDetail) : null;
 
   useLayoutEffect(() => {
     if (!geometry) return;
-    const culling = createWaterCulling(svgRef.current, cameraRef.current, geometry.waterBounds);
+    const culling = createWaterCulling(
+      svgRef.current,
+      cameraRef.current,
+      geometry.waterBounds,
+    );
     waterCullingRef.current = culling;
-    return () => { culling.destroy(); waterCullingRef.current = null; };
+    return () => {
+      culling.destroy();
+      waterCullingRef.current = null;
+    };
   }, [geometry, svgRef, cameraRef]);
   useLayoutEffect(() => {
     // Keep complete water layers throughout gestures and outline transitions.
-    waterCullingRef.current?.setPaused(phase !== 'visible' || returnDetail !== null);
+    waterCullingRef.current?.setPaused(
+      phase !== "visible" || returnDetail !== null,
+    );
   }, [camera, phase, returnDetail, folioOpen, geometry]);
 
-  const feature = folioOpen && islands.features.find(f => f.properties.projectIslandId === selectedId);
-  if (!map) return <div className="smp-map smp-empty">No map data available.</div>;
+  const feature =
+    folioOpen &&
+    islands.features.find((f) => f.properties.projectIslandId === selectedId);
+  if (!map)
+    return <div className="smp-map smp-empty">No map data available.</div>;
 
   const zoom = camera?.zoom ?? 1;
   function selectIsland(id, bounds) {
     // Count repeat selections of the same island as well.
-    setIslandSelectionCount(count => count + 1);
+    setIslandSelectionCount((count) => count + 1);
     setFolioState("closed");
     navigation.focusIsland(id, bounds);
   }
@@ -222,15 +266,33 @@ export default function StylizedMapPreview({
     navigation.resetCamera();
   }
   return (
-    <figure onPointerDownCapture={e => { e.currentTarget.dataset.pointerInput = ''; }}
-      onKeyDownCapture={e => {
-      delete e.currentTarget.dataset.pointerInput;
-      if (e.key === 'Escape' && folioOpen) { e.stopPropagation(); closeFolio(); }
-    }} className={`smp-map ${folioOpen ? 'smp-reading' : ''} ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
-      <svg ref={svgRef} onClickCapture={navigation.captureClick} onClick={event => { if (!event.target.closest("[data-island-id]")) resetCamera(); }}
-        onKeyDown={event => { if (event.key === "Escape") resetCamera(); }}
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Map of the Hochelaga Archipelago"
-        style={{ '--smp-land-fill': `url(#${landFillId})` }}>
+    <figure
+      onPointerDownCapture={(e) => {
+        e.currentTarget.dataset.pointerInput = "";
+      }}
+      onKeyDownCapture={(e) => {
+        delete e.currentTarget.dataset.pointerInput;
+        if (e.key === "Escape" && folioOpen) {
+          e.stopPropagation();
+          closeFolio();
+        }
+      }}
+      className={`smp-map ${folioOpen ? "smp-reading" : ""} ${presentationOnly ? "smp-map--presentation" : ""} ${className}`}
+    >
+      <svg
+        ref={svgRef}
+        onClickCapture={navigation.captureClick}
+        onClick={(event) => {
+          if (!event.target.closest("[data-island-id]")) resetCamera();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") resetCamera();
+        }}
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        role="group"
+        aria-label="Map of the Hochelaga Archipelago"
+        style={{ "--smp-land-fill": `url(#${landFillId})` }}
+      >
         <defs>
           {/* A quiet tonal fill leaves the islands open for future illustrations. */}
           <linearGradient id={landFillId} x1="15%" y1="0%" x2="85%" y2="100%">
@@ -241,7 +303,11 @@ export default function StylizedMapPreview({
         </defs>
         {/* Draw the water first, then put the islands on top. */}
         <rect className="smp-context" width={WIDTH} height={HEIGHT} />
-        <g ref={cameraRef} className="smp-camera" style={navigation.cameraStyle}>
+        <g
+          ref={cameraRef}
+          className="smp-camera"
+          style={navigation.cameraStyle}
+        >
           <StylizedWaterLayer paths={map.waterPaths} textured={texturedWater} />
           {/* Halo + coast waterlines; skipped entirely while the camera moves. */}
           {texturedWater && <WatercolorShorelines islands={map.records} waterPaths={map.waterPaths}
@@ -266,30 +332,68 @@ export default function StylizedMapPreview({
               features={islands.features} selectedId={selectedId} />}
 
           <MapGuide selectionCount={islandSelectionCount} hidden={folioOpen} />
-          <MapPaperLayer controllerRef={paperRef} width={WIDTH} height={HEIGHT} />
+          <MapPaperLayer
+            controllerRef={paperRef}
+            width={WIDTH}
+            height={HEIGHT}
+          />
 
-
-          {texturedWater && showLabels &&
-            <RiverNames project={geometry.project} zoom={zoom} />}
-          <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
-            region={camera?.region} onRegion={navigation.focusRegion} onSelect={selectIsland}
-            selectedId={selectedId} focusZoom={focusZoom} phase={phase}
-            arrival={arrival} showLabels={showLabels} />
+          {texturedWater && showLabels && (
+            <RiverNames project={geometry.project} zoom={zoom} />
+          )}
+          <IslandLabelLayer
+            ref={labelLayerRef}
+            records={map.records}
+            zoom={zoom}
+            region={camera?.region}
+            onRegion={navigation.focusRegion}
+            onSelect={selectIsland}
+            selectedId={selectedId}
+            focusZoom={focusZoom}
+            phase={phase}
+            arrival={arrival}
+            showLabels={showLabels}
+          />
         </g>
       </svg>
 
-
       {presentationOnly && <ChartMargins />}
-      {((selectedId && phase === 'visible' && !folioOpen) || exploreLeaving) &&
-        <button type="button" ref={exploreRef} className={'smp-explore' + (exploreLeaving ? ' is-leaving' : '')}
-          aria-label="Explorer l’île" onClick={openFolio}
-          onAnimationEnd={event => { if (event.target === event.currentTarget) setExploreLeaving(false); }}>
-          {Array.from('Explorer l’île', (ch, i) => <span key={i} aria-hidden="true"
-            style={{ '--delay': Math.round(200 * Math.abs(Math.sin(i * 17.91))) + 'ms' }}>{ch}</span>)}
-        </button>}
-      {feature && <IslandFolio feature={feature} islands={islands} water={water} closing={folioState === "closing"} onClosed={finishClosing} onClose={closeFolio} />}
+      {((selectedId && phase === "visible" && !folioOpen) ||
+        exploreLeaving) && (
+        <button
+          type="button"
+          ref={exploreRef}
+          className={"smp-explore" + (exploreLeaving ? " is-leaving" : "")}
+          aria-label="Explorer l’île"
+          onClick={openFolio}
+          onAnimationEnd={(event) => {
+            if (event.target === event.currentTarget) setExploreLeaving(false);
+          }}
+        >
+          {Array.from("Explorer l’île", (ch, i) => (
+            <span
+              key={i}
+              aria-hidden="true"
+              style={{
+                "--delay":
+                  Math.round(200 * Math.abs(Math.sin(i * 17.91))) + "ms",
+              }}
+            >
+              {ch}
+            </span>
+          ))}
+        </button>
+      )}
+      {feature && (
+        <IslandFolio
+          feature={feature}
+          islands={islands}
+          water={water}
+          closing={folioState === "closing"}
+          onClosed={finishClosing}
+          onClose={closeFolio}
+        />
+      )}
     </figure>
   );
 }
-
-
