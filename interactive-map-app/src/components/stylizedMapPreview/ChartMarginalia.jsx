@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './chartMarginalia.css';
 
@@ -7,72 +7,168 @@ const pages = [
   { name: 'Crédits', path: '/credits' },
 ];
 
+const SLOTS = pages.length * Math.max(1, Math.round(10 / pages.length));
+const PITCH = 360 / SLOTS;
+const BEARING = 225;
+const LABEL_RADIUS = 73;
+const mod = (value, size) => ((value % size) + size) % size;
+
+function arc(radius, from, to) {
+  const point = angle => {
+    const rad = angle * Math.PI / 180;
+    return (radius * Math.cos(rad)).toFixed(2) + ' ' + (radius * Math.sin(rad)).toFixed(2);
+  };
+  return 'M' + point(from) + ' A' + radius + ' ' + radius + ' 0 0 1 ' + point(to);
+}
+
+function angleAt(element, event) {
+  const box = element.getBoundingClientRect();
+  return Math.atan2(event.clientY - box.bottom, event.clientX - box.right) * 180 / Math.PI;
+}
+
 export function ChartMargins() {
   const navigate = useNavigate();
-  const [step, setStep] = useState(0);
-  const [offset, setOffset] = useState(0);
+  const navRef = useRef(null);
   const gesture = useRef(null);
-  const blockClick = useRef(false);
-  const page = pages[((step % pages.length) + pages.length) % pages.length];
-  function start(event) {
-    if (!event.isPrimary || event.button !== 0) return;
-    blockClick.current = false;
-    gesture.current = { x: event.clientX, y: event.clientY };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-  function distance(event) {
-    const dx = event.clientX - gesture.current.x;
-    const dy = gesture.current.y - event.clientY;
-    return Math.abs(dx) >= Math.abs(dy) ? dx : dy;
-  }
-  function finish(event) {
-    if (!gesture.current || !event.isPrimary) return;
-    const travel = distance(event);
-    if (event.type === 'pointerup' && Math.abs(travel) >= 14) {
-      setStep(value => value + Math.sign(travel));
-      blockClick.current = true;
+  const wheel = useRef({ travel: 0, time: 0, rest: 0 });
+  const [step, setStep] = useState(0);
+  const [drag, setDrag] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const selected = mod(step, SLOTS);
+  const page = pages[mod(step, pages.length)];
+
+  function open() {
+    if (leaving) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      navigate(page.path);
+      return;
     }
-    gesture.current = null;
-    setOffset(0);
+    setLeaving(true);
+    setTimeout(() => navigate(page.path), 420);
   }
-  return <nav className="smp-chart-menu" aria-label="Navigation à la boussole">
-    <button className="smp-compass-dial" aria-label={'Ouvrir : ' + page.name}
-      title="Glisser pour choisir, cliquer pour ouvrir"
-      onPointerDown={start} onPointerMove={event => {
-        if (gesture.current && event.isPrimary) setOffset(Math.max(-80, Math.min(80, distance(event) * 2)));
-      }} onPointerUp={finish} onPointerCancel={finish}
-      onKeyDown={event => {
-        if (!['ArrowLeft','ArrowRight'].includes(event.key)) return;
-        event.preventDefault();
-        setStep(value => value + (event.key === 'ArrowRight' ? 1 : -1));
-      }}
-      onClick={event => {
-        if (!blockClick.current || event.detail === 0) navigate(page.path);
-        blockClick.current = false;
-      }}>
-      <svg viewBox="-50 -50 100 100" aria-hidden="true" fill="none" stroke="currentColor">
-        <circle r="44" fill="#ece2c9" fillOpacity=".94"/><circle r="40"/><circle r="34" strokeWidth=".65"/>
-        {Array.from({ length: 32 }, (_, i) => <path key={i} transform={'rotate('+i*11.25+')'} d={i%4 ? 'M0 -39v2' : 'M0 -40v5'}/>)}
-        <g className="smp-compass-needle" style={{ transform: 'rotate('+(180*step+offset)+'deg)', transitionDuration: offset ? '0ms' : undefined }}>
-          {[45,135,225,315,0,90,180,270].map(angle => {
-            const tip = angle % 90 ? -18 : -32;
-            return <g key={angle} transform={'rotate('+angle+')'}>
-              <path d={'M0 0 L-5 -5 L0 '+tip+'Z'} fill={angle === 0 ? '#944d39' : '#5d5849'}/>
-              <path d={'M0 0 L5 -5 L0 '+tip+'Z'} fill="#dfd1b0"/>
-            </g>;
-          })}
-          <circle r="3" fill="#8c7052"/>
+
+  function turnTo(slot) {
+    const diff = mod(slot - selected + SLOTS / 2, SLOTS) - SLOTS / 2;
+    setStep(value => value + diff);
+  }
+
+  useEffect(() => {
+    const nav = navRef.current;
+    function onWheel(event) {
+      event.preventDefault();
+      const now = performance.now();
+      const state = wheel.current;
+      if (now - state.time > 260) state.travel = 0;
+      state.time = now;
+      if (now < state.rest) return;
+      state.travel += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+      if (Math.abs(state.travel) >= 50) {
+        const direction = Math.sign(state.travel);
+        setStep(value => value + direction);
+        state.travel = 0;
+        state.rest = now + 280;
+      }
+    }
+    nav.addEventListener('wheel', onWheel, { passive: false });
+    return () => nav.removeEventListener('wheel', onWheel);
+  }, []);
+
+  function down(event) {
+    if (!event.isPrimary || event.button !== 0 || leaving) return;
+    const angle = angleAt(navRef.current, event);
+    gesture.current = { last: angle, turned: 0, x: event.clientX, y: event.clientY, moved: false, target: event.target };
+    event.target.setPointerCapture(event.pointerId);
+  }
+
+  function move(event) {
+    const state = gesture.current;
+    if (!state || !event.isPrimary) return;
+    const angle = angleAt(navRef.current, event);
+    state.turned += mod(angle - state.last + 180, 360) - 180;
+    state.last = angle;
+    if (Math.hypot(event.clientX - state.x, event.clientY - state.y) > 6) state.moved = true;
+    if (state.moved) setDrag(state.turned);
+  }
+
+  function up(event) {
+    const state = gesture.current;
+    if (!state || !event.isPrimary) return;
+    gesture.current = null;
+    setDrag(0);
+    if (event.type !== 'pointerup') return;
+    if (state.moved) {
+      const slots = Math.round(-state.turned / PITCH);
+      if (slots) setStep(value => value + slots);
+      return;
+    }
+    const target = state.target.closest('[data-slot]');
+    if (target) {
+      const slot = Number(target.dataset.slot);
+      if (slot === selected) open();
+      else turnTo(slot);
+    } else if (state.target.closest('[data-hub]')) {
+      open();
+    }
+  }
+
+  const rotation = -PITCH * step + drag;
+  return <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
+    aria-label="Navigation à la boussole" title="Tourner le cadran, puis cliquer pour ouvrir"
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <svg viewBox="-100 -100 100 100" aria-hidden="true">
+      <defs>
+        <path id="smp-dial-label-arc" d={arc(LABEL_RADIUS, BEARING - PITCH, BEARING + PITCH)} />
+        <radialGradient id="smp-dial-paper" cx="0" cy="0" r="98" gradientUnits="userSpaceOnUse">
+          <stop offset=".35" stopColor="#efe6cf" />
+          <stop offset=".92" stopColor="#e6dabd" />
+          <stop offset="1" stopColor="#d9caa6" />
+        </radialGradient>
+      </defs>
+      <g className="smp-dial-face">
+        <circle r="98" fill="url(#smp-dial-paper)" />
+        <circle r="97" className="smp-dial-line" />
+        <circle r="94.5" className="smp-dial-line smp-dial-line--fine" />
+        <circle r="62" className="smp-dial-line smp-dial-line--fine" />
+      </g>
+      <g className="smp-dial-ring" style={{ transform: 'rotate(' + rotation + 'deg)' }}>
+        {Array.from({ length: 120 }, (_, i) => <path key={i} className="smp-dial-tick"
+          transform={'rotate(' + i * 3 + ')'} d={i % 5 ? 'M90 0h4.5' : 'M87 0h7.5'} />)}
+        {Array.from({ length: SLOTS }, (_, slot) => {
+          const name = pages[slot % pages.length].name;
+          return <g key={slot} data-slot={slot} className={'smp-dial-slot' + (slot === selected ? ' is-selected' : '')}
+            transform={'rotate(' + slot * PITCH + ')'}>
+            <path d={arc(LABEL_RADIUS + 1, BEARING - PITCH / 2, BEARING + PITCH / 2) + ' L0 0Z'} className="smp-dial-hit" />
+            <path transform={'rotate(' + (BEARING - PITCH / 2) + ')'} className="smp-dial-divider" d="M64 0h21" />
+            <text className="smp-dial-label">
+              <textPath href="#smp-dial-label-arc" startOffset="50%">{name}</textPath>
+            </text>
+          </g>;
+        })}
+      </g>
+      <g className="smp-dial-rose" data-hub>
+        <circle r="60" className="smp-dial-hit" />
+        <g className="smp-dial-star">
+          {[-22.5, -67.5].map(angle => <g key={angle} transform={'rotate(' + angle + ')'}>
+            <path d="M0 0L3 -3L0 -36Z" className="smp-rose-dark" />
+            <path d="M0 0L-3 -3L0 -36Z" className="smp-rose-light" />
+          </g>)}
+          <g transform="rotate(-45)">
+            <path d="M0 0L4.5 -4.5L0 -60Z" className="smp-rose-index" />
+            <path d="M0 0L-4.5 -4.5L0 -60Z" className="smp-rose-index smp-rose-index--light" />
+          </g>
+          <circle r="5" className="smp-rose-hub" />
         </g>
-      </svg>
-    </button>
-    <div className="smp-bearing">
-      <button aria-label="Destination précédente" onClick={() => setStep(value => value-1)}>‹</button>
-      <a href={page.path} aria-live="polite" onClick={event => {
-        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-          event.preventDefault(); navigate(page.path);
-        }
-      }}>{page.name}</a>
-      <button aria-label="Destination suivante" onClick={() => setStep(value => value+1)}>›</button>
-    </div>
+      </g>
+      <path className="smp-dial-pointer" transform={'rotate(' + BEARING + ')'} d="M99 0l5 -3.2v6.4Z" />
+    </svg>
+    <button type="button" className="smp-dial-open" data-hub aria-label={'Ouvrir : ' + page.name}
+      onClick={event => { if (event.detail === 0) open(); }}
+      onKeyDown={event => {
+        const keys = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+        if (!keys[event.key]) return;
+        event.preventDefault();
+        setStep(value => value + keys[event.key]);
+      }} />
+    <span className="smp-dial-status" aria-live="polite">{page.name}</span>
   </nav>;
 }
