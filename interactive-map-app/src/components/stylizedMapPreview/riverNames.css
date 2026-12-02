@@ -13,3 +13,5 @@
   }
   .smp-printed-water [data-visible="false"] tspan { filter: blur(2.4px); }
 }
+.smp-printed-water .smp-water-tier-2 text { fill: #3a4f50; }
+.smp-printed-water .smp-water-tier-3 text { fill: #455a5a; font-weight: 500; letter-spacing: .02em; }
