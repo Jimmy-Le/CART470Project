@@ -1,12 +1,14 @@
 import { useId, useMemo } from 'react';
+import { polygons } from './mapGeometry.js';
 import { forests, hills, landmarks, shoreLines, landNames } from './data/mapOrnaments.js';
 import './riverNames.css';
 import './mapOrnaments.css';
 
+const INK = .22;
 const TREE_TIERS = [
-  { below: .22, reveal: 1.6, size: 2.8 },
-  { below: .55, reveal: 2.6, size: 2.2 },
-  { below: 1, reveal: 4.5, size: 1.6 },
+  { below: .22, reveal: 1.6, size: 3.6 },
+  { below: .55, reveal: 2.6, size: 2.9 },
+  { below: 1, reveal: 4.5, size: 2.2 },
 ];
 
 function random(seed) {
@@ -20,7 +22,94 @@ function random(seed) {
   };
 }
 
-function plantForest(forest, project) {
+const fmt = ([x, y]) => x.toFixed(2) + ' ' + y.toFixed(2);
+
+function spline(points, closed) {
+  const at = i => closed ? points[(i + points.length) % points.length] : points[Math.max(0, Math.min(points.length - 1, i))];
+  const count = closed ? points.length : points.length - 1;
+  let d = 'M' + fmt(points[0]);
+  for (let i = 0; i < count; i++) {
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ' C' + fmt(c1) + ' ' + fmt(c2) + ' ' + fmt(p2);
+  }
+  return closed ? d + 'Z' : d;
+}
+
+function drawBroadleaf(x, y, s, rng) {
+  const cx = x + (rng() - .5) * .1 * s;
+  const cy = y - .62 * s;
+  const rx = .34 * s * (.88 + rng() * .24);
+  const ry = .29 * s * (.88 + rng() * .24);
+  const lobes = 6 + Math.floor(rng() * 3);
+  const turn = rng() * Math.PI;
+  const crown = Array.from({ length: lobes }, (_, i) => {
+    const angle = turn + i / lobes * Math.PI * 2 + (rng() - .5) * .45;
+    const reach = 1 + (rng() - .5) * .34;
+    return [cx + Math.cos(angle) * rx * reach, cy + Math.sin(angle) * ry * reach];
+  });
+  const lean = (rng() - .5) * .12 * s;
+  let lines = `M${fmt([cx + lean * .3, cy + ry * .75])} L${fmt([x + lean, y])}`;
+  const marks = 1 + Math.floor(rng() * 2.4);
+  for (let i = 0; i < marks; i++) {
+    const sx = cx + rx * (.18 + rng() * .35);
+    const sy = cy - ry * (.25 - i * .32 - rng() * .1);
+    lines += ` M${fmt([sx, sy])} l${fmt([-.08 * s, .17 * s])}`;
+  }
+  if (rng() < .6) lines += ` M${fmt([x - .15 * s, y])} h${(.3 * s + rng() * .08 * s).toFixed(2)}`;
+  return { fill: spline(crown, true), lines };
+}
+
+function drawConifer(x, y, s, rng) {
+  const tiers = 2 + Math.floor(rng() * 2);
+  const top = [x + (rng() - .5) * .06 * s, y - s];
+  const base = y - .22 * s;
+  const left = [];
+  const right = [];
+  for (let i = 1; i <= tiers; i++) {
+    const ty = top[1] + (base - top[1]) * i / tiers;
+    const half = .3 * s * (i / tiers) * (.85 + rng() * .3);
+    left.push([x - half, ty + (rng() - .5) * .05 * s], [x - half * .45, ty - .02 * s]);
+    right.push([x + half * .45, ty - .02 * s], [x + half, ty + (rng() - .5) * .05 * s]);
+  }
+  left.pop();
+  right.shift();
+  const outline = [top, ...left, ...right.reverse()];
+  const fill = 'M' + outline.map(fmt).join(' L') + 'Z';
+  let lines = `M${fmt([x, base])} L${fmt([x + (rng() - .5) * .06 * s, y])} M${fmt([x + .06 * s, top[1] + .3 * s])} l${fmt([.1 * s, .38 * s])}`;
+  if (rng() < .5) lines += ` M${fmt([x - .12 * s, y])} h${(.26 * s).toFixed(2)}`;
+  return { fill, lines };
+}
+
+function landOf(features, project) {
+  return features.flatMap(feature => polygons(feature.geometry).flatMap(polygon => polygon.map(ring => {
+    const points = ring.map(project);
+    const xs = points.map(p => p[0]);
+    const ys = points.map(p => p[1]);
+    return { points, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  })));
+}
+
+function clearance([x, y], land) {
+  let inside = false;
+  let nearest = Infinity;
+  for (const { points, box } of land) {
+    if (x < box[0] - 3 || x > box[2] + 3 || y < box[1] - 3 || y > box[3] + 3) continue;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, yi] = points[i];
+      const [xj, yj] = points[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      const dx = xi - xj;
+      const dy = yi - yj;
+      const t = Math.max(0, Math.min(1, ((x - xj) * dx + (y - yj) * dy) / (dx * dx + dy * dy || 1)));
+      nearest = Math.min(nearest, Math.hypot(x - xj - t * dx, y - yj - t * dy));
+    }
+  }
+  return inside ? nearest : -1;
+}
+
+function plantForest(forest, project, land, labels) {
   const clumps = forest.clumps.map(clump => ({ center: project(clump.at), radius: clump.radius }));
   const clearings = forest.clearings.map(clearing => ({ center: project(clearing.at), radius: clearing.radius }));
   const rng = random(forest.seed);
@@ -31,47 +120,48 @@ function plantForest(forest, project) {
   for (let y = Math.min(...ys); y < Math.max(...ys); y += spacing) {
     for (let x = Math.min(...xs); x < Math.max(...xs); x += spacing) {
       const point = [x + (rng() - .5) * 2, y + (rng() - .5) * 2];
-      const [chance, rank, variant, scale, delay] = [rng(), rng(), rng(), .88 + rng() * .24, Math.round(rng() * 450)];
+      const [chance, rank, variant, scale, delay, seed] = [rng(), rng(), rng(), .86 + rng() * .28, Math.round(rng() * 450), Math.floor(rng() * 1e9)];
       const density = 1.5 * Math.max(...clumps.map(({ center, radius }) => 1 - (Math.hypot(point[0] - center[0], point[1] - center[1]) / radius) ** 2));
-      const cleared = clearings.some(({ center, radius }) => Math.hypot(point[0] - center[0], point[1] - center[1]) < radius);
-      if (cleared || chance > density) continue;
+      if (chance > density || clearings.some(({ center, radius }) => Math.hypot(point[0] - center[0], point[1] - center[1]) < radius)) continue;
       const tier = TREE_TIERS.findIndex(entry => rank < entry.below);
-      const symbol = variant < forest.conifers ? (variant < forest.conifers / 2 ? 'pine-a' : 'pine-b') : (variant < .5 + forest.conifers / 2 ? 'tree-a' : 'tree-b');
-      trees.push({ x: point[0], y: point[1], symbol, tier: tier + 1, reveal: TREE_TIERS[tier].reveal, size: TREE_TIERS[tier].size * scale, delay });
+      const size = TREE_TIERS[tier].size * scale;
+      if (clearance(point, land) < size * .45) continue;
+      if (labels.some(([lx, ly]) => ((point[0] - lx) / 19) ** 2 + ((point[1] - ly) / 5) ** 2 < 1)) continue;
+      const shape = variant < forest.conifers ? drawConifer(point[0], point[1], size, random(seed)) : drawBroadleaf(point[0], point[1], size, random(seed));
+      trees.push({ ...shape, at: point, reveal: TREE_TIERS[tier].reveal, delay });
     }
   }
   return trees;
 }
 
-function bezier(p0, p1, p2, p3, t) {
-  const u = 1 - t;
-  return [0, 1].map(k => u * u * u * p0[k] + 3 * u * u * t * p1[k] + 3 * u * t * t * p2[k] + t * t * t * p3[k]);
-}
-
-function drawHill({ width: w, height: h }) {
-  const left = [[-w / 2, 0], [-w / 4, -h * .2], [-w * .12, -h], [w * .08, -h]];
-  const right = [[w * .08, -h], [w * .25, -h], [w * .32, -h * .35], [w / 2, 0]];
-  const ridge = `M${left[0]} C${left[1]} ${left[2]} ${left[3]} C${right[1]} ${right[2]} ${right[3]}`;
+function drawHill({ width, height, profile }, [ox, oy], seed) {
+  const rng = random(seed);
+  const ridge = profile.map(([u, v]) => [ox + u * width / 2, oy + v * height]);
+  const samples = [];
+  for (let i = 0; i < ridge.length - 1; i++) {
+    for (let k = 0; k < 8; k++) {
+      const t = k / 8;
+      const at = j => ridge[Math.max(0, Math.min(ridge.length - 1, j))];
+      const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+      samples.push([0, 1].map(c => .5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t * t * t)));
+    }
+  }
   let shade = '';
-  for (let i = 1; i < 12; i++) {
-    const [x, y] = bezier(...right, i / 12);
-    const drop = -y * (.55 + (i % 2) * .15);
-    shade += `M${x.toFixed(2)} ${(y + .25).toFixed(2)} l${(drop * .28).toFixed(2)} ${drop.toFixed(2)}`;
+  let travelled = 0;
+  for (let i = 1; i < samples.length - 1; i++) {
+    const [x, y] = samples[i];
+    travelled += Math.hypot(x - samples[i - 1][0], y - samples[i - 1][1]);
+    const facing = samples[i + 1][1] - samples[i - 1][1];
+    const shaded = facing > 0;
+    if (travelled < (shaded ? .55 : 1.5)) continue;
+    travelled = 0;
+    const rise = oy - y;
+    if (rise < .6) continue;
+    const drop = rise * (shaded ? .5 + rng() * .25 : .18 + rng() * .14);
+    shade += ` M${fmt([x, y + .2])} l${fmt([drop * (shaded ? .2 : -.12), drop])}`;
   }
-  for (let i = 3; i < 9; i += 2) {
-    const [x, y] = bezier(...left, i / 10);
-    shade += `M${x.toFixed(2)} ${(y + .3).toFixed(2)} l${(y * -.08).toFixed(2)} ${(-y * .3).toFixed(2)}`;
-  }
-  return { ridge, shade, base: `M${(-w * .56).toFixed(2)} 0 h${(w * .3).toFixed(2)} M${(w * .3).toFixed(2)} 0 h${(w * .28).toFixed(2)}` };
-}
-
-function outlines(paths) {
-  return paths.map(d => d.split(/(?=M)/).filter(part => {
-    const values = part.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
-    const xs = values.filter((_, i) => i % 2 === 0);
-    const ys = values.filter((_, i) => i % 2 === 1);
-    return Math.max(...xs) - Math.min(...xs) > 3 || Math.max(...ys) - Math.min(...ys) > 3;
-  }).join('')).filter(Boolean);
+  const base = ` M${fmt([ox - width * .56, oy])} h${(width * .34).toFixed(2)} M${fmt([ox + width * .02, oy + .4])} h${(width * .5).toFixed(2)}`;
+  return { fill: spline(ridge, false) + 'Z', lines: shade + base };
 }
 
 function curve(points) {
@@ -86,6 +176,15 @@ function curve(points) {
   return { path, length };
 }
 
+function outlines(paths) {
+  return paths.map(d => d.split(/(?=M)/).filter(part => {
+    const values = part.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
+    const xs = values.filter((_, i) => i % 2 === 0);
+    const ys = values.filter((_, i) => i % 2 === 1);
+    return Math.max(...xs) - Math.min(...xs) > 3 || Math.max(...ys) - Math.min(...ys) > 3;
+  }).join('')).filter(Boolean);
+}
+
 const sail = angle => <g transform={`rotate(${angle} 0 -6.4)`}>
   <path d="M0 -6.4 L0 -11" />
   <path className="smp-ornament-fill" d="M0.2 -7.4 L1.5 -7.4 L1.5 -10.8 L0.2 -10.8 Z M0.2 -8.5 H1.5 M0.2 -9.6 H1.5" />
@@ -93,23 +192,7 @@ const sail = angle => <g transform={`rotate(${angle} 0 -6.4)`}>
 
 function Symbols({ prefix }) {
   return <defs>
-    <g id={prefix + 'tree-a'} strokeWidth=".85">
-      <path className="smp-ornament-fill" d="M-3.6 -5.2 C-4.6 -7.6 -2.6 -9.8 -0.4 -9.4 C1.4 -10.4 3.8 -8.8 3.4 -6.6 C4.6 -5.2 3.4 -2.8 1.4 -3.2 C0.4 -2.2 -1.8 -2.4 -2.2 -3.4 C-3.8 -3.2 -4.6 -4.4 -3.6 -5.2 Z" />
-      <path d="M0 -2.7 V0 M-1.6 0 H1.8 M1.5 -7.6 L2.5 -5.6 M0.4 -6.6 L1.4 -4.6" />
-    </g>
-    <g id={prefix + 'tree-b'} strokeWidth=".85">
-      <path className="smp-ornament-fill" d="M-2.8 -4 C-4.2 -5.6 -3.2 -8.4 -1 -8.6 C0.2 -10.2 3 -9.2 2.8 -7.2 C4.2 -6 3.4 -3.4 1.2 -3.4 C0 -2.4 -2 -2.6 -2.8 -4 Z" />
-      <path d="M0 -3 V0 M-1.4 0 H1.4 M1.2 -6.8 L2 -5 M0 -5.8 L0.9 -4.1" />
-    </g>
-    <g id={prefix + 'pine-a'} strokeWidth=".85">
-      <path className="smp-ornament-fill" d="M0 -10 L-2.2 -6 L-1.1 -6.2 L-3 -2.4 L3 -2.4 L1.1 -6.2 L2.2 -6 Z" />
-      <path d="M0 -2.4 V0 M-1.3 0 H1.3 M0.7 -7 L1.8 -3.4" />
-    </g>
-    <g id={prefix + 'pine-b'} strokeWidth=".85">
-      <path className="smp-ornament-fill" d="M0 -10.4 L-1.6 -6.8 L-0.8 -6.9 L-2.3 -3.6 L-1.1 -3.7 L-2.6 -1.8 L2.6 -1.8 L1.1 -3.7 L2.3 -3.6 L0.8 -6.9 L1.6 -6.8 Z" />
-      <path d="M0 -1.8 V0 M-1.1 0 H1.1 M0.5 -6.4 L1.5 -2.6" />
-    </g>
-    <g id={prefix + 'windmill'} strokeWidth=".42">
+    <g id={prefix + 'windmill'}>
       <path className="smp-ornament-fill" d="M-2.2 0 L-1.5 -6 L1.5 -6 L2.2 0 Z" />
       <path className="smp-ornament-fill" d="M-1.9 -6 Q0 -8.4 1.9 -6 Z" />
       <path d="M-0.5 0 V-1.5 Q0 -2.1 0.5 -1.5 V0 M-0.4 -4.4 H0.4 V-3.5 H-0.4 Z M-3.4 0 H3.6 M1.1 -0.4 L1.7 -4.6" />
@@ -119,9 +202,9 @@ function Symbols({ prefix }) {
   </defs>;
 }
 
-function InkName({ id, name, points, reveal, size, tier, zoom, project }) {
+function InkName({ id, name, points, size, tier, visible, project }) {
   const { path, length } = curve(points.map(project));
-  return <g className={'smp-land-name smp-land-name--' + tier} data-visible={zoom >= reveal}>
+  return <g className={'smp-land-name smp-land-name--' + tier} data-visible={visible}>
     <defs><path id={id} d={path} /></defs>
     <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
       <textPath href={'#' + id} startOffset="50%" textLength={length * .89} lengthAdjust="spacing">
@@ -131,54 +214,53 @@ function InkName({ id, name, points, reveal, size, tier, zoom, project }) {
   </g>;
 }
 
-export default function MapOrnamentLayer({ project, zoom, waterPaths, islands }) {
+export default function MapOrnamentLayer({ project, zoom, waterPaths, islands, features, selectedId, width, height }) {
   const prefix = useId().replaceAll(':', '') + '-';
   const art = useMemo(() => {
-    const region = shoreLines.region.map(project);
-    const xs = region.map(p => p[0]);
-    const ys = region.map(p => p[1]);
+    const land = landOf(features, project);
+    const labels = features.map(({ properties: { referenceLon, referenceLat } }) => Number.isFinite(referenceLon) && Number.isFinite(referenceLat) ? project([referenceLon, referenceLat]) : null).filter(Boolean);
     return {
-      trees: forests.flatMap(forest => plantForest(forest, project)).sort((a, b) => a.y - b.y),
-      hills: hills.map(hill => ({ ...hill, at: project(hill.at), shape: drawHill(hill) })).sort((a, b) => a.at[1] - b.at[1]),
+      trees: forests.flatMap(forest => plantForest(forest, project, land, labels)).sort((a, b) => a.at[1] - b.at[1]),
+      hills: hills.map((hill, i) => {
+        const at = project(hill.at);
+        return { id: hill.id, at, ...drawHill(hill, at, 97 + i) };
+      }).sort((a, b) => a.at[1] - b.at[1]),
       landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at) })),
-      region: { path: 'M' + region.map(p => p.join(' ')).join(' L') + ' Z', box: [Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)] },
+      names: landNames.map(entry => ({ ...entry, at: project(entry.points[1]) })),
     };
-  }, [project]);
-  const [bx, by, bw, bh] = art.region.box;
+  }, [project, features]);
+  const focus = islands.find(island => island.id === selectedId)?.bounds;
+  const shown = ([x, y], reveal) => zoom >= reveal ||
+    Boolean(focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4);
   const shores = outlines([...waterPaths, ...islands.map(island => island.path)]);
 
   return <g className="smp-ornaments" pointerEvents="none" aria-hidden="true">
     <Symbols prefix={prefix} />
     <defs>
-      <filter id={prefix + 'shore-fade'} x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7" /></filter>
-      <mask id={prefix + 'shore-region'} maskUnits="userSpaceOnUse" x={bx - 20} y={by - 20} width={bw + 40} height={bh + 40}>
-        <path d={art.region.path} fill="#fff" filter={`url(#${prefix}shore-fade)`} />
-      </mask>
       <clipPath id={prefix + 'shore-water'}>{waterPaths.map((d, i) => <path key={i} d={d} clipRule="evenodd" />)}</clipPath>
-      {shoreLines.rings.map(({ distance }, i) => <mask key={i} id={prefix + 'ring-' + i} maskUnits="userSpaceOnUse" x={bx} y={by} width={bw} height={bh}>
-        <g fill="none" stroke="#fff" strokeWidth={distance * 2 + .45}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
-        <g fill="none" stroke="#000" strokeWidth={distance * 2 - .45}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
+      {shoreLines.map(({ distance }, i) => <mask key={i} id={prefix + 'ring-' + i} maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}>
+        <g fill="none" stroke="#fff" strokeWidth={distance * 2 + .3}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
+        <g fill="none" stroke="#000" strokeWidth={distance * 2 - .3}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
         <g fill="#000" fillRule="evenodd">{islands.map(island => <path key={island.id} d={island.path} />)}</g>
       </mask>)}
     </defs>
-    <g mask={`url(#${prefix}shore-region)`}>
-      <g clipPath={`url(#${prefix}shore-water)`}>
-        {shoreLines.rings.map(({ reveal }, i) => <rect key={i} className={'smp-shore-ring smp-shore-ring--' + i}
-          data-visible={zoom >= reveal} x={bx} y={by} width={bw} height={bh} mask={`url(#${prefix}ring-${i})`} />)}
-      </g>
+    <g clipPath={`url(#${prefix}shore-water)`}>
+      {shoreLines.map(({ reveal }, i) => <rect key={i} className={'smp-shore-ring smp-shore-ring--' + i}
+        data-visible={zoom >= reveal} width={width} height={height} mask={`url(#${prefix}ring-${i})`} />)}
     </g>
-    {art.hills.map(({ id, at, shape }) => <g key={id} className="smp-ornament smp-hill" data-visible="true" strokeWidth=".3"
-      transform={`translate(${at[0]} ${at[1]})`}>
-      <path className="smp-ornament-fill" d={shape.ridge + ' Z'} />
-      <path d={shape.shade} />
-      <path d={shape.base} />
+    {art.hills.map(({ id, fill, lines }) => <g key={id} className="smp-ornament smp-hill" data-visible="true" strokeWidth={INK * 1.1}>
+      <path className="smp-ornament-fill" d={fill} />
+      <path d={lines} />
     </g>)}
-    {art.trees.map((tree, i) => <use key={i} href={'#' + prefix + tree.symbol} className={'smp-ornament smp-tree--' + tree.tier}
-      data-visible={zoom >= tree.reveal} style={{ '--delay': tree.delay + 'ms' }}
-      transform={`translate(${tree.x.toFixed(2)} ${tree.y.toFixed(2)}) scale(${(tree.size / 10).toFixed(3)})`} />)}
+    {art.trees.map((tree, i) => <g key={i} className="smp-ornament smp-tree" strokeWidth={INK}
+      data-visible={shown(tree.at, tree.reveal)} style={{ '--delay': tree.delay + 'ms' }}>
+      <path className="smp-ornament-fill" d={tree.fill} />
+      <path d={tree.lines} />
+    </g>)}
     {art.landmarks.map(({ id, symbol, at, size, reveal }) => <use key={id} href={'#' + prefix + symbol}
-      className="smp-ornament smp-landmark" data-visible={zoom >= reveal}
+      className="smp-ornament smp-landmark" data-visible={shown(at, reveal)} strokeWidth={INK * 10 / size}
       transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />)}
-    {landNames.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry} zoom={zoom} project={project} />)}
+    {art.names.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry}
+      visible={shown(entry.at, entry.reveal)} project={project} />)}
   </g>;
 }

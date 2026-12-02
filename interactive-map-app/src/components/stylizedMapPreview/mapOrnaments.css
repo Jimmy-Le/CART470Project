@@ -1,15 +1,15 @@
 .smp-ornaments { fill: none; stroke: #4b4338; stroke-linecap: round; stroke-linejoin: round; }
 .smp-ornament-fill { fill: #e4dac1; }
 
-.smp-ornament { --smp-ink-length: 40; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; opacity: 0; }
+.smp-ornament { --smp-ink-length: 8; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; opacity: 0; }
 .smp-landmark { --smp-ink-length: 40; }
-.smp-hill { --smp-ink-length: 120; }
+.smp-hill { --smp-ink-length: 70; }
 .smp-ornament[data-visible="true"] { stroke-dashoffset: 0; fill-opacity: 1; opacity: 1; }
 
 .smp-shore-ring { fill: #34484b; opacity: 0; }
 .smp-shore-ring--0[data-visible="true"] { opacity: .3; }
-.smp-shore-ring--1[data-visible="true"] { opacity: .2; }
-.smp-shore-ring--2[data-visible="true"] { opacity: .12; }
+.smp-shore-ring--1[data-visible="true"] { opacity: .18; }
+.smp-shore-ring--2[data-visible="true"] { opacity: .1; }
 
 .smp-land-name text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; fill: #4f4234; stroke: none; }
 .smp-land-name--3 text { fill: #5c4e3d; letter-spacing: .02em; }

@@ -252,7 +252,8 @@ export default function StylizedMapPreview({
           <IslandConnectionLayer connections={connections} islands={map.records} />
 
           {texturedWater && !folioOpen &&
-            <MapOrnamentLayer project={geometry.project} zoom={zoom} waterPaths={map.waterPaths} islands={map.records} />}
+            <MapOrnamentLayer project={geometry.project} zoom={zoom} waterPaths={map.waterPaths} islands={map.records}
+              features={islands.features} selectedId={selectedId} width={WIDTH} height={HEIGHT} />}
 
           <MapPaperLayer controllerRef={paperRef} width={WIDTH} height={HEIGHT} />
 
