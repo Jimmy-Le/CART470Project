@@ -27,6 +27,23 @@ const HALO_BANDS = ['diffuse', 'wash', 'bloom'];
 const RING_WEIGHT_PX = 1.15;
 
 // Drop tiny sub-paths (docks, specks) so the rings follow real coastlines.
+// Results are cached per level-of-detail path list, so switching levels
+// during a click flight does not re-parse every coastline.
+const outlineCache = new WeakMap();
+function outlinesFor(waterPaths) {
+  let result = outlineCache.get(waterPaths);
+  if (!result) {
+    result = waterPaths.map(outline);
+    outlineCache.set(waterPaths, result);
+  }
+  return result;
+}
+
+// Prepare the ring outlines ahead of time (called while the browser is idle).
+export function warmShoreOutlines(waterPaths) {
+  outlinesFor(waterPaths);
+}
+
 function outline(path) {
   return path.split(/(?=M)/).filter(part => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -55,7 +72,7 @@ export default function WatercolorShorelines({ islands, waterPaths, waterBounds,
   const updateRef = useRef(() => { });
 
   // String work only happens when the level of detail changes.
-  const waterOutlines = useMemo(() => waterPaths.map(outline), [waterPaths]);
+  const waterOutlines = useMemo(() => outlinesFor(waterPaths), [waterPaths]);
   const islandBounds = useMemo(() => islands.map(({ bounds: b }) =>
     ({ minX: b.left, minY: b.top, maxX: b.right, maxY: b.bottom })), [islands]);
   const extent = useMemo(() => {
@@ -105,8 +122,8 @@ export default function WatercolorShorelines({ islands, waterPaths, waterBounds,
   const weight = RING_WEIGHT_PX / zoom;
   const rings = shoreLines.filter(ring => zoom >= ring.reveal)
     .sort((a, b) => b.distance - a.distance);
-  const strokeAll = (key, width, stroke, opacity) =>
-    <g key={key} fill="none" stroke={stroke} strokeOpacity={opacity} strokeWidth={width}>
+  const strokeAll = (key, width, stroke, opacity, className) =>
+    <g key={key} className={className} fill="none" stroke={stroke} strokeOpacity={opacity} strokeWidth={width}>
       {waterOutlines.map((d, i) => d && <use key={'w' + i} href={`#${prefix}-o${i}`} data-shore-water={i} />)}
       {islands.map((island, i) => <use key={island.id} href={`#${prefix}-i${i}`} data-shore-island={i} />)}
     </g>;
@@ -124,18 +141,22 @@ export default function WatercolorShorelines({ islands, waterPaths, waterBounds,
           erased inside, so nearer rings sit on top with their own opacity. */}
       <mask id={`${prefix}-rings`} maskUnits="userSpaceOnUse" {...extent}
         style={{ colorInterpolation: 'sRGB' }} strokeLinejoin="round">
-        {rings.flatMap((ring, i) => {
+        {/* Each ring is its own group so it can spread out from the coast
+            (see .smp-shore-ring in stylizedMapPreview.css). --ring-order 0 is
+            the ring closest to the shore, so the reveal ripples outward. */}
+        {rings.map((ring, i) => {
           const distance = ring.distance * ringStep;
-          return [
-            strokeAll('b' + i, 2 * distance + weight, '#fff', ring.opacity),
-            strokeAll('e' + i, Math.max(0, 2 * distance - weight), '#000', 1),
-          ];
+          return <g key={ring.distance} className="smp-shore-ring"
+            style={{ '--ring-d': distance, '--ring-w': weight, '--ring-order': rings.length - 1 - i }}>
+            {strokeAll('b', undefined, '#fff', ring.opacity, 'smp-shore-ring-band')}
+            {strokeAll('e', undefined, '#000', 1, 'smp-shore-ring-erase')}
+          </g>;
         })}
       </mask>
     </defs>
     <g clipPath={`url(#${prefix}-water)`}>
       {/* Halo first; the island fill drawn later covers its inner half. */}
-      <g fill="none" strokeLinejoin="round" strokeLinecap="round">
+      <g className="smp-shore-halo" fill="none" strokeLinejoin="round" strokeLinecap="round">
         {islands.map((island, i) => <g key={island.id} data-shore-island={i}>
           {HALO_BANDS.map(band => <use key={band} href={`#${prefix}-i${i}`}
             className={`smp-shore-${band}`} vectorEffect="non-scaling-stroke" />)}

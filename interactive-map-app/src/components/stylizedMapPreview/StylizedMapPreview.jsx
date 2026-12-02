@@ -23,13 +23,13 @@ import { fitProjection, mapRecords } from "./mapGeometry.js";
 import { prepareBaseMapWater } from "./baseMapCoastlines.js";
 import StylizedIslandLayer from "./StylizedIslandLayer.jsx";
 import StylizedWaterLayer from "./StylizedWaterLayer.jsx";
-import WatercolorShorelines from "./WatercolorShorelines.jsx";
+import WatercolorShorelines, { warmShoreOutlines } from "./WatercolorShorelines.jsx";
 import RiverNames from "./RiverNames.jsx";
 import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
 import { ChartMargins } from "./ChartMarginalia.jsx";
 import MapPaperLayer from "./MapPaperLayer.jsx";
 import IslandFolio from "./IslandFolio.jsx";
-import IslandLabelLayer from "./IslandLabelLayer.jsx";
+import IslandLabelLayer, { warmLabelShores } from "./IslandLabelLayer.jsx";
 import useMapCamera from "./useMapCamera.js";
 import { createWaterCulling } from "./mapCulling.js";
 import "./stylizedMapPreview.css";
@@ -159,10 +159,15 @@ export default function StylizedMapPreview({
     height: HEIGHT,
     hasMap: Boolean(islands.features.length),
     onSelectionChange: setSelectedId,
-    onNavigationStart(targetZoom) {
+    onNavigationStart(targetZoom, clickFlight = false) {
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
       waterCullingRef.current?.showAll();
       finishReturn();
+      // Click flights reveal the shore slowly when they land; gestures keep
+      // the short fade. Written straight to the DOM so a gesture start does
+      // not cause an extra React render.
+      const svg = navigation.svgRef.current;
+      if (svg) svg.dataset.shoreReveal = clickFlight ? "ripple" : "fade";
     },
     onOverviewReturn() {
       if (renderedDetail < 0.5) setReturnDetail(renderedDetail);
@@ -202,6 +207,29 @@ export default function StylizedMapPreview({
       cache: new Map(),
     };
   }, [islands, water]);
+  // Build the finer levels of detail while the browser is idle, so the first
+  // click on a small island does not stall while every coastline is
+  // simplified, serialised and indexed at once.
+  useEffect(() => {
+    if (!geometry) return;
+    const levels = [0.5, 0.125, 0.03, 0];
+    const requestIdle = window.requestIdleCallback
+      ? (callback) => window.requestIdleCallback(callback, { timeout: 3000 })
+      : (callback) => setTimeout(callback, 300);
+    const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
+    let handle = requestIdle(function warmNextLevel() {
+      const tolerance = levels.shift();
+      if (tolerance === undefined) return;
+      const level = geometryAt(tolerance);
+      warmShoreOutlines(level.waterPaths);
+      warmLabelShores(level.records);
+      handle = requestIdle(warmNextLevel);
+    });
+    return () => cancelIdle(handle);
+    // geometryAt only reads `geometry` and `islands`, which are covered here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geometry, islands]);
+
   function geometryAt(tolerance) {
     if (!geometry) return null;
     if (!geometry.cache.has(tolerance)) {

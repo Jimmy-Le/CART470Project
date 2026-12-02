@@ -44,18 +44,40 @@ export default function IslandConnectionLayer({ connections = [], islands = [] }
     const camera = layer.parentElement;
     const svg = layer.ownerSVGElement;
 
-    function updateDecorationScale() {
+    // The camera style changes on every animation frame. Reading getScreenCTM()
+    // there forced the browser to recalculate style/layout of the whole map in
+    // the middle of each frame. The fitted SVG scale only changes on resize, and
+    // the camera zoom can be read straight from the transform the camera wrote.
+    let viewportScale = 0;
+    let lastInverse = '';
+    let lastSteps = '';
+    function measureViewport() {
+      const matrix = svg.getScreenCTM();
+      viewportScale = matrix ? Math.hypot(matrix.a, matrix.b) : 0;
+    }
+    function cameraZoom() {
+      const match = /scale\(\s*([-+\d.eE]+)/.exec(camera.style.transform);
+      const zoom = match ? Number(match[1]) : NaN;
+      if (Number.isFinite(zoom) && zoom > 0) return zoom;
       const matrix = camera.getScreenCTM();
-      if (!matrix) return;
-      const screenScale = Math.hypot(matrix.a, matrix.b);
+      return matrix && viewportScale ? Math.hypot(matrix.a, matrix.b) / viewportScale : 1;
+    }
+    function updateDecorationScale() {
+      if (!viewportScale) measureViewport();
+      if (!viewportScale) return;
+      const zoom = cameraZoom();
+      const screenScale = viewportScale * zoom;
       if (screenScale > 0) {
-        layer.style.setProperty('--connection-inverse-scale', String(1 / screenScale));
-        const viewportScale = svg.getScreenCTM();
-        if (viewportScale && viewportScale.a > 0) {
-          // Measure camera zoom independently of the fitted SVG viewport.
-          const zoom = screenScale / Math.hypot(viewportScale.a, viewportScale.b);
-          const doublings = Math.max(0, Math.log2(zoom));
-          layer.style.setProperty('--connection-zoom-steps', String(doublings));
+        const inverse = String(1 / screenScale);
+        if (inverse !== lastInverse) {
+          layer.style.setProperty('--connection-inverse-scale', inverse);
+          lastInverse = inverse;
+        }
+        // Camera zoom independent of the fitted SVG viewport.
+        const steps = String(Math.max(0, Math.log2(zoom)));
+        if (steps !== lastSteps) {
+          layer.style.setProperty('--connection-zoom-steps', steps);
+          lastSteps = steps;
         }
       }
     }
@@ -63,7 +85,10 @@ export default function IslandConnectionLayer({ connections = [], islands = [] }
     updateDecorationScale();
     const cameraObserver = new MutationObserver(updateDecorationScale);
     cameraObserver.observe(camera, { attributes: true, attributeFilter: ['style'] });
-    const resizeObserver = new ResizeObserver(updateDecorationScale);
+    const resizeObserver = new ResizeObserver(() => {
+      measureViewport();
+      updateDecorationScale();
+    });
     resizeObserver.observe(svg);
 
     return function stopTrackingScale() {

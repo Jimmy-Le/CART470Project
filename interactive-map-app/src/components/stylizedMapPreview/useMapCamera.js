@@ -212,7 +212,8 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     cancelGesture.current?.();
     svgRef.current?.classList.remove('smp-zooming');
     gestureCamera.current = null;
-    callbacks.current.onNavigationStart(next?.zoom);
+    // Second argument marks a click flight (as opposed to wheel/drag/pinch).
+    callbacks.current.onNavigationStart(next?.zoom, true);
     region.current = next?.region ?? null;
     destination.current = id;
     clearTimeout(timer.current);

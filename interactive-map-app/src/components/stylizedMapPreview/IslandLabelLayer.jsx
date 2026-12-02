@@ -16,32 +16,73 @@ function titleScale(zoom, baseline) {
 
 // The rendered coast paths contain straight M/L/Z segments. Cache their bounds
 // so label placement also accounts for the edge of a neighbouring large island.
+// Edges are bucketed in a coarse world-space grid so a label test only checks
+// nearby coast segments instead of every segment of every island.
 const coastCache = new WeakMap();
+const GRID_CELL = 4;
+const GRID_OFFSET = 4096;
+const cellKey = (cx, cy) => (cx + GRID_OFFSET) * 8192 + (cy + GRID_OFFSET);
 function shoresFor(records) {
   if (coastCache.has(records)) return coastCache.get(records);
   const edges = [];
+  const grid = new Map();
   for (const island of records) {
     let start, previous;
     for (const match of island.path.matchAll(/([ML])(-?[\d.]+),(-?[\d.]+)|(Z)/g)) {
       const point = match[4] ? start : [Number(match[2]), Number(match[3])];
       if (match[1] === 'M') start = point;
-      else if (previous && point) edges.push([Math.min(previous[0], point[0]), Math.min(previous[1], point[1]),
-        Math.max(previous[0], point[0]), Math.max(previous[1], point[1])]);
+      else if (previous && point) {
+        const edge = [Math.min(previous[0], point[0]), Math.min(previous[1], point[1]),
+          Math.max(previous[0], point[0]), Math.max(previous[1], point[1])];
+        edges.push(edge);
+        for (let cx = Math.floor(edge[0] / GRID_CELL); cx <= Math.floor(edge[2] / GRID_CELL); cx++) {
+          for (let cy = Math.floor(edge[1] / GRID_CELL); cy <= Math.floor(edge[3] / GRID_CELL); cy++) {
+            const key = cellKey(cx, cy);
+            const bucket = grid.get(key);
+            if (bucket) bucket.push(edge); else grid.set(key, [edge]);
+          }
+        }
+      }
       previous = point;
     }
   }
-  coastCache.set(records, edges);
-  return edges;
+  const shores = { edges, grid };
+  coastCache.set(records, shores);
+  return shores;
 }
 
+// Build the coast index ahead of time (called while the browser is idle).
+export function warmLabelShores(records) {
+  shoresFor(records);
+}
+
+let measureContext = null;
+
 function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots) {
-  const edges = shoresFor(records);
-  const crossesCoast = (x, y, half) => edges.some(([left, top, right, bottom]) =>
-    left * zoom < x + half + 3 && right * zoom > x - half - 3 &&
-    top * zoom < y + 10 && bottom * zoom > y - 10);
+  const { grid } = shoresFor(records);
+  // Same test as before, but only against edges in the grid cells under the label box.
+  const crossesCoast = (x, y, half) => {
+    const pad = 1e-6;
+    const minX = Math.floor(((x - half - 3) / zoom - pad) / GRID_CELL);
+    const maxX = Math.floor(((x + half + 3) / zoom + pad) / GRID_CELL);
+    const minY = Math.floor(((y - 10) / zoom - pad) / GRID_CELL);
+    const maxY = Math.floor(((y + 10) / zoom + pad) / GRID_CELL);
+    for (let cx = minX; cx <= maxX; cx++) {
+      for (let cy = minY; cy <= maxY; cy++) {
+        const bucket = grid.get(cellKey(cx, cy));
+        if (!bucket) continue;
+        for (const [left, top, right, bottom] of bucket) {
+          if (left * zoom < x + half + 3 && right * zoom > x - half - 3 &&
+            top * zoom < y + 10 && bottom * zoom > y - 10) return true;
+        }
+      }
+    }
+    return false;
+  };
   const priority = ['montreal', 'jesus', 'bizard', 'sainte-helene'];
   const rank = id => priority.includes(id) ? priority.indexOf(id) : priority.length;
-  const context = document.createElement('canvas').getContext('2d');
+  measureContext ??= document.createElement('canvas').getContext('2d');
+  const context = measureContext;
   const family = fontReady ? '"IM Fell English", Palatino, Georgia, serif' : 'Palatino, Georgia, serif';
   context.font = `400 15px ${family}`;
   const memberIds = new Set(groups.flatMap(g => g.members.map(i => i.id)));
