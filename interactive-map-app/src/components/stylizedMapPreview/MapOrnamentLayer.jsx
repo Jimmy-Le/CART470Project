@@ -1,6 +1,6 @@
 import { useId, useMemo } from 'react';
 import { polygons } from './mapGeometry.js';
-import { forests, hills, landmarks, shoreLines, landNames } from './data/mapOrnaments.js';
+import { forests, hills, landmarks, landNames } from './data/mapOrnaments.js';
 import './riverNames.css';
 import './mapOrnaments.css';
 
@@ -176,15 +176,6 @@ function curve(points) {
   return { path, length };
 }
 
-function outlines(paths) {
-  return paths.map(d => d.split(/(?=M)/).filter(part => {
-    const values = part.match(/-?\d*\.?\d+/g)?.map(Number) ?? [];
-    const xs = values.filter((_, i) => i % 2 === 0);
-    const ys = values.filter((_, i) => i % 2 === 1);
-    return Math.max(...xs) - Math.min(...xs) > 3 || Math.max(...ys) - Math.min(...ys) > 3;
-  }).join('')).filter(Boolean);
-}
-
 const sail = angle => <g transform={`rotate(${angle} 0 -6.4)`}>
   <path d="M0 -6.4 L0 -11" />
   <path className="smp-ornament-fill" d="M0.2 -7.4 L1.5 -7.4 L1.5 -10.8 L0.2 -10.8 Z M0.2 -8.5 H1.5 M0.2 -9.6 H1.5" />
@@ -214,7 +205,8 @@ function InkName({ id, name, points, size, tier, visible, project }) {
   </g>;
 }
 
-export default function MapOrnamentLayer({ project, zoom, lineZoom = zoom, waterPaths, islands, features, selectedId, width, height }) {
+// Coast waterlines moved to WatercolorShorelines.jsx (one shared mask, culled, hidden while moving).
+export default function MapOrnamentLayer({ project, zoom, islands, features, selectedId }) {
   const prefix = useId().replaceAll(':', '') + '-';
   const art = useMemo(() => {
     const land = landOf(features, project);
@@ -232,25 +224,9 @@ export default function MapOrnamentLayer({ project, zoom, lineZoom = zoom, water
   const focus = islands.find(island => island.id === selectedId)?.bounds;
   const shown = ([x, y], reveal) => zoom >= reveal ||
     Boolean(focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4);
-  const shores = outlines([...waterPaths, ...islands.map(island => island.path)]);
-  const step = 2 ** (Math.round(Math.log2(Math.max(1, lineZoom)) * 2) / 2);
-  const reach = step ** -.55;
-  const weight = .34 * step ** -.65;
 
   return <g className="smp-ornaments" pointerEvents="none" aria-hidden="true">
     <Symbols prefix={prefix} />
-    <defs>
-      <clipPath id={prefix + 'shore-water'}>{waterPaths.map((d, i) => <path key={i} d={d} clipRule="evenodd" />)}</clipPath>
-      {shoreLines.map(({ distance }, i) => <mask key={i} id={prefix + 'ring-' + i} maskUnits="userSpaceOnUse" x="0" y="0" width={width} height={height}>
-        <g className="smp-shore-band" fill="none" stroke="#fff" style={{ strokeWidth: distance * reach * 2 + weight }}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
-        <g className="smp-shore-band" fill="none" stroke="#000" style={{ strokeWidth: distance * reach * 2 - weight }}>{shores.map((d, k) => <path key={k} d={d} />)}</g>
-        <g fill="#000" fillRule="evenodd">{islands.map(island => <path key={island.id} d={island.path} />)}</g>
-      </mask>)}
-    </defs>
-    <g clipPath={`url(#${prefix}shore-water)`}>
-      {shoreLines.map(({ reveal }, i) => <rect key={i} className={'smp-shore-ring smp-shore-ring--' + i}
-        data-visible={zoom >= reveal} width={width} height={height} mask={`url(#${prefix}ring-${i})`} />)}
-    </g>
     {art.hills.map(({ id, fill, lines }) => <g key={id} className="smp-ornament smp-hill" data-visible="true" strokeWidth={INK * 1.1}>
       <path className="smp-ornament-fill" d={fill} />
       <path d={lines} />

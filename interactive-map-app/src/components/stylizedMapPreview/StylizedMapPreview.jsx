@@ -145,13 +145,11 @@ export default function StylizedMapPreview({
   }, [selectedId]); // Run again whenever selectedId changes
 
   const [flightDetail, setFlightDetail] = useState(null);
-  const [flightZoom, setFlightZoom] = useState(null);
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
   const labelLayerRef = useRef(null);
   const waterCullingRef = useRef(null);
-  const shorelineRef = useRef(null);
   function finishReturn() {
     setReturnDetail(null);
     setFadeOutline(false);
@@ -163,9 +161,7 @@ export default function StylizedMapPreview({
     onSelectionChange: setSelectedId,
     onNavigationStart(targetZoom) {
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
-      setFlightZoom(targetZoom ?? 1);
       waterCullingRef.current?.showAll();
-      shorelineRef.current?.showAll();
       finishReturn();
     },
     onOverviewReturn() {
@@ -313,13 +309,14 @@ export default function StylizedMapPreview({
           style={navigation.cameraStyle}
         >
           <StylizedWaterLayer paths={map.waterPaths} textured={texturedWater} />
+          {/* Halo + coast waterlines; skipped entirely while the camera moves. */}
           {texturedWater && (
             <WatercolorShorelines
               islands={map.records}
               waterPaths={map.waterPaths}
-              cameraSnapshot={camera}
-              controllerRef={shorelineRef}
-              paused={phase !== "visible" || returnDetail !== null}
+              waterBounds={geometry.waterBounds}
+              zoom={zoom}
+              moving={phase !== "visible" || returnDetail !== null}
             />
           )}
 
@@ -361,15 +358,9 @@ export default function StylizedMapPreview({
             <MapOrnamentLayer
               project={geometry.project}
               zoom={zoom}
-              lineZoom={
-                phase !== "visible" && flightZoom !== null ? flightZoom : zoom
-              }
-              waterPaths={map.waterPaths}
               islands={map.records}
               features={islands.features}
               selectedId={selectedId}
-              width={WIDTH}
-              height={HEIGHT}
             />
           )}
 

@@ -27,10 +27,13 @@ export const landmarks = [
   { id: 'pointe-du-moulin', symbol: 'windmill', at: [-73.85826,45.36631], size: 6, reveal: 5 },
 ];
 
+// Engraved waterlines around every coast, drawn by WatercolorShorelines.jsx.
+// distance: screen pixels from the coast at overview (spreads a little when zoomed in)
+// opacity: ink strength of the ring; reveal: first zoom level that shows it.
 export const shoreLines = [
-  { distance: 1.4, reveal: 1 },
-  { distance: 2.9, reveal: 1.8 },
-  { distance: 4.6, reveal: 3 },
+  { distance: 3.6, opacity: .55, reveal: 1 },
+  { distance: 7.4, opacity: .34, reveal: 1 },
+  { distance: 12, opacity: .2, reveal: 1.8 },
 ];
 
 export const landNames = [

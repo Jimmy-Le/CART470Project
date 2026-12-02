@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 
 function createEmptyConnection() {
 	return {
+		_id: "",
 		category: "",
 		name: "",
 		description: "",
