@@ -6,6 +6,10 @@
   font-display: block;
 }
 .smp-printed-water text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; letter-spacing: normal; fill: #304345; }
+.smp-printed-water [data-visible="false"] tspan { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .smp-printed-water tspan { animation: smp-surface 950ms ease-out backwards; }
+  .smp-printed-water tspan {
+    transition: opacity 950ms ease-out var(--delay), filter 950ms ease-out var(--delay);
+  }
+  .smp-printed-water [data-visible="false"] tspan { filter: blur(2.4px); }
 }

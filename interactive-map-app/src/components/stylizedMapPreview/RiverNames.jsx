@@ -26,12 +26,12 @@ export default function RiverNames({ project, zoom }) {
   }), [project]);
 
   return <g className="smp-printed-water" pointerEvents="none" aria-hidden="true">
-    {reaches.map(({ name, path, length, reveal }, i) => zoom >= reveal &&
-      <g key={name}>
+    {reaches.map(({ name, path, length, reveal }, i) =>
+      <g key={name} data-visible={zoom >= reveal}>
         <defs><path id={prefix+i} d={path}/></defs>
         <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 / name.length }}>
           <textPath href={'#'+prefix+i} startOffset="50%" textLength={length*.89} lengthAdjust="spacing">
-            {Array.from(name, (ch,j) => <tspan key={j} style={{ animationDelay: Math.round(200*Math.abs(Math.sin(j*17.91)))+'ms' }}>{ch}</tspan>)}
+            {Array.from(name, (ch,j) => <tspan key={j} style={{ '--delay': Math.round(200*Math.abs(Math.sin(j*17.91)))+'ms' }}>{ch}</tspan>)}
           </textPath>
         </text>
       </g>

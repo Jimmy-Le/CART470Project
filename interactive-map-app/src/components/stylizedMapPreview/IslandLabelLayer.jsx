@@ -6,7 +6,7 @@
  * and reduces overlapping labels to improve readability.
  */
 
-import { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { groupSmallIslands, regionLabels } from './islandGroups.js';
 
@@ -34,7 +34,7 @@ function shoresFor(records) {
   return edges;
 }
 
-function visibleLabels(records, zoom, selectedId, fontReady, groups, region) {
+function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots) {
   const edges = shoresFor(records);
   const crossesCoast = (x, y, half) => edges.some(([left, top, right, bottom]) =>
     left * zoom < x + half + 3 && right * zoom > x - half - 3 &&
@@ -82,14 +82,19 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region) {
     const after = Math.max(0, right - ax) * zoom + half + 10;
     const before = Math.min(0, left - ax) * zoom - half - 10;
     // Try short callouts first, then diagonal placements in crowded channels.
-    for (const [dx, dy] of [[0, below], [after, 0], [before, 0], [0, above],
-      [after, below], [before, below], [after, above], [before, above], [before, above - 18], [after, below + 18], [before, below + 18], [after, above - 18]]) {
+    const slots = [[0, below], [after, 0], [before, 0], [0, above],
+      [after, below], [before, below], [after, above], [before, above], [before, above - 18], [after, below + 18], [before, below + 18], [after, above - 18]];
+    const preferred = priorSlots.get(island.id);
+    const order = slots.map((_, index) => index);
+    if (preferred != null) order.unshift(...order.splice(preferred, 1));
+    for (const slot of order) {
+      const [dx, dy] = slots[slot];
       const x = ax * zoom + dx, y = ay * zoom + dy;
       if (crossesCoast(x, y, half)) continue;
       if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < 21)) continue;
       if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
       boxes.push({ x, y, half });
-      centered.push({ ...island, dx, dy });
+      centered.push({ ...island, half, dx, dy, slot });
       break;
     }
   }
@@ -117,8 +122,13 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   }, []);
   const groups = useMemo(() => showLabels && !region && !selectedId ? groupSmallIslands(records, zoom) : [],
     [records, zoom, selectedId, showLabels, region]);
-  const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady, groups, region) : [],
+  const priorSlots = useRef(new Map());
+  const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current) : [],
     [records, zoom, selectedId, showLabels, fontReady, groups, region]);
+
+  useLayoutEffect(() => {
+    priorSlots.current = new Map(labels.filter(i => i.slot != null).map(i => [i.id, i.slot]));
+  }, [labels]);
 
   // The camera calls this during gestures. React takes over again when movement settles.
   useImperativeHandle(ref, () => ({
@@ -154,9 +164,10 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
       {labels.map(island => <g key={island.id} transform={`translate(${island.anchor[0]} ${island.anchor[1]})`}>
         <g data-label-scale="" data-selected={island.id === selectedId || undefined}
           transform={`scale(${(island.id === selectedId ? titleScale(zoom, focusZoom) : 1) / zoom})`}>
-          {island.dx != null && <line className="smp-label-leader"
-            x1="0" y1="0" x2={island.dx - Math.sign(island.dx) * (island.half + 3)}
-            y2={island.dy - Math.sign(island.dy) * 9} />}
+          <path className="smp-label-leader smp-moving-leader" aria-hidden="true"
+            style={{ d: `path("M0 0 L${(island.dx ?? 0) - Math.sign(island.dx ?? 0) * (island.half + 3)} ${(island.dy ?? 0) - Math.sign(island.dy ?? 0) * 9}")`,
+              opacity: island.dx != null ? 1 : 0 }} />
+          <g className="smp-label-offset" style={{ transform: `translate(${island.dx ?? 0}px, ${island.dy ?? 0}px)` }}>
           {island.id !== selectedId || arrival !== 'island' ? (
             <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '')} key={island.id}
               role={region?.members.includes(island.id) ? 'button' : undefined}
@@ -168,7 +179,6 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
                 const b = island.bounds;
                 onSelect(island.id, { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top });
               }}
-              x={island.dx ?? 0} y={island.dy ?? 0}
               textAnchor="middle" dominantBaseline="central">{island.name}</text>
           ) : (
             <foreignObject key={island.id} x="-300"
@@ -181,7 +191,7 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
                 ))}
               </div>
             </foreignObject>
-          )}</g></g>)}
+          )}</g></g></g>)}
     </g>
   );
 }

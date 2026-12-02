@@ -481,3 +481,9 @@
 .smp-region-seal:active .smp-overview-name,
 .smp-region-seal:focus-visible .smp-overview-name { text-decoration: underline; }
 .smp-labels .smp-overview-name { stroke-width: 2.2; stroke-opacity: .88; }
+
+/* Animate local callout placement independently from the geographic camera. */
+@media (prefers-reduced-motion: no-preference) {
+  .smp-label-offset { transition: transform 320ms cubic-bezier(.25,.7,.3,1); }
+  .smp-moving-leader { transition: d 320ms cubic-bezier(.25,.7,.3,1), opacity 240ms ease; }
+}
