@@ -7,7 +7,8 @@ const pages = [
   { name: 'Crédits', path: '/credits' },
 ];
 
-const SLOTS = pages.length * Math.max(1, Math.round(10 / pages.length));
+// Wide enough slots that the selected name fits inside the reading window.
+const SLOTS = pages.length * Math.max(1, Math.round(8 / pages.length));
 const PITCH = 360 / SLOTS;
 const BEARING = 225;
 const LABEL_RADIUS = 73;
@@ -20,6 +21,17 @@ function arc(radius, from, to) {
   };
   return 'M' + point(from) + ' A' + radius + ' ' + radius + ' 0 0 1 ' + point(to);
 }
+
+// Closed annular sector, used for the fixed reading window on the dial.
+function sector(inner, outer, from, to) {
+  const point = (radius, angle) => {
+    const rad = angle * Math.PI / 180;
+    return (radius * Math.cos(rad)).toFixed(2) + ' ' + (radius * Math.sin(rad)).toFixed(2);
+  };
+  return 'M' + point(outer, from) + ' A' + outer + ' ' + outer + ' 0 0 1 ' + point(outer, to) +
+    ' L' + point(inner, to) + ' A' + inner + ' ' + inner + ' 0 0 0 ' + point(inner, from) + 'Z';
+}
+const WINDOW = { inner: 64, outer: 84, from: BEARING - PITCH / 2, to: BEARING + PITCH / 2 };
 
 function angleAt(element, event) {
   const box = element.getBoundingClientRect();
@@ -147,7 +159,7 @@ export function ChartMargins() {
   return <>
   <ChartFrame dialRef={navRef} />
   <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
-    aria-label="Navigation à la boussole" title="Tourner le cadran, puis cliquer pour ouvrir"
+    aria-label="Navigation à la boussole" title="Tourner le cadran pour choisir une page"
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     <svg viewBox="-100 -100 100 100" aria-hidden="true">
       <defs>
@@ -159,6 +171,8 @@ export function ChartMargins() {
         <circle r="94.5" className="smp-dial-line smp-dial-line--fine" />
         <circle r="62" className="smp-dial-line smp-dial-line--fine" />
       </g>
+      {/* Fixed reading window: the selected page turns into it. */}
+      <path className="smp-dial-window-paper" d={sector(WINDOW.inner, WINDOW.outer, WINDOW.from, WINDOW.to)} />
       <g className="smp-dial-ring" style={{ transform: 'rotate(' + rotation + 'deg)' }}>
         {Array.from({ length: 120 }, (_, i) => <path key={i} className="smp-dial-tick"
           transform={'rotate(' + i * 3 + ')'} d={i % 5 ? 'M90 0h4.5' : 'M87 0h7.5'} />)}
@@ -188,6 +202,12 @@ export function ChartMargins() {
           <circle r="5" className="smp-rose-hub" />
         </g>
       </g>
+      <g className="smp-dial-window" data-hub>
+        <path className="smp-dial-window-hit" d={sector(WINDOW.inner, WINDOW.outer, WINDOW.from, WINDOW.to)} />
+        <path className="smp-dial-window-rim" d={sector(WINDOW.inner, WINDOW.outer, WINDOW.from, WINDOW.to)} />
+        <path className="smp-dial-window-rim smp-dial-window-rim--inner"
+          d={sector(WINDOW.inner + 1.6, WINDOW.outer - 1.6, WINDOW.from + 1.4, WINDOW.to - 1.4)} />
+      </g>
       <path className="smp-dial-pointer" transform={'rotate(' + BEARING + ')'} d="M99 0l5 -3.2v6.4Z" />
     </svg>
     <button type="button" className="smp-dial-open" data-hub aria-label={'Ouvrir : ' + page.name}
@@ -198,6 +218,16 @@ export function ChartMargins() {
         event.preventDefault();
         setStep(value => value + keys[event.key]);
       }} />
+    {/* Title-piece set into the bottom neatline, level with the map frame. */}
+    <button type="button" tabIndex={-1}
+      className={'smp-dial-cartouche' + (leaving ? ' is-leaving' : '')}
+      aria-label={'Ouvrir : ' + page.name}
+      onPointerDown={event => event.stopPropagation()}
+      onClick={open}>
+      <span key={page.name} className="smp-dial-cartouche-page">{page.name}</span>
+      <span className="smp-dial-cartouche-sep" aria-hidden="true">·</span>
+      <span className="smp-dial-cartouche-open" aria-hidden="true">Ouvrir ›</span>
+    </button>
     <span className="smp-dial-status" aria-live="polite">{page.name}</span>
   </nav>
   </>;

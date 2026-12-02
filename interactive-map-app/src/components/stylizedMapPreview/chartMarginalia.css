@@ -37,7 +37,7 @@
 .smp-dial-ring { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
 .is-turning .smp-dial-ring { transition: none; }
 .smp-dial-slot { cursor: pointer; }
-.smp-dial-label { font-size: 7.4px; letter-spacing: .12em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
+.smp-dial-label { font-size: 7px; letter-spacing: .1em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
 .smp-dial-slot.is-selected .smp-dial-label, .smp-dial-slot:hover .smp-dial-label { fill-opacity: 1; }
 
 .smp-rose-dark { fill: #4b4338; fill-opacity: .85; }
@@ -69,8 +69,55 @@
 .smp-dial-open:focus-visible { outline: 2px dotted #704e37; outline-offset: -4px; }
 .smp-dial-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* Reading window: a fixed recessed opening at the pointer. */
+.smp-dial-window-paper { fill: #ddd5c0; }
+.smp-dial-window { pointer-events: visiblePainted; cursor: pointer; }
+.smp-dial-window-hit { fill: transparent; }
+.smp-dial-window-rim { fill: none; stroke: #4b4338; stroke-width: .7; stroke-linejoin: round; }
+.smp-dial-window-rim--inner { stroke-width: .3; stroke-opacity: .6; }
+.smp-dial-window-paper { transition: fill 200ms ease; }
+.smp-chart-menu:has(.smp-dial-window:hover) .smp-dial-window-paper,
+.smp-chart-menu:has(.smp-dial-cartouche:hover) .smp-dial-window-paper { fill: #e8e0cb; }
+.smp-chart-menu:has(.smp-dial-window:hover) .smp-dial-slot.is-selected .smp-dial-label,
+.smp-chart-menu:has(.smp-dial-cartouche:hover) .smp-dial-slot.is-selected .smp-dial-label { fill: #824d38; }
+.smp-dial-slot.is-selected .smp-dial-label { fill: #3b3127; }
+
+/* Cartouche on the bottom neatline (double rule at 8px / 12px from the edge),
+   just left of where the frame meets the dial. */
+.smp-dial-cartouche {
+  position: absolute;
+  right: calc(98% + 18px);
+  bottom: -2px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: .45em;
+  margin: 0;
+  padding: 3px 12px 4px;
+  color: #3b3127;
+  font: 15px/1.1 'IM Fell English', Georgia, serif;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  background: #cbc5b4;
+  border: 1px solid #4b4338;
+  box-shadow: inset 0 0 0 2px #cbc5b4, inset 0 0 0 2.5px rgba(75, 67, 56, .6);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 200ms ease, background 200ms ease;
+}
+.smp-dial-cartouche-sep { opacity: .55; }
+.smp-dial-cartouche-open { font-style: italic; }
+.smp-dial-cartouche:hover { color: #824d38; background: #d6cfbc; }
+.smp-dial-cartouche:focus-visible { outline: 2px dotted #704e37; outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .smp-dial-cartouche-page { animation: smp-cartouche-page 380ms ease-out 200ms backwards; }
+  @keyframes smp-cartouche-page { from { opacity: 0; filter: blur(1.6px); } }
+  .smp-dial-cartouche.is-leaving { transition: opacity 380ms ease-in; opacity: 0; }
+}
+
 @media (max-width: 600px) {
   .smp-chart-menu { width: 196px; }
+  .smp-dial-cartouche { font-size: 13px; padding: 3px 9px 4px; }
+  .smp-dial-cartouche-page, .smp-dial-cartouche-sep { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .smp-dial-ring, .smp-dial-star, .smp-dial-label { transition: none; }
