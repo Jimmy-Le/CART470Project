@@ -5,16 +5,27 @@ import "./islandFolio.css";
 import { useDatabase } from "../Database.jsx";
 import IslandFolioConnections from "./IslandFolioConnections.jsx";
 
-export default function IslandFolio({ feature, islands, water, closing, onClosed, onClose }) {
+export default function IslandFolio({
+  feature,
+  islands,
+  water,
+  closing,
+  onClosed,
+  onClose,
+}) {
   const panelRef = useRef(null);
   useLayoutEffect(() => {
     if (!closing) return;
     let active = true;
-    const motion = panelRef.current.getAnimations().filter(a => a.transitionProperty === 'transform');
-    Promise.allSettled(motion.map(a => a.finished)).then(() => {
+    const motion = panelRef.current
+      .getAnimations()
+      .filter((a) => a.transitionProperty === "transform");
+    Promise.allSettled(motion.map((a) => a.finished)).then(() => {
       if (active) onClosed();
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [closing, onClosed]);
   const closeButtonRef = useRef(null);
   useEffect(() => {
@@ -35,8 +46,6 @@ export default function IslandFolio({ feature, islands, water, closing, onClosed
   const databaseIsland = databaseIslands.find(
     //loops through the array off islands and finds the one that matches the condition
     function (island) {
-      console.log(island.mapID);
-      console.log(islandId);
       return island.mapID === islandId;
     },
   );
@@ -52,7 +61,6 @@ export default function IslandFolio({ feature, islands, water, closing, onClosed
     databaseIsland[lang] &&
     databaseIsland[lang].enabled
   ) {
-    console.log(databaseIsland);
     islandEnabled = databaseIsland.enabled && databaseIsland[lang].enabled;
   }
 
@@ -87,62 +95,71 @@ export default function IslandFolio({ feature, islands, water, closing, onClosed
 
   return (
     <>
-    <aside ref={panelRef} data-closing={closing || undefined} className="smp-folio" aria-labelledby="smp-folio-title">
-      {/* -------TOP NAV BAR------ */}
-      <div className="smp-folio-top">
-        <i>Archipel d’Hochelaga</i>
-        <button type="button" ref={closeButtonRef} onClick={onClose}>
-          Fermer ×
-        </button>
-      </div>
-      {/* Island Name as title and subtitle? */}
-      <h2 id="smp-folio-title">{feature.properties.projectName}</h2>
-      {!islandEnabled && <p role="status">{loading ? "Chargement…" : unavailable[lang]}</p>}
-      {islandEnabled && <>
-      {feature.properties.projectIslandId === "deslauriers" && (
-        <i lang="en">Seagull Island</i>
-      )}
-      <IslandChart feature={feature} islands={islands} water={water} />
-
-      {/* Description */}
-      <p className="smp-folio-copy">
-        {loading === false && (
-          <img
-            className="float-right w-1/2"
-            src={`/api/images/${databaseIsland.decorationImageID}`}
-          ></img>
+      <aside
+        ref={panelRef}
+        data-closing={closing || undefined}
+        className="smp-folio"
+        aria-labelledby="smp-folio-title"
+      >
+        {/* -------TOP NAV BAR------ */}
+        <div className="smp-folio-top">
+          <i>Archipel d’Hochelaga</i>
+          <button type="button" ref={closeButtonRef} onClick={onClose}>
+            Fermer ×
+          </button>
+        </div>
+        {/* Island Name as title and subtitle? */}
+        <h2 id="smp-folio-title">{feature.properties.projectName}</h2>
+        {!islandEnabled && (
+          <p role="status">{loading ? "Chargement…" : unavailable[lang]}</p>
         )}
-        {islandDescription}
-      </p>
-      {/* {feature.properties.projectIslandId === "deslauriers" && (
+        {islandEnabled && (
+          <>
+            {feature.properties.projectIslandId === "deslauriers" && (
+              <i lang="en">Seagull Island</i>
+            )}
+            <IslandChart feature={feature} islands={islands} water={water} />
+
+            {/* Description */}
+            <p className="smp-folio-copy">
+              {loading === false && (
+                <img
+                  className="float-right w-1/2"
+                  src={`/api/images/${databaseIsland.decorationImageID}`}
+                ></img>
+              )}
+              {islandDescription}
+            </p>
+            {/* {feature.properties.projectIslandId === "deslauriers" && (
         <p className="smp-folio-copy">
           À l’est de Montréal, l’île Deslauriers se trouve dans le fleuve
           Saint-Laurent. Les goélands à bec cerclé y viennent nicher.
         </p>
       )} */}
-      {/* Beautiful image of the island */}
-      {loading === false && (
-        <img src={`/api/images/${databaseIsland.imageID}`}></img>
-      )}
+            {/* Beautiful image of the island */}
+            {loading === false && (
+              <img src={`/api/images/${databaseIsland.imageID}`}></img>
+            )}
 
-      {/* CONNECTIONS */}
-      {databaseConnections.map(function (connection) {
-        if (!connection.enabled) {
-          return null;
-        }
+            {/* CONNECTIONS */}
+            {databaseConnections.map(function (connection) {
+              if (!connection.enabled) {
+                return null;
+              }
 
-        return (
-          <IslandFolioConnections
-            key={connection._id}
-            connectionName={connection.name}
-            connectionDescription={connection.description}
-            connectionCategory={connection.category}
-          />
-        );
-      })}
-      </>}
-    </aside>
-    <InkScroll />
+              return (
+                <IslandFolioConnections
+                  key={connection._id}
+                  connectionName={connection.name}
+                  connectionDescription={connection.description}
+                  connectionCategory={connection.category}
+                />
+              );
+            })}
+          </>
+        )}
+      </aside>
+      <InkScroll />
     </>
   );
 }
