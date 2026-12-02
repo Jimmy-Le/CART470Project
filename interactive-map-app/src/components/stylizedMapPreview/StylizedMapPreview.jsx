@@ -18,6 +18,7 @@ import StylizedIslandLayer from './StylizedIslandLayer.jsx';
 import StylizedWaterLayer from './StylizedWaterLayer.jsx';
 import WatercolorShorelines from './WatercolorShorelines.jsx';
 import RiverNames from "./RiverNames.jsx";
+import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
 import { ChartMargins } from './ChartMarginalia.jsx';
 import MapPaperLayer from './MapPaperLayer.jsx';
 import IslandFolio from './IslandFolio.jsx';
@@ -249,6 +250,9 @@ export default function StylizedMapPreview({
           </g>}
 
           <IslandConnectionLayer connections={connections} islands={map.records} />
+
+          {texturedWater && !folioOpen &&
+            <MapOrnamentLayer project={geometry.project} zoom={zoom} waterPaths={map.waterPaths} islands={map.records} />}
 
           <MapPaperLayer controllerRef={paperRef} width={WIDTH} height={HEIGHT} />
 
