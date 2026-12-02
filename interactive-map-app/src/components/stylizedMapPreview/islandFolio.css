@@ -12,16 +12,35 @@
   bottom: 6%;
   left: 50%;
   transform: translateX(-50%);
+  z-index: 3;
   min-width: 270px;
   min-height: 66px;
-  padding: 4px 58px 16px;
+  padding: 0 58px 12px;
   color: #3b3127;
   font-size: 19px;
   letter-spacing: .04em;
   border: 0;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 70' preserveAspectRatio='none'%3E%3Cg stroke='%234b4338' stroke-width='1.2' stroke-linejoin='round'%3E%3Cpath d='M46 22H3l15 18-15 19h43z' fill='%23d3c29a'/%3E%3Cpath d='M254 22h43l-15 18 15 19h-43z' fill='%23d3c29a'/%3E%3Cpath d='M30 52l16 7V48z' fill='%23a8946c'/%3E%3Cpath d='M270 52l-16 7V48z' fill='%23a8946c'/%3E%3Cpath d='M30 9Q150 1 270 9V52Q150 44 30 52z' fill='%23ece1c4'/%3E%3C/g%3E%3Cpath d='M38 14Q150 7 262 14M38 47Q150 40 262 47' fill='none' stroke='%234b4338' stroke-width='.6' opacity='.55'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   filter: drop-shadow(0 2px 2px rgba(60, 46, 28, .25));
   transition: filter 200ms ease, transform 200ms ease;
+}
+.smp-explore span { display: inline-block; white-space: pre; }
+.smp-explore:not(.is-leaving) { animation: smp-explore-in 520ms ease-out backwards; }
+.smp-explore:not(.is-leaving) span {
+  animation: smp-surface 950ms ease-out calc(160ms + var(--delay)) backwards;
+  mask-image: radial-gradient(ellipse at center, black max(0%, calc(var(--smp-opening) - 22%)), transparent max(.1%, var(--smp-opening)));
+}
+@keyframes smp-explore-in { from { opacity: 0; filter: blur(2px); } }
+.smp-explore.is-leaving { pointer-events: none; animation: smp-explore-out 420ms ease-in 220ms forwards; }
+.smp-explore.is-leaving span { animation: smp-explore-letter 380ms ease-in var(--delay) forwards; }
+@keyframes smp-explore-letter { to { opacity: 0; filter: blur(2.4px); } }
+@keyframes smp-explore-out { to { opacity: 0; filter: blur(2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .smp-explore.is-leaving, .smp-explore.is-leaving span { animation: none; opacity: 0; }
+  .smp-explore:not(.is-leaving), .smp-explore:not(.is-leaving) span { animation: none; }
 }
 .smp-explore:hover { filter: drop-shadow(0 3px 4px rgba(60, 46, 28, .32)); transform: translateX(-50%) translateY(-1px); }
 .smp-explore:focus-visible { outline: 2px dotted #704e37; outline-offset: 2px; }

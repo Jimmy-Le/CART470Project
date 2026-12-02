@@ -50,6 +50,13 @@ export default function StylizedMapPreview({
   const folioOpen = folioState !== "closed";
   const landFillId = `island-fill-${useId().replaceAll(':', '')}`;
   const exploreRef = useRef(null);
+  const [exploreLeaving, setExploreLeaving] = useState(false);
+  function openFolio() {
+    if (exploreLeaving) return;
+    setExploreLeaving(true);
+    setFolioState("open");
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setExploreLeaving(false);
+  }
   function closeFolio() {
     setFolioState("closing");
   }
@@ -118,6 +125,7 @@ export default function StylizedMapPreview({
 
 
   const [flightDetail, setFlightDetail] = useState(null);
+  const [flightZoom, setFlightZoom] = useState(null);
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
@@ -134,6 +142,7 @@ export default function StylizedMapPreview({
     onSelectionChange: setSelectedId,
     onNavigationStart(targetZoom) {
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
+      setFlightZoom(targetZoom ?? 1);
       waterCullingRef.current?.showAll();
       shorelineRef.current?.showAll();
       finishReturn();
@@ -252,13 +261,14 @@ export default function StylizedMapPreview({
           <IslandConnectionLayer connections={connections} islands={map.records} />
 
           {texturedWater &&
-            <MapOrnamentLayer project={geometry.project} zoom={zoom} waterPaths={map.waterPaths} islands={map.records}
+            <MapOrnamentLayer project={geometry.project} zoom={zoom}
+              lineZoom={phase !== 'visible' && flightZoom !== null ? flightZoom : zoom} waterPaths={map.waterPaths} islands={map.records}
               features={islands.features} selectedId={selectedId} width={WIDTH} height={HEIGHT} />}
 
           <MapPaperLayer controllerRef={paperRef} width={WIDTH} height={HEIGHT} />
 
 
-          {texturedWater && showLabels && !folioOpen &&
+          {texturedWater && showLabels &&
             <RiverNames project={geometry.project} zoom={zoom} />}
           <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
             region={camera?.region} onRegion={navigation.focusRegion} onSelect={selectIsland}
@@ -269,9 +279,12 @@ export default function StylizedMapPreview({
 
 
       {presentationOnly && <ChartMargins />}
-      {selectedId && phase === 'visible' && !folioOpen &&
-        <button type="button" ref={exploreRef} className="smp-explore" onClick={() => setFolioState("open")}>
-          Explorer l’île <span aria-hidden="true">↗</span>
+      {((selectedId && phase === 'visible' && !folioOpen) || exploreLeaving) &&
+        <button type="button" ref={exploreRef} className={'smp-explore' + (exploreLeaving ? ' is-leaving' : '')}
+          aria-label="Explorer l’île" onClick={openFolio}
+          onAnimationEnd={event => { if (event.target === event.currentTarget) setExploreLeaving(false); }}>
+          {Array.from('Explorer l’île', (ch, i) => <span key={i} aria-hidden="true"
+            style={{ '--delay': Math.round(200 * Math.abs(Math.sin(i * 17.91))) + 'ms' }}>{ch}</span>)}
         </button>}
       {feature && <IslandFolio feature={feature} islands={islands} water={water} closing={folioState === "closing"} onClosed={finishClosing} onClose={closeFolio} />}
     </figure>
