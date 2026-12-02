@@ -224,9 +224,9 @@ export default function StylizedMapPreview({
   return (
     <figure onPointerDownCapture={e => { e.currentTarget.dataset.pointerInput = ''; }}
       onKeyDownCapture={e => {
-      delete e.currentTarget.dataset.pointerInput;
-      if (e.key === 'Escape' && folioOpen) { e.stopPropagation(); closeFolio(); }
-    }} className={`smp-map ${folioOpen ? 'smp-reading' : ''} ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
+        delete e.currentTarget.dataset.pointerInput;
+        if (e.key === 'Escape' && folioOpen) { e.stopPropagation(); closeFolio(); }
+      }} className={`smp-map ${folioOpen ? 'smp-reading' : ''} ${presentationOnly ? 'smp-map--presentation' : ''} ${className}`}>
       <svg ref={svgRef} onClickCapture={navigation.captureClick} onClick={event => { if (!event.target.closest("[data-island-id]")) resetCamera(); }}
         onKeyDown={event => { if (event.key === "Escape") resetCamera(); }}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="group" aria-label="Map of the Hochelaga Archipelago"
