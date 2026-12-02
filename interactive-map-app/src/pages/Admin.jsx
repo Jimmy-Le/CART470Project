@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "react-router-dom";
 import CreateConnection from "../components/admin/CreateConnection.jsx";
 import App from "../App.jsx";
 import ImagePicker from "../components/admin/ImagePicker.jsx";
@@ -405,6 +406,13 @@ export default function Admin() {
         />
       )}
       <div className="flex flex-row justify-end">
+        {/* Back to the main (stylized) map; kept on the left of the toolbar. */}
+        <Link
+          to="/real-map"
+          className="mr-auto self-end rounded bg-amber-50 p-2 m-1 text-black"
+        >
+          ← Back to map
+        </Link>
         <input
           ref={fileInputRef}
           type="file"
