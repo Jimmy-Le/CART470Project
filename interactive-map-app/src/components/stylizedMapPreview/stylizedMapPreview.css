@@ -454,6 +454,11 @@
   }
 }
 
+.smp-map.smp-map--presentation:not(.smp-reading) .smp-map-credit {
+  left: 16px;
+  bottom: 16px;
+}
+
 .smp-label-leader {
   stroke: var(--smp-ink);
   stroke-width: 0.85;

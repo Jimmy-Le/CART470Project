@@ -26,6 +26,38 @@ function angleAt(element, event) {
   return Math.atan2(event.clientY - box.bottom, event.clientX - box.right) * 180 / Math.PI;
 }
 
+function ChartFrame({ dialRef }) {
+  const frameRef = useRef(null);
+  const [size, setSize] = useState(null);
+  useEffect(() => {
+    const frame = frameRef.current;
+    const observer = new ResizeObserver(() => {
+      const box = frame.getBoundingClientRect();
+      setSize({ width: box.width, height: box.height, dial: dialRef.current?.offsetWidth ?? 0 });
+    });
+    observer.observe(frame);
+    if (dialRef.current) observer.observe(dialRef.current);
+    return () => observer.disconnect();
+  }, [dialRef]);
+  const { width = 0, height = 0, dial = 0 } = size ?? {};
+  const outer = width < 600 ? 6 : 8;
+  const inner = outer + 4;
+  return <svg ref={frameRef} className="smp-chart-frame" aria-hidden="true" width="100%" height="100%">
+    {size && <>
+      <defs>
+        <mask id="smp-frame-mask" maskUnits="userSpaceOnUse">
+          <rect width={width} height={height} fill="#fff" />
+          <circle cx={width} cy={height} r={dial * .98 + 5} fill="#000" />
+        </mask>
+      </defs>
+      <g mask="url(#smp-frame-mask)">
+        <rect className="smp-neatline" x={outer} y={outer} width={width - outer * 2} height={height - outer * 2} />
+        <rect className="smp-neatline smp-neatline--inner" x={inner} y={inner} width={width - inner * 2} height={height - inner * 2} />
+      </g>
+    </>}
+  </svg>;
+}
+
 export function ChartMargins() {
   const navigate = useNavigate();
   const navRef = useRef(null);
@@ -112,20 +144,17 @@ export function ChartMargins() {
   }
 
   const rotation = -PITCH * step + drag;
-  return <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
+  return <>
+  <ChartFrame dialRef={navRef} />
+  <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
     aria-label="Navigation à la boussole" title="Tourner le cadran, puis cliquer pour ouvrir"
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     <svg viewBox="-100 -100 100 100" aria-hidden="true">
       <defs>
         <path id="smp-dial-label-arc" d={arc(LABEL_RADIUS, BEARING - PITCH, BEARING + PITCH)} />
-        <radialGradient id="smp-dial-paper" cx="0" cy="0" r="98" gradientUnits="userSpaceOnUse">
-          <stop offset=".35" stopColor="#efe6cf" />
-          <stop offset=".92" stopColor="#e6dabd" />
-          <stop offset="1" stopColor="#d9caa6" />
-        </radialGradient>
       </defs>
       <g className="smp-dial-face">
-        <circle r="98" fill="url(#smp-dial-paper)" />
+        <circle r="98" className="smp-dial-paper" />
         <circle r="97" className="smp-dial-line" />
         <circle r="94.5" className="smp-dial-line smp-dial-line--fine" />
         <circle r="62" className="smp-dial-line smp-dial-line--fine" />
@@ -170,5 +199,6 @@ export function ChartMargins() {
         setStep(value => value + keys[event.key]);
       }} />
     <span className="smp-dial-status" aria-live="polite">{page.name}</span>
-  </nav>;
+  </nav>
+  </>;
 }

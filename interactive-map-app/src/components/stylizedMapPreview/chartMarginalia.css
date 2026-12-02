@@ -5,46 +5,50 @@
   @keyframes smp-river-appear { from { opacity: 0; } }
 }
 
+.smp-chart-frame { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
+.smp-neatline { fill: none; stroke: #4b4338; stroke-width: 1; }
+.smp-neatline--inner { stroke-width: .5; }
+
 .smp-chart-menu {
   position: absolute;
   right: env(safe-area-inset-right, 0px);
   bottom: env(safe-area-inset-bottom, 0px);
-  width: clamp(178px, 19vw, 250px);
+  width: clamp(220px, 21vw, 300px);
   aspect-ratio: 1;
-  color: #594b37;
+  color: #4b4338;
   font-family: 'IM Fell English', Georgia, serif;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
 }
-.smp-chart-menu svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(-1px -1px 3px rgba(60, 46, 28, .22)); }
+.smp-chart-menu svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .smp-dial-face, .smp-dial-ring, .smp-dial-rose { pointer-events: visiblePainted; cursor: grab; }
 .is-turning .smp-dial-face, .is-turning .smp-dial-ring, .is-turning .smp-dial-rose { cursor: grabbing; }
-.smp-dial-line { fill: none; stroke: #6d5b42; stroke-width: .7; }
-.smp-dial-line--fine { stroke-width: .35; }
-.smp-dial-tick { stroke: #6d5b42; stroke-width: .45; }
+.smp-dial-paper { fill: #cbc5b4; fill-opacity: .9; }
+.smp-dial-line { fill: none; stroke: #4b4338; stroke-width: .6; }
+.smp-dial-line--fine { stroke-width: .3; }
+.smp-dial-tick { stroke: #4b4338; stroke-width: .35; stroke-opacity: .8; }
 .smp-dial-hit { fill: transparent; }
-.smp-dial-divider { stroke: #8d7a5c; stroke-width: .35; }
+.smp-dial-divider { stroke: #4b4338; stroke-width: .3; stroke-opacity: .6; }
 
 .smp-dial-ring { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
 .is-turning .smp-dial-ring { transition: none; }
 .smp-dial-slot { cursor: pointer; }
-.smp-dial-label { font-size: 8px; letter-spacing: .05em; fill: #7d6c52; text-anchor: middle; dominant-baseline: central; transition: fill 260ms ease; }
-.smp-dial-slot.is-selected .smp-dial-label { fill: #3f3326; }
-.smp-dial-slot:hover .smp-dial-label { fill: #3f3326; }
+.smp-dial-label { font-size: 7.4px; letter-spacing: .12em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
+.smp-dial-slot.is-selected .smp-dial-label, .smp-dial-slot:hover .smp-dial-label { fill-opacity: 1; }
 
-.smp-rose-dark { fill: #5d5849; }
-.smp-rose-light { fill: #dfd1b0; stroke: #5d5849; stroke-width: .3; }
-.smp-rose-index { fill: #944d39; }
-.smp-rose-index--light { fill: #c98f73; }
-.smp-rose-hub { fill: #8c7052; stroke: #ece2c9; stroke-width: .8; }
+.smp-rose-dark { fill: #4b4338; fill-opacity: .85; }
+.smp-rose-light { fill: #d9d2bf; stroke: #4b4338; stroke-width: .3; }
+.smp-rose-index { fill: #824d38; }
+.smp-rose-index--light { fill: #d9d2bf; stroke: #824d38; stroke-width: .35; }
+.smp-rose-hub { fill: #cbc5b4; stroke: #4b4338; stroke-width: .6; }
 .smp-dial-star { transform-origin: 0 0; transition: transform 420ms cubic-bezier(.55, 0, .3, 1); }
 .smp-dial-rose { cursor: pointer; }
-.smp-dial-pointer { fill: #944d39; }
+.smp-dial-pointer { fill: #824d38; }
 
 .is-leaving .smp-dial-star { transform: rotate(360deg); }
-.is-leaving .smp-dial-slot.is-selected .smp-dial-label { fill: #944d39; }
+.is-leaving .smp-dial-slot.is-selected .smp-dial-label { fill: #824d38; }
 
 .smp-dial-open {
   position: absolute;
@@ -64,7 +68,7 @@
 .smp-dial-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 @media (max-width: 600px) {
-  .smp-chart-menu { width: 168px; }
+  .smp-chart-menu { width: 196px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .smp-dial-ring, .smp-dial-star, .smp-dial-label { transition: none; }
