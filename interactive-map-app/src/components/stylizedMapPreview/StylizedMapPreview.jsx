@@ -145,13 +145,11 @@ export default function StylizedMapPreview({
   }, [selectedId]); // Run again whenever selectedId changes
 
   const [flightDetail, setFlightDetail] = useState(null);
-  const [flightZoom, setFlightZoom] = useState(null);
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
   const labelLayerRef = useRef(null);
   const waterCullingRef = useRef(null);
-  const shorelineRef = useRef(null);
   function finishReturn() {
     setReturnDetail(null);
     setFadeOutline(false);
@@ -163,9 +161,7 @@ export default function StylizedMapPreview({
     onSelectionChange: setSelectedId,
     onNavigationStart(targetZoom) {
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
-      setFlightZoom(targetZoom ?? 1);
       waterCullingRef.current?.showAll();
-      shorelineRef.current?.showAll();
       finishReturn();
     },
     onOverviewReturn() {
@@ -313,65 +309,27 @@ export default function StylizedMapPreview({
           style={navigation.cameraStyle}
         >
           <StylizedWaterLayer paths={map.waterPaths} textured={texturedWater} />
-          {texturedWater && (
-            <WatercolorShorelines
-              islands={map.records}
-              waterPaths={map.waterPaths}
-              cameraSnapshot={camera}
-              controllerRef={shorelineRef}
-              paused={phase !== "visible" || returnDetail !== null}
-            />
-          )}
+          {/* Halo + coast waterlines; skipped entirely while the camera moves. */}
+          {texturedWater && <WatercolorShorelines islands={map.records} waterPaths={map.waterPaths}
+            waterBounds={geometry.waterBounds} zoom={zoom}
+            moving={phase !== 'visible' || returnDetail !== null} />}
+
 
           <StylizedIslandLayer islands={map.records} onSelect={selectIsland} />
-          {previousMap && (
-            <g
-              className="smp-outline-blend"
-              aria-hidden="true"
-              pointerEvents="none"
-              onAnimationEnd={(event) => {
-                if (event.target === event.currentTarget) finishReturn();
-              }}
-            >
-              <rect className="smp-context" width={WIDTH} height={HEIGHT} />
+          {previousMap && <g className="smp-outline-blend" aria-hidden="true" pointerEvents="none"
+            onAnimationEnd={event => { if (event.target === event.currentTarget) finishReturn(); }}>
+            <rect className="smp-context" width={WIDTH} height={HEIGHT} />
 
-              <StylizedWaterLayer
-                paths={previousMap.waterPaths}
-                textured={texturedWater}
-              />
-              {previousMap.records.map((island) => (
-                <path
-                  key={island.id}
-                  d={island.path}
-                  fillRule="evenodd"
-                  className="smp-land"
-                  style={{ pointerEvents: "none" }}
-                  vectorEffect="non-scaling-stroke"
-                />
-              ))}
-            </g>
-          )}
+            <StylizedWaterLayer paths={previousMap.waterPaths} textured={texturedWater} />
+            {previousMap.records.map(island => <path key={island.id} d={island.path}
+              fillRule="evenodd" className="smp-land" style={{ pointerEvents: 'none' }} vectorEffect="non-scaling-stroke" />)}
+          </g>}
 
-          <IslandConnectionLayer
-            connections={connections}
-            islands={map.records}
-          />
+          <IslandConnectionLayer connections={connections} islands={map.records} />
 
-          {texturedWater && (
-            <MapOrnamentLayer
-              project={geometry.project}
-              zoom={zoom}
-              lineZoom={
-                phase !== "visible" && flightZoom !== null ? flightZoom : zoom
-              }
-              waterPaths={map.waterPaths}
-              islands={map.records}
-              features={islands.features}
-              selectedId={selectedId}
-              width={WIDTH}
-              height={HEIGHT}
-            />
-          )}
+          {texturedWater &&
+            <MapOrnamentLayer project={geometry.project} zoom={zoom} islands={map.records}
+              features={islands.features} selectedId={selectedId} />}
 
           <MapGuide selectionCount={islandSelectionCount} hidden={folioOpen} />
           <MapPaperLayer

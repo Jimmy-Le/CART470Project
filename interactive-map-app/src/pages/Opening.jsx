@@ -21,7 +21,7 @@ function Opening() {
             map,
             document.querySelector('#skip-intro'),
             introConfig,
-            () => navigate('/islands')                                              // I updated this to the islands directory
+            () => navigate('/real-map')                                             // "Explore the Archipelago" opens the stylized real map
         );
 
         // Step 3: Clean up when React unmounts Opening

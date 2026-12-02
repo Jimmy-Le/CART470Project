@@ -74,18 +74,33 @@
   image-rendering: auto;
 }
 
-/* Target-only watercolor accent, below island ink and the existing paper.
-   Widths are screen pixels: no giant halos at extreme geographic zoom. */
+/* Shore decoration (WatercolorShorelines.jsx): a watercolor halo around the
+   interactive islands plus engraved waterlines along every coast.
+   Halo widths are screen pixels: no giant halos at extreme geographic zoom.
+   Ring distance/opacity live in data/mapOrnaments.js (shoreLines). */
 .smp-map > svg {
   --smp-shore-strength: 1;
   --smp-shore-width: 2.6;
+  /* Ring ink: a deeper tone of the water rather than near-black. */
+  --smp-shore-ink: #46676B;
 }
 .smp-shorelines { pointer-events: none; --smp-shore-band: calc(var(--smp-shore-width) * var(--smp-shore-scale)); }
-.smp-shore-diffuse { stroke: #91AAA9; stroke-width: calc(20px * var(--smp-shore-band)); stroke-opacity: calc(.10 * var(--smp-shore-strength)); }
-.smp-shore-outer { stroke: #91AAA9; stroke-width: calc(13px * var(--smp-shore-band)); stroke-opacity: calc(.18 * var(--smp-shore-strength)); }
-.smp-shore-wash { stroke: #B8C8C3; stroke-width: calc(8.1px * var(--smp-shore-band)); stroke-opacity: calc(.27 * var(--smp-shore-strength)); }
-.smp-shore-bloom { stroke: #DFDCD0; stroke-width: calc(4.8px * var(--smp-shore-band)); stroke-opacity: calc(.378 * var(--smp-shore-strength)); }
-.smp-shore-chalk { stroke: #DFDCD0; stroke-width: calc(2.8px * var(--smp-shore-band)); stroke-opacity: calc(.49 * var(--smp-shore-strength)); }
+/* Halo colours stay close to the water so it reads as a soft wash, not a white rim. */
+.smp-shore-diffuse { stroke: #8FA8A8; stroke-width: calc(18px * var(--smp-shore-band)); stroke-opacity: calc(.12 * var(--smp-shore-strength)); }
+.smp-shore-wash { stroke: #A9BEBC; stroke-width: calc(8px * var(--smp-shore-band)); stroke-opacity: calc(.22 * var(--smp-shore-strength)); }
+.smp-shore-bloom { stroke: #C9D3CC; stroke-width: calc(3.2px * var(--smp-shore-band)); stroke-opacity: calc(.32 * var(--smp-shore-strength)); }
+.smp-shore-rings { fill: var(--smp-shore-ink); opacity: var(--smp-shore-strength); }
+
+/* Performance: never repaint the clip/mask-heavy shore layer while the camera
+   moves (wheel, drag, pinch: .smp-zooming; click flights: data-moving). It
+   fades back in when the camera settles; the animation restarts every time
+   the layer is shown again. */
+.smp-zooming .smp-shorelines,
+.smp-shorelines[data-moving="true"] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .smp-shorelines { animation: smp-shore-in 280ms ease-out; }
+}
+@keyframes smp-shore-in { from { opacity: 0; } }
 
 .smp-land-light {
   stop-color: var(--smp-island-light);
