@@ -1,0 +1,106 @@
+/* Connection appearance only; all selectors stay inside this layer. */
+.smp-connections {
+  --connection-color: #4B4338;
+  --connection-stroke-width: 1.8px;
+  --connection-dash-length: 8px;
+  --connection-dash-gap: 5px;
+  --connection-highlight-width: 2.5px;
+
+  --connection-dash-length: 12px;
+  --connection-dash-gap: 11px;
+  --connection-highlight-width: 2.2px;
+
+  --connection-highlight-color: #A25940;
+  --connection-inactive-opacity: 0.5;
+  --connection-endpoint-radius: 2.5px;
+  --connection-endpoint-fill: #E7DFC9;
+  --connection-endpoint-stroke-width: 1px;
+  --connection-label-font: 'IM Fell English', Palatino, Georgia, serif;
+  --connection-label-size: 16px;
+  --connection-label-spacing: 0.2px;
+  --connection-label-gap: 9px;
+  --connection-hit-width: 18px;
+  --connection-inverse-scale: 1;
+  --connection-zoom-steps: 0;
+  /* Growth per doubling of camera zoom, capped for close island views. */
+  --connection-width-scale: min(1.3, calc(1 + 0.08 * var(--connection-zoom-steps)));
+  --connection-dash-scale: min(1.45, calc(1 + 0.12 * var(--connection-zoom-steps)));
+  pointer-events: none;
+}
+
+.smp-connections .smp-connection {
+  --connection-current-color: var(--connection-color);
+  --connection-current-width: var(--connection-stroke-width);
+  outline: none;
+}
+
+.smp-connections .smp-connection.is-active {
+  --connection-current-color: var(--connection-highlight-color);
+  --connection-current-width: var(--connection-highlight-width);
+}
+
+.smp-connections .smp-connection.is-inactive {
+  opacity: var(--connection-inactive-opacity);
+}
+
+.smp-connections .smp-connection-curve {
+  fill: none;
+  stroke: var(--connection-current-color);
+  stroke-width: calc(var(--connection-current-width) * var(--connection-width-scale));
+  stroke-dasharray: calc(var(--connection-dash-length) * var(--connection-dash-scale)) calc(var(--connection-dash-gap) * var(--connection-dash-scale));
+  stroke-linecap: round;
+  stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.smp-connections .smp-connection-endpoint {
+  r: calc(var(--connection-endpoint-radius) * var(--connection-inverse-scale));
+  fill: var(--connection-endpoint-fill);
+  stroke: var(--connection-color);
+  stroke-width: var(--connection-endpoint-stroke-width);
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.smp-connections .smp-connection-endpoint.is-active {
+  stroke: var(--connection-highlight-color);
+}
+
+.smp-connections .smp-connection-endpoint.is-inactive {
+  opacity: var(--connection-inactive-opacity);
+}
+
+.smp-connections .smp-connection-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: var(--connection-hit-width);
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+/* Keyboard focus is visible on the curve rather than a rectangular SVG box. */
+.smp-connections .smp-connection:focus-visible {
+  opacity: 1;
+}
+
+.smp-connections .smp-connection:focus-visible .smp-connection-curve {
+  stroke: var(--connection-highlight-color);
+  stroke-width: calc(var(--connection-highlight-width) * var(--connection-width-scale));
+}
+
+.smp-connections .smp-connection-label-scale {
+  transform: scale(var(--connection-inverse-scale));
+  transform-origin: 0 0;
+}
+
+.smp-connections .smp-connection-label {
+  fill: var(--connection-current-color);
+  font-family: var(--connection-label-font);
+  font-size: var(--connection-label-size);
+  letter-spacing: var(--connection-label-spacing);
+  transform: translateY(calc(-1 * var(--connection-label-gap)));
+  pointer-events: none;
+}
