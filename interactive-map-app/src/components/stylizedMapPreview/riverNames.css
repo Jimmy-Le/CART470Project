@@ -1,0 +1,11 @@
+@font-face {
+  font-family: 'Atlas Water Italic';
+  src: url('./fonts/cormorant-garamond-latin-500-italic.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 500;
+  font-display: block;
+}
+.smp-printed-water text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; letter-spacing: normal; fill: #304345; }
+@media (prefers-reduced-motion: no-preference) {
+  .smp-printed-water tspan { animation: smp-surface 950ms ease-out backwards; }
+}

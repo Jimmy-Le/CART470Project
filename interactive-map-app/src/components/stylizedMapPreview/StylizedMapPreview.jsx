@@ -253,14 +253,15 @@ export default function StylizedMapPreview({
           <MapPaperLayer controllerRef={paperRef} width={WIDTH} height={HEIGHT} />
 
 
-          {texturedWater && showLabels && <RiverNames project={geometry.project} water={water} svgRef={svgRef} camera={camera}
-            visible={phase === 'visible' && !folioOpen && (zoom > 1.18 || Boolean(selectedId))} />}
+          {texturedWater && showLabels && !folioOpen &&
+            <RiverNames project={geometry.project} zoom={zoom} />}
           <IslandLabelLayer ref={labelLayerRef} records={map.records} zoom={zoom}
             region={camera?.region} onRegion={navigation.focusRegion} onSelect={selectIsland}
             selectedId={selectedId} focusZoom={focusZoom} phase={phase}
             arrival={arrival} showLabels={showLabels} />
         </g>
       </svg>
+
 
       {presentationOnly && !folioOpen && <ChartMargins />}
       <a className="smp-map-credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>

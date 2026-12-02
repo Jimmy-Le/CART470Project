@@ -1,145 +1,38 @@
-import { useId, useLayoutEffect, useMemo, useState } from 'react';
-import { polygons } from './mapGeometry.js';
+import { useId, useMemo } from 'react';
+import './riverNames.css';
 
-const names = ['Rivière des Prairies', 'Rivière des Mille Îles', 'Fleuve Saint-Laurent', 'Lac Saint-Louis', 'Lac des Deux-Montagnes'];
-const captions = names.map(name => name.toLocaleUpperCase('fr-CA'));
-const font = 17;
-const tracking = 6;
-const stLawrence = new Set(['relation/1769291', 'relation/1775822', 'relation/16740072']);
+// The full inscription occupies the same geographic reach at every zoom.
+const waterways = [
+  { name: 'LAC SAINT-LOUIS', reveal: 1.5, points: [[-73.826,45.392],[-73.792,45.402],[-73.761,45.408],[-73.726,45.418]] },
+  { name: 'LAC DES DEUX-MONTAGNES', reveal: 1.8, points: [[-74.024,45.452],[-74.003,45.469],[-73.984,45.479],[-73.959,45.49]] },
+  { name: 'FLEUVE SAINT-LAURENT', reveal: 2, points: [[-73.541,45.438],[-73.532,45.446],[-73.52306,45.455],[-73.52167,45.46],[-73.52092,45.465]] },
+  { name: 'RIVIÈRE DES PRAIRIES', reveal: 7, points: [[-73.743,45.52503],[-73.73975,45.52864],[-73.7365,45.52953],[-73.73325,45.53119],[-73.73,45.53183],[-73.72675,45.5339],[-73.7235,45.53685],[-73.72025,45.53816],[-73.717,45.5384]] },
+  { name: 'RIVIÈRE DES MILLE ÎLES', reveal: 8, points: [[-73.766,45.65027],[-73.761,45.65395],[-73.756,45.65904],[-73.751,45.66318],[-73.746,45.66798]] },
+];
 
-// Use the same projected water outlines as the map, including island holes.
-function waterShapes(water, project) {
-  const shapes = [];
-  for (const feature of water.features) {
-    const props = feature.properties;
-    const index = names.indexOf(stLawrence.has(props['@id']) ? names[2] : props.name);
-    if (index < 0) continue;
-    for (const polygon of polygons(feature.geometry)) {
-      const path = new Path2D();
-      for (const ring of polygon) {
-        ring.forEach((point, i) => {
-          const [x, y] = project(point);
-          if (i === 0) path.moveTo(x, y);
-          else path.lineTo(x, y);
-        });
-        path.closePath();
-      }
-      shapes.push({ index, path });
-    }
-  }
-  return shapes;
-}
-
-// Find space for the full word on visible water after the camera settles.
-// Sample at quarter resolution and keep the type size in screen pixels.
-function placeNames(shapes, camera, svg) {
-  const rect = svg.getBoundingClientRect();
-  const matrix = svg.getScreenCTM();
-  if (!matrix || !rect.width || !rect.height) return [];
-  const scale = matrix.a * camera.zoom;
-  const left = matrix.e - rect.left + matrix.a * camera.dx;
-  const top = matrix.f - rect.top + matrix.d * camera.dy;
-  const canvas = document.createElement('canvas');
-  const width = canvas.width = Math.ceil(rect.width / 4);
-  const height = canvas.height = Math.ceil(rect.height / 4);
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(scale / 4, 0, 0, scale / 4, left / 4, top / 4);
-  for (const { index, path } of shapes) {
-    ctx.fillStyle = 'rgb(' + (index + 1) * 32 + ',0,0)';
-    ctx.fill(path, 'evenodd');
-  }
-  const pixels = ctx.getImageData(0, 0, width, height).data;
-  function waterAt(x, y) {
-    x = Math.round(x); y = Math.round(y);
-    if (x < 2 || x >= width - 2 || y < 2 || y >= height - 2) return -1;
-    const i = 4 * (y * width + x);
-    return pixels[i + 3] > 245 ? pixels[i] / 32 - 1 : -1;
-  }
-  ctx.font = font + 'px Georgia, serif';
-  const lengths = captions.map(name => ctx.measureText(name).width + tracking * name.length);
-  const best = new Map();
-
-  // Trace the middle of each connected strip of water across successive
-  // cross-sections. Scan both axes so upright and horizontal reaches work.
-  for (const vertical of [false, true]) {
-    const alongLimit = vertical ? height : width;
-    const acrossLimit = vertical ? width : height;
-    let previous = [];
-    for (let along = 4; along < alongLimit - 3; along += 3) {
-      const current = [];
-      for (let start = 3; start < acrossLimit - 3;) {
-        const at = across => vertical ? waterAt(across, along) : waterAt(along, across);
-        const index = at(start);
-        let end = start + 1;
-        while (end < acrossLimit - 3 && at(end) === index) end++;
-        if (Number.isInteger(index) && index >= 0 && end - start >= 2) {
-          const mid = (start + end - 1) / 2;
-          let parent;
-          for (const branch of previous) {
-            if (branch.index !== index || branch.end < start || branch.start > end) continue;
-            if (!parent || Math.abs(branch.mid-mid) < Math.abs(parent.mid-mid)) parent = branch;
-          }
-          const continuous = parent && Math.abs(parent.mid - mid) < 8;
-          const point = vertical ? [mid*4, along*4] : [along*4, mid*4];
-          const trail = continuous ? [...parent.trail, point] : [point];
-          const required = lengths[index] + 32;
-          let length = 0;
-          let first = trail.length - 1;
-          while (first > 0 && length < required) {
-            length += Math.hypot(trail[first][0]-trail[first-1][0], trail[first][1]-trail[first-1][1]);
-            first--;
-          }
-          trail.splice(0, first);
-          current.push({ start, end, mid, index, trail });
-          if (length >= required) {
-            const points = trail.map((p,i) => {
-              if (!i || i === trail.length-1) return p;
-              return p.map((v,k) => (trail[i-1][k]+2*v+trail[i+1][k])/4);
-            });
-            if (points[0][0] > points.at(-1)[0]) points.reverse();
-            const center = points[Math.floor(points.length/2)];
-            const chord = Math.hypot(points[0][0]-points.at(-1)[0],points[0][1]-points.at(-1)[1]);
-            const canRead = chord > length*.76 && points.every(([x,y]) => waterAt(x/4,y/4) === index);
-            const score = Math.min(end-start, 12)/12 - Math.hypot(center[0]/rect.width-.5,center[1]/rect.height-.5)
-              - (vertical ? .12 : 0) + Math.min(.2, (length-chord)/length*4);
-            if (canRead && score > (best.get(index)?.score ?? -Infinity)) {
-              const path = ['M', ...points[0]];
-              for (let j=1; j<points.length-1; j++) {
-                path.push('Q', ...points[j], (points[j][0]+points[j+1][0])/2, (points[j][1]+points[j+1][1])/2);
-              }
-              path.push('L', ...points.at(-1));
-              best.set(index, { index, score, path: path.join(' '), scale, left, top, length: lengths[index] });
-            }
-          }
-        }
-        start = end;
-      }
-      previous = current;
-    }
-  }
-  return Array.from(best.values());
-}
-
-export default function RiverNames({ project, water, svgRef, camera, visible }) {
+export default function RiverNames({ project, zoom }) {
   const prefix = useId();
-  const shapes = useMemo(() => waterShapes(water, project), [water, project]);
-  const [labels, setLabels] = useState([]);
-  useLayoutEffect(() => {
-    if (!visible || !camera || !svgRef.current) return;
-    const svg = svgRef.current;
-    const update = () => setLabels(placeNames(shapes, camera, svg));
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(svg);
-    return () => observer.disconnect();
-  }, [visible, camera, shapes, svgRef]);
-  if (!visible) return null;
-  return <g className="smp-river-names" pointerEvents="none" aria-hidden="true">
-    {labels.map(({ index, path, scale, left, top, length }) =>
-      <g key={index} transform={`scale(${1/scale}) translate(${-left} ${-top})`}>
-        <defs><path id={prefix + index} d={path}/></defs>
-        <text textAnchor="middle" dy={font*.3} style={{ fontSize: font, letterSpacing: tracking }}>
-          <textPath href={'#'+prefix+index} startOffset="50%" textLength={length} lengthAdjust="spacing">{captions[index]}</textPath>
+  const reaches = useMemo(() => waterways.map(waterway => {
+    const pts = waterway.points.map(project);
+    let path = 'M' + pts[0].join(' ');
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [x,y] = pts[i];
+      length += Math.hypot(x-pts[i-1][0], y-pts[i-1][1]);
+      if (i === pts.length-1) path += ' L' + x + ' ' + y;
+      else path += ' Q' + x + ' ' + y + ' ' + (x+pts[i+1][0])/2 + ' ' + (y+pts[i+1][1])/2;
+    }
+    return { ...waterway, path, length };
+  }), [project]);
+
+  return <g className="smp-printed-water" pointerEvents="none" aria-hidden="true">
+    {reaches.map(({ name, path, length, reveal }, i) => zoom >= reveal &&
+      <g key={name}>
+        <defs><path id={prefix+i} d={path}/></defs>
+        <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 / name.length }}>
+          <textPath href={'#'+prefix+i} startOffset="50%" textLength={length*.89} lengthAdjust="spacing">
+            {Array.from(name, (ch,j) => <tspan key={j} style={{ animationDelay: Math.round(200*Math.abs(Math.sin(j*17.91)))+'ms' }}>{ch}</tspan>)}
+          </textPath>
         </text>
       </g>
     )}
