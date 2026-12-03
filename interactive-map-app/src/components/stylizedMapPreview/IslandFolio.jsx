@@ -5,6 +5,57 @@ import "./islandFolio.css";
 import { useDatabase } from "../Database.jsx";
 import IslandFolioConnections from "./IslandFolioConnections.jsx";
 
+// Languages the reader can switch between in the folio header.
+const LANGUAGES = ["FR", "EN"];
+
+const LABELS = {
+  FR: {
+    close: "Fermer ×",
+    loading: "Chargement…",
+    unavailable: "Île non-disponible",
+    chart: "L’île et ses abords",
+    photo: "Vue de l’île",
+    links: "Liens",
+    alias: "dite",
+  },
+  EN: {
+    close: "Close ×",
+    loading: "Loading…",
+    unavailable: "Island unavailable",
+    chart: "The island and its surroundings",
+    photo: "View of the island",
+    links: "Connections",
+    alias: "known as",
+  },
+};
+
+// Split a stored description into a short lead (its first sentence) and
+// the following paragraphs. Blank lines or line breaks start a paragraph.
+function splitDescription(text) {
+  const paragraphs = (text || "")
+    .split(/\n+/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+  if (!paragraphs.length) return { lead: "", body: [] };
+  const [first, ...rest] = paragraphs;
+  const sentence = first.match(/^(.{40,}?[.!?…])\s+(.+)$/s);
+  if (!sentence) return { lead: first, body: rest };
+  return { lead: sentence[1], body: [sentence[2], ...rest] };
+}
+
+function formatCoordinates(lat, lon) {
+  return [lat, lon]
+    .map((v, i) =>
+      Number.isFinite(v)
+        ? Math.abs(v).toFixed(4).replace(".", ",") +
+          "° " +
+          (i ? (v < 0 ? "O" : "E") : v < 0 ? "S" : "N")
+        : "",
+    )
+    .filter(Boolean)
+    .join(" · ");
+}
+
 export default function IslandFolio({
   feature,
   islands,
@@ -34,64 +85,53 @@ export default function IslandFolio({
 
   //---------description--------------
   const [lang, setLang] = useState("FR");
+  const labels = LABELS[lang] ?? LABELS.FR;
 
   // gets the islands records from the database, and keeps track with a boolean if it is still searching or not (loading)
   const { islands: databaseIslands, loading } = useDatabase();
-  // renames the islands record to databaseIslands so we don't get mixedup with the props
 
   //gets the island ID passed on in the props
   const islandId = feature.properties.projectIslandId;
 
   //find the specific island we need from the database islands (compares the id in the database to the islandID prop)
   const databaseIsland = databaseIslands.find(
-    //loops through the array off islands and finds the one that matches the condition
-    function (island) {
-      return island.mapID === islandId;
-    },
+    (island) => island.mapID === islandId,
   );
 
   // DISABLED ISLANDS
-
   let islandEnabled = false;
-
-  if (loading) {
-    islandEnabled = false;
-  } else if (
-    databaseIsland &&
-    databaseIsland[lang] &&
-    databaseIsland[lang].enabled
-  ) {
+  if (!loading && databaseIsland?.[lang]?.enabled) {
     islandEnabled = databaseIsland.enabled && databaseIsland[lang].enabled;
   }
 
-  const unavailable = {
-    EN: "Island unavailable",
-    FR: "Île non-disponible",
-  };
+  // Description, split into a lead sentence and body paragraphs.
+  const { lead, body } = splitDescription(
+    loading ? "" : databaseIsland?.[lang]?.description,
+  );
 
-  //get the descrciption from th database for the specific island
-  let islandDescription;
-
-  if (loading) {
-    islandDescription = "...";
-  } else if (
-    databaseIsland &&
-    databaseIsland[lang] &&
-    databaseIsland[lang].description
-  ) {
-    islandDescription = databaseIsland[lang].description;
-  } else {
-    islandDescription = ":(";
-  }
   // connections
-  let databaseConnections;
-  if (loading) {
-    databaseConnections = [];
-  } else if (databaseIsland?.[lang]?.connections) {
-    databaseConnections = databaseIsland[lang].connections;
-  } else {
-    databaseConnections = [];
+  const databaseConnections = loading
+    ? []
+    : (databaseIsland?.[lang]?.connections ?? []).filter(
+        (connection) => connection.enabled,
+      );
+
+  // Name of a linked island, from the map features.
+  function islandName(id) {
+    if (!id) return "";
+    const features = Array.isArray(islands) ? islands : islands?.features ?? [];
+    const match = features.find(
+      (other) => other.properties?.projectIslandId === id,
+    );
+    return match?.properties?.projectName ?? "";
   }
+
+  const name = feature.properties.projectName;
+  const coordinates = formatCoordinates(
+    feature.properties.referenceLat,
+    feature.properties.referenceLon,
+  );
+  const alias = islandId === "deslauriers" ? "Seagull Island" : "";
 
   return (
     <>
@@ -100,62 +140,102 @@ export default function IslandFolio({
         data-closing={closing || undefined}
         className="smp-folio"
         aria-labelledby="smp-folio-title"
+        lang={lang.toLowerCase()}
       >
-        {/* -------TOP NAV BAR------ */}
+        {/* -------TOP BAR: atlas name, language, close------ */}
         <div className="smp-folio-top">
           <i>Archipel d’Hochelaga</i>
-          <button type="button" ref={closeButtonRef} onClick={onClose}>
-            Fermer ×
-          </button>
+          <div className="smp-folio-actions">
+            <div className="smp-folio-lang" role="group" aria-label="Langue / Language">
+              {LANGUAGES.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={lang === code}
+                  onClick={() => setLang(code)}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+            <button type="button" ref={closeButtonRef} onClick={onClose}>
+              {labels.close}
+            </button>
+          </div>
         </div>
-        {/* Island Name as title and subtitle? */}
-        <h2 id="smp-folio-title">{feature.properties.projectName}</h2>
+
+        {/* -------ENTRY HEADER------ */}
+        <header className="smp-folio-head">
+          <h2 id="smp-folio-title">{name}</h2>
+          {alias && (
+            <p className="smp-folio-alias">
+              {labels.alias} <i lang="en">{alias}</i>
+            </p>
+          )}
+          {coordinates && <p className="smp-folio-meta">{coordinates}</p>}
+        </header>
+
         {!islandEnabled && (
-          <p role="status">{loading ? "Chargement…" : unavailable[lang]}</p>
+          <p className="smp-folio-status" role="status">
+            {loading ? labels.loading : labels.unavailable}
+          </p>
         )}
         {islandEnabled && (
           <>
-            {feature.properties.projectIslandId === "deslauriers" && (
-              <i lang="en">Seagull Island</i>
-            )}
-            <IslandChart feature={feature} islands={islands} water={water} />
+            {/* Plate I: the island chart. */}
+            <figure className="smp-folio-plate smp-folio-plate--chart">
+              <IslandChart feature={feature} islands={islands} water={water} />
+              <figcaption>
+                <span>Pl. I</span> {labels.chart}
+              </figcaption>
+            </figure>
 
-            {/* Description */}
-            <p className="smp-folio-copy">
-              {loading === false && (
-                <img
-                  className="float-right w-1/2"
-                  src={`/api/images/${databaseIsland.decorationImageID}`}
-                ></img>
-              )}
-              {islandDescription}
-            </p>
-            {/* {feature.properties.projectIslandId === "deslauriers" && (
-        <p className="smp-folio-copy">
-          À l’est de Montréal, l’île Deslauriers se trouve dans le fleuve
-          Saint-Laurent. Les goélands à bec cerclé y viennent nicher.
-        </p>
-      )} */}
-            {/* Beautiful image of the island */}
-            {loading === false && (
-              <img src={`/api/images/${databaseIsland.imageID}`}></img>
+            {/* Lead sentence, then the body of the entry. */}
+            {lead && <p className="smp-folio-lead">{lead}</p>}
+            {(body.length > 0 || databaseIsland.decorationImageID) && (
+              <div className="smp-folio-copy">
+                {databaseIsland.decorationImageID && (
+                  <img
+                    className="smp-folio-vignette"
+                    src={`/api/images/${databaseIsland.decorationImageID}`}
+                    alt=""
+                  />
+                )}
+                {body.map((paragraph, index) => (
+                  <p key={index}>{paragraph}</p>
+                ))}
+              </div>
+            )}
+
+            {/* Plate II: photograph of the island. */}
+            {databaseIsland.imageID && (
+              <figure className="smp-folio-plate smp-folio-plate--photo">
+                <div className="smp-folio-frame">
+                  <img src={`/api/images/${databaseIsland.imageID}`} alt="" />
+                </div>
+                <figcaption>
+                  <span>Pl. II</span> {labels.photo}
+                </figcaption>
+              </figure>
             )}
 
             {/* CONNECTIONS */}
-            {databaseConnections.map(function (connection) {
-              if (!connection.enabled) {
-                return null;
-              }
-
-              return (
-                <IslandFolioConnections
-                  key={connection._id}
-                  connectionName={connection.name}
-                  connectionDescription={connection.description}
-                  connectionCategory={connection.category}
-                />
-              );
-            })}
+            {databaseConnections.length > 0 && (
+              <section className="smp-folio-links" aria-labelledby="smp-folio-links-title">
+                <h3 id="smp-folio-links-title">{labels.links}</h3>
+                <ul>
+                  {databaseConnections.map((connection) => (
+                    <IslandFolioConnections
+                      key={connection._id}
+                      connectionName={connection.name}
+                      connectionDescription={connection.description}
+                      connectionCategory={connection.category}
+                      linkedIslandName={islandName(connection.linkedIsland)}
+                    />
+                  ))}
+                </ul>
+              </section>
+            )}
           </>
         )}
       </aside>
