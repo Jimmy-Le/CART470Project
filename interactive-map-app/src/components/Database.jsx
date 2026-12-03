@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { IslandDataContext } from "./islandDataContext.js";
 
 
 function createEmptyConnection() {
@@ -55,11 +56,16 @@ function normalizeIsland(data) {
 
 
 export function useDatabase() {
+  // Records shared by a parent, if any (see islandDataContext.js).
+  const shared = useContext(IslandDataContext);
+  const hasShared = shared !== null;
   const[islands,setIslands] = useState([]);
   const[loading, setLoading] = useState(true);
 
   // Load stored islands
   useEffect(() => {
+    // A parent already loaded them: nothing to fetch.
+    if (hasShared) return;
     async function loadIslands() {
       try {
         const response = await fetch("/api/islands");
@@ -76,8 +82,10 @@ export function useDatabase() {
 			}
     }
     loadIslands();
-  }, []);
+  }, [hasShared]);
 
   // This returns the list of islands and wheter or not the islands finished loading
-  return ({islands, loading});
+  // (the same object between renders, so it can be shared through the provider).
+  const own = useMemo(() => ({islands, loading}), [islands, loading]);
+  return shared ?? own;
 }

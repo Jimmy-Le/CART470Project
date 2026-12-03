@@ -10,12 +10,12 @@
 
 // Run from the app: node src/components/stylizedMapPreview/generateCoastlinePlan.mjs
 import fs from 'node:fs';
-import { fitProjection } from './mapGeometry.js';
+import { mapProjection } from './mapGeometry.js';
 import { prepareBaseMapWater } from './baseMapCoastlines.js';
 const islands = JSON.parse(fs.readFileSync(new URL('./data/hochelaga-target-islands-filtered.geojson', import.meta.url)));
 const water = JSON.parse(fs.readFileSync(new URL('./data/hochelaga-water-preview-v2.geojson', import.meta.url)));
 const prepared = prepareBaseMapWater(water.features, islands.features,
-  fitProjection(islands.features, 1400, 900), { usePlan: false });
+  mapProjection(1400, 900), { usePlan: false });
 for (const tolerance of [.5, .125, .03, 0]) {
   prepared.pathsAt(tolerance);
   for (const feature of islands.features) prepared.islandPathAt(feature.properties.projectIslandId, tolerance);

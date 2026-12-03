@@ -27,11 +27,11 @@ TONES = ['#ADBDB6', '#9DB2B0', '#88A3A5', '#75949B', '#66868E']
 # Call the existing projection rather than maintaining a second version in Python.
 SOURCE = """
 import fs from 'node:fs';
-import { fitProjection, polygons } from './mapGeometry.js';
+import { mapProjection, polygons } from './mapGeometry.js';
 const read = name => JSON.parse(fs.readFileSync('./data/'+name,'utf8'));
 const islands = read('hochelaga-target-islands-filtered.geojson');
 const water = read('hochelaga-water-preview-v2.geojson');
-const project = fitProjection(islands.features,1400,900);
+const project = mapProjection(1400,900);
 console.log(JSON.stringify({
   water:water.features.flatMap(f=>polygons(f.geometry).map(p=>p.map(r=>r.map(project)))),
   land:islands.features.flatMap(f=>polygons(f.geometry).map(p=>p.map(r=>r.map(project)))),
@@ -144,7 +144,7 @@ def generate():
         ],
         'worldBounds': dict(x=float(origin[0]), y=float(origin[1]),
                             width=float(span[0]), height=float(span[1])),
-        'projection': 'Existing fitProjection(islands.features, 1400, 900), padding 90',
+        'projection': 'mapProjection(1400, 900), padding 90 (fixed MAP_BOUNDS)',
         'geographicExtent': {'islands': [-74.0009248,45.3453023,-73.4039926,45.7576752],
                              'water': [-74.8644685,44.9852261,-73.0932358,46.4574984]},
         'pixelSize': list(map(int, size)),

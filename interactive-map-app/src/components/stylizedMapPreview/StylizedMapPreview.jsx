@@ -19,7 +19,7 @@ import {
 } from "react";
 import islandSource from "./data/hochelaga-target-islands-filtered.geojson?raw";
 import waterSource from "./data/hochelaga-water-preview-v2.geojson?raw";
-import { fitProjection, mapRecords } from "./mapGeometry.js";
+import { fitProjection, mapProjection, mapRecords } from "./mapGeometry.js";
 import { prepareBaseMapWater } from "./baseMapCoastlines.js";
 import StylizedIslandLayer from "./StylizedIslandLayer.jsx";
 import StylizedWaterLayer from "./StylizedWaterLayer.jsx";
@@ -38,6 +38,7 @@ import findIslandConnections from "./findIslandConnections.js";
 import IslandConnectionLayer from "./IslandConnectionLayer.jsx";
 import MapGuide from "./MapGuide.jsx";
 import { useDatabase } from "../Database.jsx";
+import { IslandDataContext } from "../islandDataContext.js";
 
 //language variable
 const lang = "FR";
@@ -85,7 +86,8 @@ export default function StylizedMapPreview({
    * For the database connection :)
    */
 
-  const { islands: databaseIslands, loading } = useDatabase();
+  const database = useDatabase();
+  const { islands: databaseIslands, loading } = database;
 
   /**
    * Load island connections from the backend when the selected island changes.
@@ -200,12 +202,25 @@ export default function StylizedMapPreview({
   // Reuse each detail level instead of rebuilding paths while navigating.
   const geometry = useMemo(() => {
     if (!islands.features.length) return null;
-    const project = fitProjection(islands.features, WIDTH, HEIGHT);
+    const bundled = islands === islandData && water === waterData;
+    // The bundled chart uses the fixed projection that the offline assets were
+    // generated with, so adding islands never moves the map.
+    const project = bundled
+      ? mapProjection(WIDTH, HEIGHT)
+      : fitProjection(islands.features, WIDTH, HEIGHT);
     const waterGeometry = prepareBaseMapWater(
       water.features,
       islands.features,
       project,
     );
+    // Without the saved coastline plan, every coast is checked live in the
+    // browser, which gets slow as islands are added. Warn during development.
+    if (import.meta.env.DEV && bundled && !waterGeometry.usesPlan) {
+      console.warn(
+        "[map] coastlinePlan.js is out of date: coastlines are being checked live. " +
+          "Run `node generateCoastlinePlan.mjs` in stylizedMapPreview/ after changing the islands or water.",
+      );
+    }
     return {
       project,
       // Shared coastlines follow island LOD; other water boundaries stay full detail.
@@ -420,14 +435,18 @@ export default function StylizedMapPreview({
         </button>
       )}
       {feature && (
-        <IslandFolio
-          feature={feature}
-          islands={islands}
-          water={water}
-          closing={folioState === "closing"}
-          onClosed={finishClosing}
-          onClose={closeFolio}
-        />
+        // Share the island records the map already loaded, instead of
+        // fetching them again every time the folio opens.
+        <IslandDataContext.Provider value={database}>
+          <IslandFolio
+            feature={feature}
+            islands={islands}
+            water={water}
+            closing={folioState === "closing"}
+            onClosed={finishClosing}
+            onClose={closeFolio}
+          />
+        </IslandDataContext.Provider>
       )}
     </figure>
   );

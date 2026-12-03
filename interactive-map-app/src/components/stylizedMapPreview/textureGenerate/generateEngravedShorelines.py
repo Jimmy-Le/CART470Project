@@ -51,11 +51,11 @@ SIMPLIFY = .05
 
 SOURCE = """
 import fs from 'node:fs';
-import { fitProjection, polygons } from '../mapGeometry.js';
+import { mapProjection, polygons } from '../mapGeometry.js';
 const read = name => JSON.parse(fs.readFileSync('../data/'+name,'utf8'));
 const islands = read('hochelaga-target-islands-filtered.geojson');
 const water = read('hochelaga-water-preview-v2.geojson');
-const project = fitProjection(islands.features,1400,900);
+const project = mapProjection(1400,900);
 console.log(JSON.stringify({
   water: water.features.flatMap(f => polygons(f.geometry).map(p => p.map(r => r.map(project)))),
   islands: islands.features.map(f => ({ id: f.properties.projectIslandId,

@@ -7,7 +7,27 @@ export function polygons(geometry) {
   return [];
 }
 
-// Fit the map around the islands and leave a little space around the edges.
+// Fixed extent of the main chart (degrees). These are the exact bounds of the
+// 23 islands the map was designed with, so the chart looks the same as before.
+// They are fixed so that adding islands no longer moves or rescales the map:
+// the engraved waterlines, watercolor texture, land ornaments and coastline
+// plan are all generated offline with this projection and must stay aligned.
+// To show a wider area, change these values once, then regenerate every
+// asset in textureGenerate/ and generateCoastlinePlan.mjs.
+export const MAP_BOUNDS = Object.freeze({
+  west: -74.0009248,
+  east: -73.4039926,
+  south: 45.3453023,
+  north: 45.7576752,
+});
+
+// The projection shared by the main map and every offline generator.
+export function mapProjection(width = 1400, height = 900, padding = 90) {
+  return boundsProjection(MAP_BOUNDS, width, height, padding);
+}
+
+// Fit the map around the given features and leave a little space around the edges.
+// Still used for small charts such as the island close-up in the folio.
 export function fitProjection(features, width, height, padding = 90) {
   let west = Infinity;
   let east = -Infinity;
@@ -27,6 +47,10 @@ export function fitProjection(features, width, height, padding = 90) {
     }
   }
 
+  return boundsProjection({ west, east, south, north }, width, height, padding);
+}
+
+function boundsProjection({ west, east, south, north }, width, height, padding) {
   // Longitude needs a correction at this latitude to keep the map in proportion.
   const latitudeFactor = Math.cos((north + south) / 2 * Math.PI / 180);
   const spanX = (east - west) * latitudeFactor;
