@@ -1,8 +1,9 @@
 // Find all connections related to the selected island.
 
 export default async function findIslandConnections(selectedId, islands, lang) {
-  // No island is selected
-  if (!selectedId) {
+  // Original check: if (!selectedId) { return []; }
+  // Also wait for a valid database array.
+  if (!selectedId || !Array.isArray(islands)) {
     return [];
   }
 
@@ -10,34 +11,50 @@ export default async function findIslandConnections(selectedId, islands, lang) {
   const databaseIsland = islands.find(
     //loops through the array off islands and finds the one that matches the condition
     function (island) {
-      return island.mapID === selectedId;
+      return island?.mapID === selectedId;
     },
   );
 
-  //get the connections from the database
-  let databaseConnections = databaseIsland[lang].connections;
+  // Original: let databaseConnections = databaseIsland[lang].connections;
+  // The island or language record may not exist yet.
+  if (!databaseIsland || !databaseIsland[lang]) {
+    return [];
+  }
+  const databaseConnections = databaseIsland[lang].connections;
 
   //make the required connection object format with the data from the database
-  let connections = [];
+  const connections = [];
 
   //make sure there are connections
-  if (databaseConnections != []) {
+  // Original: if (databaseConnections != []) {
+  // Arrays must be checked by type, not compared with a new empty array.
+  if (Array.isArray(databaseConnections)) {
     //for every enabled connection, make a new connection object and give it the correct data
     databaseConnections.forEach(makeConnection);
   }
 
   //for every enabled connection, make a new connection object and give it the correct data
   function makeConnection(item) {
-    if (item.enabled == true) {
-      let newConnection = {
+    // Keep the original enabled check, but skip missing entries.
+    if (item && item.enabled == true) {
+      const targetMapID = getMapID(item.linkedIsland);
+      // Do not send connections without a valid target map ID.
+      if (!targetMapID) {
+        return;
+      }
+
+      const newConnection = {
         connectionID: item._id,
         sourceMapID: databaseIsland.mapID,
-        targetMapID: getMapID(item.linkedIsland),
+        // Original: targetMapID: getMapID(item.linkedIsland),
+        targetMapID: targetMapID,
         category: item.category,
       };
+      // Use a real connection name only when the database provides one.
+      if (typeof item.name === "string" && item.name.trim()) {
+        newConnection.name = item.name;
+      }
       connections.push(newConnection);
-    } else {
-      return;
     }
   }
 
@@ -49,7 +66,7 @@ export default async function findIslandConnections(selectedId, islands, lang) {
     let targetIsland = islands.find(
       //loops through the array off islands and finds the one that matches the condition
       function (island) {
-        return island._id === targetIslandID;
+        return island?._id === targetIslandID;
       },
     );
     if (!targetIsland) {
@@ -58,7 +75,7 @@ export default async function findIslandConnections(selectedId, islands, lang) {
     return targetIsland.mapID;
   }
 
-  // TODO: Retrieve and process connection data from the backend.
+  // Connection data has already been retrieved by useDatabase().
 
   // Expected return format:
   // [
@@ -70,7 +87,7 @@ export default async function findIslandConnections(selectedId, islands, lang) {
   //     }
   // ]
 
-  console.log(connections);
+  // console.log(connections); // Enable temporarily for debugging.
 
   return connections;
 }

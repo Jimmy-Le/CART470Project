@@ -104,48 +104,43 @@ export default function StylizedMapPreview({
   // Store connection data returned by findIslandConnections.js
   const [connections, setConnections] = useState([]);
 
-  // Reload connection data whenever the selected island changes
+  // Reload connections when the selection or database data changes.
   useEffect(() => {
     let cancelled = false;
 
-    // Clear the previous island's connections
+    // Clear the previous island's connections.
     setConnections([]);
 
-    // Asynchronously retrieve connection data
+    // Wait until the database is ready and an island is selected.
+    if (loading || !selectedId || !Array.isArray(databaseIslands)) {
+      return;
+    }
+
     async function loadConnections() {
       try {
-        // Pass the selected island ID to the backend data retrieval function
-        // Wait until the connection array is returned
-        //make sure the database is finished loading so we can pass the database info
-        let result;
-        if (!loading) {
-          result = await findIslandConnections(
-            selectedId,
-            databaseIslands,
-            lang,
-          );
-        }
+        const result = await findIslandConnections(
+          selectedId,
+          databaseIslands,
+          lang,
+        );
 
         if (!cancelled) {
-          setConnections(result);
+          setConnections(Array.isArray(result) ? result : []);
         }
       } catch (error) {
-        // Report errors if connection data cannot be retrieved
         if (!cancelled) {
           console.error("Failed to load connections:", error);
         }
       }
     }
 
-    // Start retrieving connection data
     loadConnections();
 
-    // Invalidate the previous request when the selected island changes
-    // or when the map component is unmounted
+    // Ignore outdated results when the selection or database data changes.
     return () => {
       cancelled = true;
     };
-  }, [selectedId]); // Run again whenever selectedId changes
+  }, [selectedId, databaseIslands, loading]);
 
   const [flightDetail, setFlightDetail] = useState(null);
   const [returnDetail, setReturnDetail] = useState(null);
