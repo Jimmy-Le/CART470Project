@@ -9,7 +9,8 @@ geometry (data/landOrnaments.js), drawn by LandOrnamentLayer.jsx.
 What is real and what is drawn freely:
 * Villages: approximate positions of the towns and of the Kanien'kehá:ka
   (Mohawk) communities of Kahnawà:ke and Kanehsatà:ke, all marked with the
-  same small house sign (no religious or stereotyped symbol).
+  mark: a small house for towns and a traditional longhouse for the
+  communities, with no religious symbol.
 * Hills: real positions and names of the Oka hills, Mont Saint-Bruno,
   Mont Saint-Hilaire and Mont Rigaud, each drawn from a profile that
   follows its real silhouette (ragged peaks, low dome, long ridge...).
@@ -49,7 +50,7 @@ from scipy.spatial import cKDTree
 from shapely import contains_xy
 from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import unary_union
+from shapely.ops import nearest_points, unary_union
 from skimage.graph import route_through_array
 
 HERE = Path(__file__).resolve().parent
@@ -74,7 +75,8 @@ PARISH_REACH = 55
 LOT_MIN_RUN = 6        # shorter runs read as stray lines, so they are dropped
 LOT_SMOOTHING = 14     # lots follow the general line of the shore, not each cove
 
-# name, (lon, lat); positions are real, the drawing is decorative.
+# name, (lon, lat)[, 'community' for Kanien'kehá:ka communities, drawn with a
+# different mark]; positions are approximate, the drawing is decorative.
 PLACES = [
     ('Longueuil', (-73.5181, 45.5312)),
     ('La Prairie', (-73.5000, 45.4167)),
@@ -84,10 +86,10 @@ PLACES = [
     ('Terrebonne', (-73.6333, 45.7000)),
     ('Saint-Eustache', (-73.9050, 45.5650)),
     ('Oka', (-74.0890, 45.4650)),
-    ('Kanehsatà:ke', (-74.1300, 45.4850)),
+    ('Kanehsatà:ke', (-74.1300, 45.4850), 'community'),
     ('Vaudreuil', (-74.0333, 45.4000)),
     ('Châteauguay', (-73.7500, 45.3800)),
-    ('Kahnawà:ke', (-73.6890, 45.4060)),
+    ('Kahnawà:ke', (-73.6890, 45.4060), 'community'),
     ('Beauharnois', (-73.8730, 45.3150)),
     ('Chambly', (-73.2870, 45.4490)),
 ]
@@ -298,12 +300,19 @@ def generate():
     # Villages: church mark and name, with a clearing around them.
     villages = []
     clearings = []
+    # Village marks keep a clear margin from the water, so a house never
+    # sits on the shore or in the river.
+    inland_margin = usable.buffer(-4)
     for name, (x, y) in zip(names, place_points):
-        if not contains_xy(land, x, y):
-            # Nudge onto land if the reference point falls in the water.
-            px, py = land.boundary.interpolate(land.boundary.project(Point(x, y))).coords[0]
-            x, y = px + (px - x) * .1, py + (py - y) * .1
-        villages.append({'name': name, 'at': [round(x, 2), round(y, 2)]})
+        if not contains_xy(inland_margin, x, y):
+            px, py = nearest_points(inland_margin, Point(x, y))[0].coords[0]
+            dx, dy = px - x, py - y
+            step = math.hypot(dx, dy) or 1
+            x, y = px + dx / step, py + dy / step
+        village = {'name': name, 'at': [round(x, 2), round(y, 2)]}
+        if len(PLACES[len(villages)]) > 2:
+            village['kind'] = PLACES[len(villages)][2]
+        villages.append(village)
         clearings.append(box(x - 5, y - 5, x + 5 + len(name) * 3.2, y + 7))
     hills = []
     for (x, y), (_, width, height, profile) in zip(hill_points, HILLS):

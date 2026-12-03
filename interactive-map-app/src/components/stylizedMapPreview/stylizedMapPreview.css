@@ -483,11 +483,13 @@
 .smp-land-roads { stroke-opacity: .5; }
 .smp-land-roads path { stroke-dasharray: 2.4 2.2; }
 .smp-land-village {
-  fill: #D8CFB7;
+  /* Same paper as the land, so the mark reads as ink, not a pale patch. */
+  fill: var(--smp-context);
   stroke: var(--smp-ink);
   stroke-width: var(--smp-land-pen, .5px);
-  stroke-opacity: .8;
+  stroke-opacity: .85;
   stroke-linejoin: round;
+  stroke-linecap: round;
 }
 .smp-land-places text {
   font: italic 500 12px 'Atlas Water Italic', Georgia, serif;

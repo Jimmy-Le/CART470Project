@@ -30,6 +30,16 @@ export const LAND_FADE_ZOOM = [9, 14];
 const PEN_PX = { min: .5, max: 1.25, perZoom: .22 };
 // Settlement mark scale: the house is about 6 map units tall, like the windmill.
 const HOUSE_SCALE = .6;
+// Marks drawn around their base point (0, 0); y grows downwards.
+// The house is a traditional Québec farmhouse (maison canadienne): steep
+// roof with flared, bell-cast eaves, a chimney at each end, two dormers.
+const HOUSE = 'M-3.1 1.5V-.4M3.1 1.5V-.4'
+  + 'M-3.95 -.25C-3.5 -.35 -3.15 -.7 -2.95 -1.15L-2.1 -3.55H2.1L2.95 -1.15C3.15 -.7 3.5 -.35 3.95 -.25Z'
+  + 'M-1.95 -3.55V-4.45H-1.35V-3.55M1.35 -3.55V-4.45H1.95V-3.55'
+  + 'M-1.55 -1.05V-1.8L-1.15 -2.25 -.75 -1.8V-1.05ZM.75 -1.05V-1.8L1.15 -2.25 1.55 -1.8V-1.05Z'
+  + 'M-.4 1.5V.2H.4V1.5M-2.3 .75V.05H-1.6V.75ZM1.6 .75V.05H2.3V.75Z';
+const LONGHOUSE = 'M-5 1.5V-.3C-5 -2.3 -3.7 -3 -2.3 -3H2.3C3.7 -3 5 -2.3 5 -.3V1.5'
+  + 'M-5 -.5H5M-.65 1.5v-1.6h1.3v1.6M-2 -3v-.7M2 -3v-.7';
 // Village names sit to the right of their mark unless moved here (screen px).
 const LABEL_OFFSETS = { 'La Prairie': [-2, 15] };
 
@@ -102,16 +112,18 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
 
   if (part === 'places') {
     return <g ref={layerRef} className="smp-land-places" aria-hidden="true" pointerEvents="none">
-      {data?.villages.map(({ name, at: [x, y] }) => {
+      {data?.villages.map(({ name, at: [x, y], kind }) => {
         const [dx, dy] = LABEL_OFFSETS[name] ?? [4, 0];
         return <g key={name} transform={`translate(${x} ${y})`}>
-          {/* The same small house for every town and community, so no place is
-              marked differently from another (no religious or "folkloric"
-              symbol); the names already say whose place it is. */}
+          {/* Towns get a Québec farmhouse; the Kanien'kehá:ka communities a
+              traditional longhouse (long, low, barrel roof with smoke holes).
+              Neither carries a religious symbol, and both stand open at the
+              bottom like the other engraved marks, with no ground line. */}
           <path className="smp-land-village" transform={`scale(${HOUSE_SCALE})`}
-            d="M-2.6 1.5h5.2v-3.3l-2.6-2.5-2.6 2.5zM-.6 1.5v-1.7h1.2v1.7" vectorEffect="non-scaling-stroke" />
+            d={kind === 'community' ? LONGHOUSE : HOUSE}
+            vectorEffect="non-scaling-stroke" />
           {/* The name keeps a fixed screen size beside the mark. */}
-          <g transform={`translate(${HOUSE_SCALE * 3} 0)`}>
+          <g transform={`translate(${HOUSE_SCALE * (kind === 'community' ? 5.4 : 4.3)} 0)`}>
             <g data-place-scale="" transform={`scale(${1 / zoom})`}>
               <text x={dx} y={dy} dominantBaseline="central">{name}</text>
             </g>
