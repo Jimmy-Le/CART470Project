@@ -508,3 +508,15 @@
   text-transform: uppercase;
   fill: #6A5C49;
 }
+
+/* Map labels are decoration: no blue text selection on click or drag. */
+.smp-map {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* The folio is for reading, so its text stays selectable. */
+.smp-map .smp-folio {
+  -webkit-user-select: text;
+  user-select: text;
+}

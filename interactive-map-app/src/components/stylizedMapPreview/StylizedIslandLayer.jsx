@@ -27,9 +27,7 @@ export default function StylizedIslandLayer({ islands, onSelect }) {
           className="smp-land"
           d={island.path}
           vectorEffect="non-scaling-stroke"
-        >
-          <title>{island.name}</title>
-        </path>
+        />
       ))}
     </g>
   );
