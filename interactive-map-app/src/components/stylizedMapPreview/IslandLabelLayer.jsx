@@ -8,7 +8,7 @@
 
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { groupSmallIslands, regionLabels } from './islandGroups.js';
+import { groupSmallIslands, MAX_GROUP_SIZE } from './islandGroups.js';
 
 function titleScale(zoom, baseline) {
   return Math.max(.32, Math.min(1.8, (zoom / baseline) ** .45));
@@ -143,19 +143,28 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
   context.font = `400 15px ${family}`;
   const memberIds = new Set(groups.flatMap(g => g.members.map(i => i.id)));
   const expanded = new Set(region?.members);
-  const regionNames = regionLabels(records.filter(i => expanded.has(i.id)), zoom, name => context.measureText(name).width);
+  // Inside an opened group, names are placed by the same rules as everywhere
+  // else (next to their island, no crossings), with the group's islands served
+  // first; crowded parts are gathered into inner seals instead. The column
+  // index (regionLabels) is no longer used here.
+  // Original: regionLabels(records.filter(i => expanded.has(i.id)), ...).
+  const regionNames = [];
   const reserved = [
     ...groups.map(g => ({ x: g.x * zoom + 36, y: g.y * zoom, half: 76 })),
     ...regionNames.map(i => ({ x: i.anchor[0] * zoom + i.dx, y: i.anchor[1] * zoom + i.dy, half: i.half })),
   ];
-  const candidates = records.filter(island => island.anchor && !memberIds.has(island.id) && !expanded.has(island.id))
-    .sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId) || rank(a.id) - rank(b.id));
+  const candidates = records.filter(island => island.anchor && !memberIds.has(island.id))
+    // Clickable islands claim their spots before the name-only (inert) ones.
+    .sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId)
+      || Number(expanded.has(b.id)) - Number(expanded.has(a.id))
+      || Number(!!a.inert) - Number(!!b.inert) || rank(a.id) - rank(b.id));
   const centered = [];
   const small = [];
   for (const island of candidates) {
     const [x, y] = island.anchor;
     const { left, right, top, bottom } = island.bounds;
-    const half = context.measureText(island.name).width / 2;
+    // Names of islands without content are set smaller (smp-overview-name--minor).
+    const half = context.measureText(island.name).width / 2 * (island.inert ? MINOR_SCALE : 1);
     const fits = island.id === selectedId || !crossesCoast(x * zoom, y * zoom, half) && Math.min(x - left, right - x) * zoom >= half + 2
       && Math.min(y - top, bottom - y) * zoom >= 9;
     if (fits && reserved.some(b => Math.abs(b.x - x * zoom) < b.half + half + 6 && Math.abs(b.y - y * zoom) < 25)) continue;
@@ -165,6 +174,13 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
   }
   // Arrange in the same units as the counter-scaled SVG text.
   const boxes = centered.map(({ anchor: [x, y], half }) => ({ x: x * zoom, y: y * zoom, half }));
+  // Leaders already drawn, as screen-unit segments, so later ones never cross
+  // them. The opened group's index leaders are drawn first.
+  const placedLeaders = [];
+  for (const name of regionNames) {
+    const points = name.leaderPoints.map(([px, py]) => [name.anchor[0] * zoom + px, name.anchor[1] * zoom + py]);
+    for (let i = 1; i < points.length; i++) placedLeaders.push([points[i - 1], points[i]]);
+  }
   boxes.push(...reserved);
   const smallBounds = records.map(({ bounds: b }) => ({
     x: (b.left + b.right) * zoom / 2, y: (b.top + b.bottom) * zoom / 2,
@@ -198,11 +214,17 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     // 2. water, mainland or Montréal, even if the leader crosses an island;
     // 3. the original rule, so a name never disappears.
     // Original: a single pass over the slots, without the land or leader tests.
-    const passes = [
+    // Islands without content only take a spot right next to them with a
+    // straight leader; if none is free their name is left out.
+    const ownLand = land.filter(entry => entry.id === island.id);
+    const passes = island.inert ? [
+      { land: new Set(), clearLeader: true, far: false, straightOnly: true },
+    ] : [
       { land: new Set(), clearLeader: true, far: true },
       { land: new Set(['montreal']), clearLeader: true, far: false },
       { land: new Set(['montreal']), clearLeader: false, far: true },
-      { land: null, clearLeader: false, far: false },
+      // Original: a last pass that let a name sit on any island. Names now
+      // only ever sit on water, mainland or Montréal (agreed with Liz).
     ];
     let placed = false;
     for (const pass of passes) {
@@ -221,18 +243,35 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
           const onIsland = islandAt(land, x / zoom, y / zoom);
           if (onIsland && onIsland !== island.id && !pass.land.has(onIsland)) continue;
         }
-        let leader = 'straight';
-        if (pass.clearLeader) {
-          // The island itself and the land the name may sit on are not obstacles.
-          const skip = new Set([island.id, ...pass.land]);
-          const at = ([px, py]) => [ax + px / zoom, ay + py / zoom];
-          // A straight leader first; if it crosses an island, an elbow that
-          // leaves vertically (or sideways) and turns towards the name.
-          const route = leaderRoutes(dx, dy, half).find(({ points }) =>
-            points.slice(1).every((point, i) => !leaderCrossesIsland(land, skip, at(points[i]), at(point))));
-          if (!route) continue;
-          leader = route.kind;
-        }
+        // Every pass keeps leaders off other names and other leaders, and keeps
+        // the name off earlier leaders. Only the later passes relax the rule
+        // about crossing islands. If nothing fits, the name is left out (the
+        // island stays clickable): with many islands that reads better than
+        // crossing lines. Original: the later passes skipped these checks.
+        const screen = ([px, py]) => [ax * zoom + px, ay * zoom + py];
+        const box = { x, y, half };
+        // Is a point (label units, relative to the anchor) on the island itself?
+        const onOwnIsland = ([px, py]) => islandAt(ownLand, ax + px / zoom, ay + py / zoom) === island.id;
+        if (placedLeaders.some(([c, d]) => segmentHitsBox(c, d, box))) continue;
+        // The island itself and the land the name may sit on are not obstacles.
+        const skip = new Set([island.id, ...(pass.land ?? [])]);
+        const at = ([px, py]) => [ax + px / zoom, ay + py / zoom];
+        const route = leaderRoutes(dx, dy, half)
+          // Without the island check, only a straight leader is used.
+          .filter(({ kind }) => (pass.clearLeader && !pass.straightOnly) || kind === 'straight')
+          // An elbow is only worth it when short: a long one that wanders
+          // round the island reads worse than another spot.
+          .filter(({ kind, points }) => leaderLength(points, onOwnIsland) <= (kind === 'straight' ? MAX_STRAIGHT_LENGTH : MAX_ELBOW_LENGTH))
+          .find(({ points }) => points.slice(1).every((point, i) => {
+            const a = screen(points[i]), b = screen(point);
+            return (!pass.clearLeader || !leaderCrossesIsland(land, skip, at(points[i]), at(point)))
+              && !boxes.some(other => segmentHitsBox(a, b, other))
+              && !placedLeaders.some(([c, d]) => segmentsCross(a, b, c, d));
+          }));
+        if (!route) continue;
+        const leader = route.kind;
+        const routePoints = route.points.map(screen);
+        for (let i = 1; i < routePoints.length; i++) placedLeaders.push([routePoints[i - 1], routePoints[i]]);
         boxes.push({ x, y, half });
         centered.push({ ...island, half, dx, dy, slot, leader });
         placed = true;
@@ -241,6 +280,25 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     }
   }
   return [...centered, ...regionNames];
+}
+
+// Geometry helpers for keeping leaders off other names and other leaders.
+function segmentsCross(a, b, c, d) {
+  const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+// Name boxes are about 16 px tall around their middle line.
+function segmentHitsBox(a, b, box) {
+  const edges = [box.x - box.half, box.x + box.half, box.y - 8, box.y + 8];
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[-dx, a[0] - edges[0]], [dx, edges[1] - a[0]], [-dy, a[1] - edges[2]], [dy, edges[3] - a[1]]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const u = q / p;
+    if (p < 0) { if (u > t1) return false; if (u > t0) t0 = u; }
+    else { if (u < t0) return false; if (u < t1) t1 = u; }
+  }
+  return t0 < t1;
 }
 
 // Leader shapes, in counter-scaled screen units from the island's anchor to
@@ -257,11 +315,44 @@ function leaderRoutes(dx, dy, half) {
 }
 
 function leaderPath(island) {
+  // Names of an opened group carry their own index-column leader.
+  if (island.leaderPoints) return island.leaderPoints.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
   const dx = island.dx ?? 0, dy = island.dy ?? 0;
   const route = leaderRoutes(dx, dy, island.half ?? 0).find(({ kind }) => kind === (island.leader ?? 'straight'))
     ?? leaderRoutes(dx, dy, island.half ?? 0)[0];
   return route.points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
 }
+
+// Longest part of a leader allowed outside its island, in label units
+// (Île Sainte-Hélène's elbow reaches out ~45). A small island with no spot
+// this close keeps its name for a closer zoom instead of sending it far away.
+// Original: elbows up to 70 in total, straight leaders unlimited.
+const MAX_ELBOW_LENGTH = 60;
+const MAX_STRAIGHT_LENGTH = 60;
+// Length of the part of a leader that lies outside its own island: on a large
+// island much of the line runs over the island itself, so only what reaches
+// out over the water or into the chart should count. `inside(point)` tests a
+// point (label units, relative to the anchor) against the island's outline;
+// each segment is sampled, which is plenty at this scale.
+function leaderLength(points, inside) {
+  let length = 0;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    const full = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (!inside || !full) { length += full; continue; }
+    const samples = 16;
+    let outside = 0;
+    for (let k = 0; k < samples; k++) {
+      const t = (k + .5) / samples;
+      if (!inside([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t])) outside++;
+    }
+    length += full * outside / samples;
+  }
+  return length;
+}
+
+// Size of a name-only island's label relative to the 15px names (see CSS).
+const MINOR_SCALE = 12.5 / 15;
 
 function letterStyle(index, length) {
   const position = index / Math.max(1, length - 1);
@@ -282,8 +373,18 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
     }).catch(() => { });
     return () => { active = false; };
   }, []);
-  const groups = useMemo(() => showLabels && !region && !selectedId ? groupSmallIslands(records, zoom) : [],
-    [records, zoom, selectedId, showLabels, region]);
+  // Only clickable islands are gathered into "Détail" seals; name-only islands
+  // never hide a clickable neighbour's name behind a seal. The overview keeps
+  // its large seals; inside an opened group, crowded parts get smaller seals
+  // (at most MAX_GROUP_SIZE islands each) that open one level further.
+  // Original: groupSmallIslands(records, zoom), and no seals inside a group.
+  const groups = useMemo(() => {
+    if (!showLabels || selectedId) return [];
+    const clickable = records.filter(i => !i.inert);
+    return region
+      ? groupSmallIslands(clickable.filter(i => region.members.includes(i.id)), zoom, MAX_GROUP_SIZE)
+      : groupSmallIslands(clickable, zoom);
+  }, [records, zoom, selectedId, showLabels, region]);
   const priorSlots = useRef(new Map());
   const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current) : [],
     [records, zoom, selectedId, showLabels, fontReady, groups, region]);
@@ -301,6 +402,17 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
       }
     },
   }), []);
+  // Light up (or clear) the islands of a "Détail" group, straight on the island
+  // paths, so hovering a seal does not re-render the whole map.
+  function showGroup(ids) {
+    const svg = layerRef.current?.ownerSVGElement;
+    if (!svg) return;
+    for (const path of svg.querySelectorAll('.smp-land--group-hint')) path.classList.remove('smp-land--group-hint');
+    for (const id of ids ?? []) {
+      svg.querySelector(`.smp-islands [data-island-id="${CSS.escape(id)}"]`)?.classList.add('smp-land--group-hint');
+    }
+  }
+  useEffect(() => () => showGroup(null), []);
   function activateWithKeyboard(event) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -310,34 +422,51 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   if (!showLabels) return null;
   return (
     <g ref={layerRef} className={`smp-labels smp-labels--${phase === 'sinking' ? 'visible smp-departing' : phase} smp-arrival-${arrival}`} >
-      {groups.map(group => <g key={group.members[0].id} transform={`translate(${group.x} ${group.y})`}>
+      {groups.map(group => {
+        // The seal's leader runs from the star to the nearest island of its
+        // group, like any other name's leader; hovering or focusing the seal
+        // lights up every island of the group (showGroup), so it is clear
+        // which islands it opens.
+        // Original: a fixed short rule beside the star, pointing nowhere in particular.
+        const nearest = group.members.reduce((best, island) =>
+          Math.hypot(island.anchor[0] - group.x, island.anchor[1] - group.y)
+            < Math.hypot(best.anchor[0] - group.x, best.anchor[1] - group.y) ? island : best);
+        const edge = [(nearest.anchor[0] - group.x) * zoom, (nearest.anchor[1] - group.y) * zoom];
+        const reach = Math.hypot(edge[0], edge[1]);
+        const start = reach > 9 ? [edge[0] / reach * 9, edge[1] / reach * 9] : edge;
+        const ids = group.members.map(i => i.id);
+        return <g key={group.members[0].id} transform={`translate(${group.x} ${group.y})`}>
         <g className="smp-region-seal" data-label-scale="" transform={`scale(${1 / zoom})`}
+          onPointerEnter={() => showGroup(ids)} onPointerLeave={() => showGroup(null)}
+          onFocus={() => showGroup(ids)} onBlur={() => showGroup(null)}
           role="button" tabIndex={phase === 'visible' ? 0 : -1} aria-label={`Afficher les ${group.members.length} îles`}
-          onClick={event => { event.stopPropagation(); onRegion(group.members.map(i => i.id), group.bounds); }}
+          onClick={event => { event.stopPropagation(); showGroup(null); onRegion(group.members.map(i => i.id), group.bounds); }}
           onKeyDown={activateWithKeyboard}>
           <rect x="-37" y="-27" width="152" height="58" fill="transparent" stroke="none" />
           <g aria-hidden="true">
-            <path className="smp-detail-rule" d="M-33,9 L-19,0 H-9" />
+            <path className="smp-detail-rule" d={`M${start[0]},${start[1]} L${edge[0]},${edge[1]}`} />
             <path className="smp-detail-star" d="M0,-7 L1.8,-1.8 6,0 1.8,1.8 0,7 -1.8,1.8 -6,0 -1.8,-1.8 Z" />
             <text className="smp-overview-name" x="12" y="0" dominantBaseline="central">Détail · {group.members.length} îles</text>
           </g>
         </g>
-      </g>)}
+      </g>;
+      })}
       {labels.map(island => <g key={island.id} transform={`translate(${island.anchor[0]} ${island.anchor[1]})`}>
         <g data-label-scale="" data-selected={island.id === selectedId || undefined}
           transform={`scale(${(island.id === selectedId ? titleScale(zoom, focusZoom) : 1) / zoom})`}>
-          <path className="smp-label-leader smp-moving-leader" aria-hidden="true"
+          <path className={'smp-label-leader smp-moving-leader' + (island.inert ? ' smp-label-leader--minor' : '')} aria-hidden="true"
             // Original: a straight line only, d: path("M0 0 L<end>").
             style={{ d: `path("${leaderPath(island)}")`,
               opacity: island.dx != null ? 1 : 0 }} />
           <g className="smp-label-offset" style={{ transform: `translate(${island.dx ?? 0}px, ${island.dy ?? 0}px)` }}>
           {island.id !== selectedId || arrival !== 'island' ? (
-            <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '')} key={island.id}
-              role={region?.members.includes(island.id) ? 'button' : undefined}
-              tabIndex={region?.members.includes(island.id) && phase === 'visible' ? 0 : undefined}
+            <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '') + (island.inert ? ' smp-overview-name--minor' : '')} key={island.id}
+              role={region?.members.includes(island.id) && !island.inert ? 'button' : undefined}
+              tabIndex={region?.members.includes(island.id) && !island.inert && phase === 'visible' ? 0 : undefined}
               onKeyDown={activateWithKeyboard}
               onClick={event => {
-                if (!region?.members.includes(island.id)) return;
+                // Name-only islands have no folio yet, so their names do nothing.
+                if (!region?.members.includes(island.id) || island.inert) return;
                 event.stopPropagation();
                 const b = island.bounds;
                 onSelect(island.id, { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top });

@@ -19,6 +19,9 @@ import {
 } from "react";
 import islandSource from "./data/hochelaga-target-islands-filtered.geojson?raw";
 import waterSource from "./data/hochelaga-water-preview-v2.geojson?raw";
+// Islands from Liz's sheet shown by shape and name only (not clickable).
+// Kept apart from the islands above so coastlinePlan.js stays valid.
+import extraIslandSource from "./data/hochelaga-extra-islands.geojson?raw";
 import { fitProjection, mapProjection, mapRecords } from "./mapGeometry.js";
 import { prepareBaseMapWater } from "./baseMapCoastlines.js";
 import StylizedIslandLayer from "./StylizedIslandLayer.jsx";
@@ -46,8 +49,15 @@ const lang = "FR";
 // Vite reads these files as text, so turn them into objects first.
 const islandData = JSON.parse(islandSource);
 const waterData = JSON.parse(waterSource);
+const extraIslandData = JSON.parse(extraIslandSource);
 const WIDTH = 1400;
 const HEIGHT = 900;
+
+// TEST SWITCH. true: every extra island looks and behaves like the clickable
+// ones (same style, same label rules, clickable), to try the "all islands
+// clickable" chart. Set to false for the class presentation: islands without
+// a backend record then show a quieter outline and name and are not clickable.
+const PREVIEW_EXTRAS_AS_CLICKABLE = true;
 
 function detailAt(zoom) {
   return zoom <= 2 ? 0.5 : zoom <= 8 ? 0.125 : zoom <= 32 ? 0.03 : 0;
@@ -223,12 +233,36 @@ export default function StylizedMapPreview({
     }
     return {
       project,
+      // The extra islands are holes in the water that are never simplified, so
+      // their outlines stay at full detail too and line up at every zoom.
+      extraRecords: bundled
+        ? mapRecords(extraIslandData.features, project, 0)
+        : [],
       // Shared coastlines follow island LOD; other water boundaries stay full detail.
       waterGeometry,
       waterBounds: waterGeometry.bounds,
       cache: new Map(),
     };
   }, [islands, water]);
+  // An extra island becomes clickable as soon as the backend has a record for
+  // it (matching mapID); until then it shows only its shape and a quiet name.
+  const clickableExtraKey = useMemo(() => {
+    if (!geometry) return "";
+    if (PREVIEW_EXTRAS_AS_CLICKABLE) return geometry.extraRecords.map((record) => record.id).join("|");
+    if (!Array.isArray(databaseIslands)) return "";
+    const known = new Set(databaseIslands.map((island) => island.mapID).filter(Boolean));
+    return geometry.extraRecords.filter((record) => known.has(record.id))
+      .map((record) => record.id).join("|");
+  }, [geometry, databaseIslands]);
+  const extraIslands = useMemo(() => {
+    const clickable = new Set(clickableExtraKey.split("|").filter(Boolean));
+    const records = geometry?.extraRecords ?? [];
+    return {
+      clickable: records.filter((record) => clickable.has(record.id)),
+      inert: records.filter((record) => !clickable.has(record.id))
+        .map((record) => ({ ...record, inert: true })),
+    };
+  }, [geometry, clickableExtraKey]);
   // Build the finer levels of detail while the browser is idle, so the first
   // click on a small island does not stall while every coastline is
   // simplified, serialised and indexed at once.
@@ -243,31 +277,43 @@ export default function StylizedMapPreview({
       const tolerance = levels.shift();
       if (tolerance === undefined) return;
       const level = geometryAt(tolerance);
-      warmLabelShores(level.records);
+      warmLabelShores(labelRecordsFor(level));
       handle = requestIdle(warmNextLevel);
     });
     return () => cancelIdle(handle);
     // geometryAt only reads `geometry` and `islands`, which are covered here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geometry, islands]);
+  }, [geometry, islands, clickableExtraKey]);
 
   function geometryAt(tolerance) {
     if (!geometry) return null;
     if (!geometry.cache.has(tolerance)) {
+      const records = mapRecords(islands.features, geometry.project, tolerance).map(
+        (record) => {
+          const path = geometry.waterGeometry.islandPathAt(
+            record.id,
+            tolerance,
+          );
+          return path ? { ...record, path } : record;
+        },
+      );
       geometry.cache.set(tolerance, {
-        records: mapRecords(islands.features, geometry.project, tolerance).map(
-          (record) => {
-            const path = geometry.waterGeometry.islandPathAt(
-              record.id,
-              tolerance,
-            );
-            return path ? { ...record, path } : record;
-          },
-        ),
+        records,
+        // Label lists per set of clickable extra islands (see labelRecordsFor).
+        labelSets: new Map(),
         waterPaths: geometry.waterGeometry.pathsAt(tolerance),
       });
     }
     return geometry.cache.get(tolerance);
+  }
+  // Names of every island are placed together so they avoid each other. One
+  // list per level and per clickable set: the label layer caches by array.
+  function labelRecordsFor(level) {
+    if (!level.labelSets.has(clickableExtraKey)) {
+      level.labelSets.set(clickableExtraKey,
+        [...level.records, ...extraIslands.clickable, ...extraIslands.inert]);
+    }
+    return level.labelSets.get(clickableExtraKey);
   }
   const renderedDetail =
     returnDetail !== null && !fadeOutline
@@ -299,7 +345,10 @@ export default function StylizedMapPreview({
 
   const feature =
     folioOpen &&
-    islands.features.find((f) => f.properties.projectIslandId === selectedId);
+    (islands.features.find((f) => f.properties.projectIslandId === selectedId) ??
+      (islands === islandData
+        ? extraIslandData.features.find((f) => f.properties.projectIslandId === selectedId)
+        : undefined));
   if (!map)
     return <div className="smp-map smp-empty">No map data available.</div>;
 
@@ -362,7 +411,15 @@ export default function StylizedMapPreview({
           {texturedWater && <WatercolorShorelines controllerRef={shoreRef} zoom={zoom} />}
 
 
-          <StylizedIslandLayer islands={map.records} onSelect={selectIsland} />
+          {/* Original: islands={map.records}. Extra islands with a backend record join them. */}
+          <StylizedIslandLayer islands={[...map.records, ...extraIslands.clickable]} onSelect={selectIsland} />
+          {/* Islands without content yet: shape and name, not clickable (Liz, Q12). */}
+          <g className="smp-extra-islands" fillRule="evenodd" aria-hidden="true" pointerEvents="none">
+            {extraIslands.inert.map((island) => (
+              <path key={island.id} d={island.path} className="smp-land smp-land--inert"
+                data-extra-island-id={island.id} vectorEffect="non-scaling-stroke" />
+            ))}
+          </g>
           {previousMap && <g className="smp-outline-blend" aria-hidden="true" pointerEvents="none"
             onAnimationEnd={event => { if (event.target === event.currentTarget) finishReturn(); }}>
             {/* No opaque background here: it would hide the mainland woods and
@@ -392,7 +449,7 @@ export default function StylizedMapPreview({
           )}
           <IslandLabelLayer
             ref={labelLayerRef}
-            records={map.records}
+            records={labelRecordsFor(map)}
             zoom={zoom}
             region={camera?.region}
             onRegion={navigation.focusRegion}

@@ -522,3 +522,26 @@
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* Islands without content yet (no backend record): a quieter outline and a
+   smaller, lighter name, so the clickable islands stand out. They switch to
+   the normal style by themselves once the backend has a record for them.
+   The 12.5px size is mirrored by MINOR_SCALE in IslandLabelLayer.jsx. */
+.smp-land--inert {
+  stroke-opacity: 0.55;
+}
+.smp-labels .smp-overview-name--minor {
+  font-size: 12.5px;
+  fill-opacity: 0.62;
+}
+.smp-label-leader--minor {
+  stroke-opacity: 0.38;
+}
+
+/* Islands of a "Détail" group while its seal is hovered or focused
+   (IslandLabelLayer.jsx, showGroup): the same look as hovering an island. */
+.smp-map .smp-land.smp-land--group-hint {
+  fill: var(--smp-hover);
+  stroke: var(--smp-hover-stroke);
+  stroke-width: var(--smp-coast-hover-width, 1.25);
+}
