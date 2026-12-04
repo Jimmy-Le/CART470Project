@@ -113,7 +113,7 @@ function leaderCrossesIsland(land, skip, a, b) {
 
 let measureContext = null;
 
-function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots) {
+function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots, focusZoom) {
   const { grid } = shoresFor(records);
   const land = landFor(records);
   // Same test as before, but only against edges in the grid cells under the label box.
@@ -164,16 +164,22 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     const [x, y] = island.anchor;
     const { left, right, top, bottom } = island.bounds;
     // Names of islands without content are set smaller (smp-overview-name--minor).
-    const half = context.measureText(island.name).width / 2 * (island.inert ? MINOR_SCALE : 1);
+    // The selected island's title is set much larger (38px, scaled by
+    // titleScale, see .smp-island-title.selected) with arched letters, so it
+    // claims its real size and other names keep clear of it.
+    // Original: the title took the space of an ordinary 15px name.
+    const title = island.id === selectedId ? TITLE_SIZE / 15 * titleScale(zoom, focusZoom ?? zoom) : 1;
+    const half = context.measureText(island.name).width / 2 * (island.inert ? MINOR_SCALE : 1) * title;
+    const hh = title > 1 ? TITLE_SIZE * titleScale(zoom, focusZoom ?? zoom) * .75 : 10;
     const fits = island.id === selectedId || !crossesCoast(x * zoom, y * zoom, half) && Math.min(x - left, right - x) * zoom >= half + 2
       && Math.min(y - top, bottom - y) * zoom >= 9;
     if (fits && reserved.some(b => Math.abs(b.x - x * zoom) < b.half + half + 6 && Math.abs(b.y - y * zoom) < 25)) continue;
     if (fits && centered.some(b => Math.abs(b.anchor[0] - x) * zoom < b.half + half + 6
-      && Math.abs(b.anchor[1] - y) * zoom < 21)) continue;
-    (fits ? centered : small).push({ ...island, half });
+      && Math.abs(b.anchor[1] - y) * zoom < b.hh + hh + 1)) continue;
+    (fits ? centered : small).push({ ...island, half, hh });
   }
   // Arrange in the same units as the counter-scaled SVG text.
-  const boxes = centered.map(({ anchor: [x, y], half }) => ({ x: x * zoom, y: y * zoom, half }));
+  const boxes = centered.map(({ anchor: [x, y], half, hh }) => ({ x: x * zoom, y: y * zoom, half, hh }));
   // Leaders already drawn, as screen-unit segments, so later ones never cross
   // them. The opened group's index leaders are drawn first.
   const placedLeaders = [];
@@ -236,7 +242,7 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
         const [dx, dy] = slots[slot];
         const x = ax * zoom + dx, y = ay * zoom + dy;
         if (crossesCoast(x, y, half)) continue;
-        if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < 21)) continue;
+        if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < (b.hh ?? 10) + 11)) continue;
         if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
         if (pass.land) {
           // The box crosses no coast, so its centre tells which land it is on.
@@ -289,7 +295,8 @@ function segmentsCross(a, b, c, d) {
 }
 // Name boxes are about 16 px tall around their middle line.
 function segmentHitsBox(a, b, box) {
-  const edges = [box.x - box.half, box.x + box.half, box.y - 8, box.y + 8];
+  const tall = box.hh ? box.hh - 2 : 8;
+  const edges = [box.x - box.half, box.x + box.half, box.y - tall, box.y + tall];
   const dx = b[0] - a[0], dy = b[1] - a[1];
   let t0 = 0, t1 = 1;
   for (const [p, q] of [[-dx, a[0] - edges[0]], [dx, edges[1] - a[0]], [-dy, a[1] - edges[2]], [dy, edges[3] - a[1]]]) {
@@ -351,6 +358,9 @@ function leaderLength(points, inside) {
   return length;
 }
 
+// Font size of the selected island's title (.smp-island-title.selected).
+const TITLE_SIZE = 38;
+
 // Size of a name-only island's label relative to the 15px names (see CSS).
 const MINOR_SCALE = 12.5 / 15;
 
@@ -386,8 +396,8 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
       : groupSmallIslands(clickable, zoom);
   }, [records, zoom, selectedId, showLabels, region]);
   const priorSlots = useRef(new Map());
-  const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current) : [],
-    [records, zoom, selectedId, showLabels, fontReady, groups, region]);
+  const labels = useMemo(() => showLabels ? visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current, focusZoom) : [],
+    [records, zoom, selectedId, showLabels, fontReady, groups, region, focusZoom]);
 
   useLayoutEffect(() => {
     priorSlots.current = new Map(labels.filter(i => i.slot != null).map(i => [i.id, i.slot]));
