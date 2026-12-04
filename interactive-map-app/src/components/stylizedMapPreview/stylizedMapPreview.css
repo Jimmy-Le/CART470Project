@@ -434,6 +434,8 @@
 }
 
 .smp-label-leader {
+  /* Elbow leaders are bent paths: without this they fill as black triangles. */
+  fill: none;
   stroke: var(--smp-ink);
   stroke-width: 0.85;
   stroke-opacity: 0.68;

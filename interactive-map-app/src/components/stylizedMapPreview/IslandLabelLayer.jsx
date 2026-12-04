@@ -54,12 +54,68 @@ function shoresFor(records) {
 // Build the coast index ahead of time (called while the browser is idle).
 export function warmLabelShores(records) {
   shoresFor(records);
+  landFor(records);
+}
+
+// Each island's outline as rings, so a label can tell whether it would sit on
+// another island. Rings are thinned to at most ~400 points: plenty for a test
+// that only decides which island (if any) a label's centre falls on.
+const landCache = new WeakMap();
+function landFor(records) {
+  if (landCache.has(records)) return landCache.get(records);
+  const land = records.map(island => {
+    const rings = island.path.split('Z').map(part => [...part.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)]
+      .map(match => [Number(match[1]), Number(match[2])])).filter(ring => ring.length > 2)
+      .map(ring => {
+        const step = Math.max(1, Math.floor(ring.length / 400));
+        return step === 1 ? ring : ring.filter((_, i) => i % step === 0);
+      });
+    return { id: island.id, bounds: island.bounds, rings };
+  });
+  landCache.set(records, land);
+  return land;
+}
+
+// Even-odd test, the same rule the island paths are filled with.
+function islandAt(land, x, y) {
+  for (const { id, bounds: b, rings } of land) {
+    if (x < b.left || x > b.right || y < b.top || y > b.bottom) continue;
+    let inside = false;
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    if (inside) return id;
+  }
+  return null;
+}
+
+// Does the segment a-b cross the outline of an island not listed in `skip`?
+function leaderCrossesIsland(land, skip, a, b) {
+  const left = Math.min(a[0], b[0]), right = Math.max(a[0], b[0]);
+  const top = Math.min(a[1], b[1]), bottom = Math.max(a[1], b[1]);
+  const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  for (const { id, bounds: box, rings } of land) {
+    if (skip.has(id) || box.right < left || box.left > right || box.bottom < top || box.top > bottom) continue;
+    // Ending inside another island also counts (the label is then on it).
+    if (islandAt([{ id, bounds: box, rings }], b[0], b[1])) return true;
+    for (const ring of rings) {
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const c = ring[j], d = ring[i];
+        if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+      }
+    }
+  }
+  return false;
 }
 
 let measureContext = null;
 
 function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots) {
   const { grid } = shoresFor(records);
+  const land = landFor(records);
   // Same test as before, but only against edges in the grid cells under the label box.
   const crossesCoast = (x, y, half) => {
     const pad = 1e-6;
@@ -124,22 +180,87 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     const before = Math.min(0, left - ax) * zoom - half - 10;
     // Try short callouts first, then diagonal placements in crowded channels.
     const slots = [[0, below], [after, 0], [before, 0], [0, above],
-      [after, below], [before, below], [after, above], [before, above], [before, above - 18], [after, below + 18], [before, below + 18], [after, above - 18]];
+      [after, below], [before, below], [after, above], [before, above], [before, above - 18], [after, below + 18], [before, below + 18], [after, above - 18],
+      // Farther out, so a name can cross a narrow channel to the shore beyond.
+      [after + 40, 0], [before - 40, 0], [after + 80, 0], [before - 80, 0],
+      [after + 40, below], [before - 40, below], [after + 40, above], [before - 40, above],
+      [0, below + 36], [0, above - 36],
+      // Diagonals that let a leader go round a neighbouring island.
+      [after + 40, above - 36], [after + 80, above - 36], [before - 40, above - 36], [before - 80, above - 36],
+      [after + 40, below + 36], [after + 80, below + 36], [before - 40, below + 36], [before - 80, below + 36]];
     const preferred = priorSlots.get(island.id);
     const order = slots.map((_, index) => index);
     if (preferred != null) order.unshift(...order.splice(preferred, 1));
-    for (const slot of order) {
-      const [dx, dy] = slots[slot];
-      const x = ax * zoom + dx, y = ay * zoom + dy;
-      if (crossesCoast(x, y, half)) continue;
-      if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < 21)) continue;
-      if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
-      boxes.push({ x, y, half });
-      centered.push({ ...island, half, dx, dy, slot });
-      break;
+    // A name sitting on another island reads as that island's (agreed with Liz),
+    // and so does a leader line drawn across another island. In order:
+    // 0. water or mainland, leader clear of other islands;
+    // 1. Montréal, the accepted compromise (e.g. Île Lapierre), leader clear;
+    // 2. water, mainland or Montréal, even if the leader crosses an island;
+    // 3. the original rule, so a name never disappears.
+    // Original: a single pass over the slots, without the land or leader tests.
+    const passes = [
+      { land: new Set(), clearLeader: true, far: true },
+      { land: new Set(['montreal']), clearLeader: true, far: false },
+      { land: new Set(['montreal']), clearLeader: false, far: true },
+      { land: null, clearLeader: false, far: false },
+    ];
+    let placed = false;
+    for (const pass of passes) {
+      if (placed) break;
+      for (const slot of order) {
+        // Far slots only help reach open water or mainland; on Montréal or in
+        // the fallback, keep the short leaders of the original 12 slots.
+        if (!pass.far && slot >= 12) continue;
+        const [dx, dy] = slots[slot];
+        const x = ax * zoom + dx, y = ay * zoom + dy;
+        if (crossesCoast(x, y, half)) continue;
+        if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < 21)) continue;
+        if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
+        if (pass.land) {
+          // The box crosses no coast, so its centre tells which land it is on.
+          const onIsland = islandAt(land, x / zoom, y / zoom);
+          if (onIsland && onIsland !== island.id && !pass.land.has(onIsland)) continue;
+        }
+        let leader = 'straight';
+        if (pass.clearLeader) {
+          // The island itself and the land the name may sit on are not obstacles.
+          const skip = new Set([island.id, ...pass.land]);
+          const at = ([px, py]) => [ax + px / zoom, ay + py / zoom];
+          // A straight leader first; if it crosses an island, an elbow that
+          // leaves vertically (or sideways) and turns towards the name.
+          const route = leaderRoutes(dx, dy, half).find(({ points }) =>
+            points.slice(1).every((point, i) => !leaderCrossesIsland(land, skip, at(points[i]), at(point))));
+          if (!route) continue;
+          leader = route.kind;
+        }
+        boxes.push({ x, y, half });
+        centered.push({ ...island, half, dx, dy, slot, leader });
+        placed = true;
+        break;
+      }
     }
   }
   return [...centered, ...regionNames];
+}
+
+// Leader shapes, in counter-scaled screen units from the island's anchor to
+// the name at (dx, dy). Always three points, so CSS can animate between them.
+function leaderRoutes(dx, dy, half) {
+  const ex = dx - Math.sign(dx) * (half + 3);
+  const ey = dy - Math.sign(dy) * 9;
+  const routes = [{ kind: 'straight', points: [[0, 0], [ex / 2, ey / 2], [ex, ey]] }];
+  // Up or down first, then along the name's middle line to its side.
+  if (dx && Math.abs(dy) >= 12) routes.push({ kind: 'vertical', points: [[0, 0], [0, dy], [ex, dy]] });
+  // Sideways first, then up or down to the name's top or bottom.
+  if (dy && Math.abs(dx) >= 12) routes.push({ kind: 'horizontal', points: [[0, 0], [dx, 0], [dx, ey]] });
+  return routes;
+}
+
+function leaderPath(island) {
+  const dx = island.dx ?? 0, dy = island.dy ?? 0;
+  const route = leaderRoutes(dx, dy, island.half ?? 0).find(({ kind }) => kind === (island.leader ?? 'straight'))
+    ?? leaderRoutes(dx, dy, island.half ?? 0)[0];
+  return route.points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
 }
 
 function letterStyle(index, length) {
@@ -206,7 +327,8 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
         <g data-label-scale="" data-selected={island.id === selectedId || undefined}
           transform={`scale(${(island.id === selectedId ? titleScale(zoom, focusZoom) : 1) / zoom})`}>
           <path className="smp-label-leader smp-moving-leader" aria-hidden="true"
-            style={{ d: `path("M0 0 L${(island.dx ?? 0) - Math.sign(island.dx ?? 0) * (island.half + 3)} ${(island.dy ?? 0) - Math.sign(island.dy ?? 0) * 9}")`,
+            // Original: a straight line only, d: path("M0 0 L<end>").
+            style={{ d: `path("${leaderPath(island)}")`,
               opacity: island.dx != null ? 1 : 0 }} />
           <g className="smp-label-offset" style={{ transform: `translate(${island.dx ?? 0}px, ${island.dy ?? 0}px)` }}>
           {island.id !== selectedId || arrival !== 'island' ? (
