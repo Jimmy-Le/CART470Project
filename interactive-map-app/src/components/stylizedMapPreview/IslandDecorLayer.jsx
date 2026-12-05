@@ -7,8 +7,9 @@
  *
  * Performance:
  * - The outlines are drawn once, when the data loads, and merged into one
- *   pair of paths per row of trees (drawn back to front), so ~2,200 trees are
- *   a few hundred elements instead of thousands.
+ *   pair of paths per stretch of a row of trees and per set of eras (drawn
+ *   back to front), so ~3,600 trees are a few hundred groups instead of
+ *   thousands of elements. Changing the era only shows or hides groups.
  * - Each island's marks appear at a zoom where the island is big enough on
  *   screen; the flag is written straight to the DOM, nothing re-renders.
  * - Off-screen marks cost nothing to paint (the browser skips them).
@@ -32,30 +33,40 @@ function loadDecor() {
   return request;
 }
 
+// Era bits of a tree's mask (generateIslandDecor.mjs).
+const ERA_BITS = { '1535': 1, nf: 2, today: 4 };
+
+// Groups of trees, flattened over all islands: one per stretch of a row and
+// per set of eras (trees that appear and disappear together).
 function build(island) {
   const rows = new Map();
-  for (const [x, y, size, conifer, seed] of island.trees) {
+  for (const [x, y, size, conifer, seed, mask = 7] of island.trees) {
     const shape = (conifer ? drawConifer : drawBroadleaf)(x, y, size, random(seed));
-    const key = Math.round(y / ROW) * 100000 + Math.floor(x / CHUNK);
-    if (!rows.has(key)) rows.set(key, { fill: '', lines: '', x: 0, y: 0, count: 0 });
+    const key = (Math.round(y / ROW) * 100000 + Math.floor(x / CHUNK)) * 8 + mask;
+    if (!rows.has(key)) rows.set(key, { fill: '', lines: '', x: 0, y: 0, count: 0, mask, box: [Infinity, Infinity, -Infinity, -Infinity] });
     const entry = rows.get(key);
     entry.fill += shape.fill;
     entry.lines += shape.lines;
     entry.x += x;
     entry.y += y;
     entry.count++;
+    // Extent of the group's trees (a tree stands `size` tall above its base).
+    entry.box = [Math.min(entry.box[0], x - size * .4), Math.min(entry.box[1], y - size),
+      Math.max(entry.box[2], x + size * .4), Math.max(entry.box[3], y + .3)];
   }
-  return {
-    id: island.id,
-    reveal: island.reveal,
-    // Each row keeps its centre, so it can fade in on its own (see the wave).
-    rows: [...rows.entries()].sort((a, b) => a[0] - b[0])
-      .map(([, row]) => ({ fill: row.fill, lines: row.lines, at: [row.x / row.count, row.y / row.count] })),
-  };
+  // Back to front (by row), each group keeping its centre so it can fade in
+  // on its own (see the wave).
+  return [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([key, row]) => ({
+    key: island.id + key, reveal: island.reveal, mask: row.mask,
+    fill: row.fill, lines: row.lines, at: [row.x / row.count, row.y / row.count], box: row.box,
+  }));
 }
 
-// view: [x, y, halfWidth] of the visible map in map units (see revealWave.js).
-export default function IslandDecorLayer({ zoom = 1, view = [700, 450, 700] }) {
+// view: [x, y, halfWidth, halfHeight] of the visible map in map units (see
+// revealWave.js). era: the chart's era (eras.js).
+// titleBox: map-unit box of the selected island's title; trees under it are
+// drawn lighter (data-under-title, see mapOrnaments.css).
+export default function IslandDecorLayer({ zoom = 1, view = [700, 450, 700], era = 'nf', titleBox = null }) {
   const layerRef = useRef(null);
   const [data, setData] = useState(null);
 
@@ -67,32 +78,39 @@ export default function IslandDecorLayer({ zoom = 1, view = [700, 450, 700] }) {
     return () => { active = false; };
   }, []);
 
-  const islands = useMemo(() => data?.map(build) ?? [], [data]);
-  const visibility = islands.map(island => String(zoom >= island.reveal));
+  const groups = useMemo(() => data?.flatMap(build) ?? [], [data]);
+  const bit = ERA_BITS[era] ?? ERA_BITS.nf;
+  const visibility = groups.map(group => String(zoom >= group.reveal && (group.mask & bit) > 0));
   const visibilityKey = visibility.join();
-  // Applied on the next frame; each row of an appearing island fades in after
-  // a delay from its distance to the centre of the view, so the woods spread
-  // outwards instead of a whole island appearing at once (revealWave.js).
+  // Applied on the next frame; each appearing group fades in after a delay
+  // from its distance to the centre of the view, so the woods spread outwards
+  // (also when the era changes) instead of appearing at once (revealWave.js).
   const viewRef = useRef(view);
   viewRef.current = view;
   useLayoutEffect(() => scheduleReveal(layerRef.current, visibility,
-    (element, index) => islands[index].rows.forEach((row, r) => {
-      if (element.children[r]) revealStyle(element.children[r], row.at, viewRef.current, r, '--row-delay');
-    }),
-    element => { for (const row of element.children) row.style.transition = ''; }),
-  [visibilityKey, islands]); // eslint-disable-line react-hooks/exhaustive-deps
+    (element, index) => revealStyle(element, groups[index].at, viewRef.current, +index, '--row-delay'),
+    element => { element.style.transition = ''; }),
+  [visibilityKey, groups]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    for (const element of layer.querySelectorAll('[data-reveal]')) {
+      const box = groups[element.dataset.reveal]?.box;
+      const under = Boolean(titleBox && box && box[0] < titleBox[2] && box[2] > titleBox[0]
+        && box[1] < titleBox[3] && box[3] > titleBox[1]);
+      if (under !== element.hasAttribute('data-under-title')) element.toggleAttribute('data-under-title', under);
+    }
+  }, [titleBox, groups]);
 
   // Built once; data-visible starts at the value of the first render and is
   // then written by the layout effect above.
   return useMemo(() => <g ref={layerRef} className="smp-ornaments smp-island-decor"
     pointerEvents="none" aria-hidden="true">
-    {islands.map((island, i) => <g key={island.id} className="smp-decor"
-      data-reveal={i} data-visible={visibility[i]} data-decor-island={island.id}
-      strokeWidth={INK}>
-      {island.rows.map((row, r) => <g key={r}>
-        <path className="smp-ornament-fill" d={row.fill} />
-        <path d={row.lines} />
-      </g>)}
+    {groups.map((group, i) => <g key={group.key} className="smp-decor"
+      data-reveal={i} data-visible={visibility[i]} strokeWidth={INK}>
+      <path className="smp-ornament-fill" d={group.fill} />
+      <path d={group.lines} />
     </g>)}
-  </g>, [islands]); // eslint-disable-line react-hooks/exhaustive-deps
+  </g>, [groups]); // eslint-disable-line react-hooks/exhaustive-deps
 }

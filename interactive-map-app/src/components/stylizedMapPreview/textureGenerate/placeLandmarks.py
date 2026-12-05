@@ -35,9 +35,12 @@ isl = json.load(open(S + 'data/hochelaga-target-islands-filtered.geojson'))['fea
 # Island name footprints near their anchors (names keep a fixed screen size;
 # this is about their size at zoom ~2.6 on a large screen, ~1.2 px per unit).
 names = []
+# Small islands whose name always sits beside them on a leader (never on the
+# island), so their landmarks may use the island itself.
+NAME_BESIDE = {'sainte-helene'}
 for f in isl:
     p = f['properties']
-    if p.get('referenceLon') is None: continue
+    if p.get('referenceLon') is None or p.get('projectIslandId') in NAME_BESIDE: continue
     x, y = P(p['referenceLon'], p['referenceLat'])
     w = len(p.get('projectName', '')) * 6.5 / (1.2 * 2.6) / 2 + 1
     names.append(box(x - w, y - 3, x + w, y + 3))
@@ -63,6 +66,9 @@ FOOT = {  # symbol extents in symbol units (x0, y0, x1, y1), scaled by size/10
     'windmill': (-4.7, -11.1, 4.7, .3), 'watermill': (-5.7, -7.5, 5.7, 1.5),
     'towers': (-5.7, -9.3, 5.7, .1), 'ruin': (-5.9, -7, 5.5, .1),
     'village': (-5.5, -6.6, 5.5, .7), 'manor': (-5.9, -7.2, 5.9, .1),
+    'fort4': (-5.7, -10.1, 5.7, .1), 'stonefort': (-6.4, -7.7, 6.4, .1), 'millruin': (-5.7, -2.5, 5.9, 1.5),
+    'biosphere': (-5.7, -9.1, 5.7, .1), 'stadium': (-6.1, -10.3, 6.1, .1), 'arsenal': (-6.3, -7.5, 6.6, .1),
+    'ramezay': (-6.3, -7.3, 5.9, .1),
 }
 MARGIN = 1.0
 
@@ -70,9 +76,10 @@ def footprint(sym, size, x, y):
     x0, y0, x1, y1 = FOOT[sym]; k = size / 10
     return box(x + x0 * k, y + y0 * k, x + x1 * k, y + y1 * k)
 
-def name_box(name, cx, cy):
+def name_box(name, cx, cy, vertical=False):
     w = 1.223 * len(name) * .89 / 2 + .4
-    return box(cx - w, cy - .9, cx + w, cy + .9)
+    # vertical: the name runs up the map (along a narrow north-south island).
+    return box(cx - .9, cy - w, cx + .9, cy + w) if vertical else box(cx - w, cy - .9, cx + w, cy + .9)
 
 def on_land(geom, margin=MARGIN):
     g = geom.buffer(margin)
@@ -81,16 +88,28 @@ def on_land(geom, margin=MARGIN):
 def name_spots(name, sym, size, x, y):
     x0, y0, x1, y1 = FOOT[sym]; k = size / 10
     w = 1.223 * len(name) * .89 / 2 + .4
-    yield 'below', x, y + y1 * k + 1.5
-    yield 'above', x, y + y0 * k - 1.5
-    yield 'right', x + x1 * k + w + 1, y + (y0 + y1) * k / 2
-    yield 'left', x + x0 * k - w - 1, y + (y0 + y1) * k / 2
+    # Right next to the drawing first, then further out (past a narrow
+    # island's coast and its channel), nearest spots first.
+    for gap in (1, 3, 5, 7, 10, 13):
+        yield 'below', x, y + y1 * k + .5 + gap
+        yield 'above', x, y + y0 * k - .5 - gap
+        yield 'right', x + x1 * k + w + gap, y + (y0 + y1) * k / 2
+        yield 'left', x + x0 * k - w - gap, y + (y0 + y1) * k / 2
+    # Running up the map beside the drawing (marks with vertical_name only).
+    for gap in (.8, 2, 3.5):
+        for dy in (0, -w / 2, w / 2):
+            yield 'up-right', x + x1 * k + .9 + gap, y + (y0 + y1) * k / 2 + dy
+            yield 'up-left', x + x0 * k - .9 - gap, y + (y0 + y1) * k / 2 + dy
 
 taken = []
 def free(g): return not blocked.intersects(g) and not any(g.intersects(t) for t in taken)
 
+_inner_water = {}
 def in_water(geom, margin=.6):
-    return water.buffer(-margin).contains(geom)
+    # The shrunken water is computed once per margin (it is slow to build).
+    if margin not in _inner_water:
+        _inner_water[margin] = prep(water.buffer(-margin))
+    return _inner_water[margin].contains(geom)
 
 def fixed_name(mark):
     # A name with fixed points (name_points in MARKS) may sit in the water, as
@@ -101,11 +120,13 @@ def fixed_name(mark):
 def place(mark):
     ox, oy = P(*mark['at'])
     best = None
-    for r in [0] + [1.2 * i for i in range(1, 22)]:
+    # max_move (map units): give up rather than move a landmark off its island.
+    for r in [0] + [1.2 * i for i in range(1, 22) if 1.2 * i <= mark.get('max_move', 99)]:
         for a in range(0, 360, 15 if r else 360):
             x, y = ox + r * math.cos(math.radians(a)), oy + r * math.sin(math.radians(a))
             fp = footprint(mark['symbol'], mark['size'], x, y)
-            if not on_land(fp) or not free(fp.buffer(.5)): continue
+            # margin: distance kept from the coast (narrow islands may use less).
+            if not on_land(fp, mark.get('margin', MARGIN)) or not free(fp.buffer(.5)): continue
             if 'name_points' in mark:
                 nb = fixed_name(mark)
                 if (on_land(nb, .6) or in_water(nb)) and free(nb) and not nb.intersects(fp.buffer(.5)):
@@ -113,8 +134,13 @@ def place(mark):
                     best = (r, x, y, 'fixed', cx, cy, fp, nb); break
                 continue
             for side, cx, cy in name_spots(mark['name'], mark['symbol'], mark['size'], x, y):
-                nb = name_box(mark['name'], cx, cy)
-                if on_land(nb, .6) and free(nb) and not nb.intersects(fp):
+                vertical = side.startswith('up')
+                if vertical and not mark.get('vertical_name'): continue
+                if not vertical and mark.get('vertical_name') == 'only': continue
+                nb = name_box(mark['name'], cx, cy, vertical)
+                # name_in_water: the name may also lie fully in the water.
+                ok = on_land(nb, .6) or (mark.get('name_in_water') and in_water(nb))
+                if ok and free(nb) and not nb.intersects(fp):
                     best = (r, x, y, side, cx, cy, fp, nb); break
             if best: break
         if best: break
@@ -131,6 +157,10 @@ MARKS = [
   {"id": "ile-des-moulins", "symbol": "watermill", "size": 6.5, "at": [-73.63985, 45.69369], "name": "Île-des-Moulins"},
   {"id": "pointe-aux-trembles", "symbol": "windmill", "size": 6, "at": [-73.49235, 45.6345], "name": "Moulin de Pointe-aux-Trembles"},
   {"id": "le-ber-le-moyne", "symbol": "manor", "size": 6.5, "at": [-73.66636, 45.42999], "name": "Maison Le Ber-Le Moyne"},
+  {"id": "ramezay", "symbol": "ramezay", "size": 6, "at": [-73.55317, 45.50876], "name": "Château Ramezay"},
+  {"id": "biosphere", "symbol": "biosphere", "size": 4.5, "at": [-73.53143, 45.51409], "name": "Biosphère", "name_in_water": True, "max_move": 14, "margin": .6, "vertical_name": "only"},
+  {"id": "fort-sainte-helene", "symbol": "arsenal", "size": 4.5, "at": [-73.53597, 45.51985], "name": "Fort de l’Île Sainte-Hélène", "name_in_water": True, "max_move": 14, "margin": .6, "vertical_name": "only"},
+  {"id": "stade-olympique", "symbol": "stadium", "size": 6.5, "at": [-73.55165, 45.5578], "name": "Stade olympique"},
 ]
 marks = MARKS
 out = []
@@ -142,11 +172,11 @@ for m in marks:
     taken += [fp.buffer(1), nb.buffer(.6)]
     lon, lat = INV(x, y); nlon, nlat = INV(cx, cy)
     print(f"{m['id']:22s} moved {r:4.1f} units  name {side:5s}")
-    out.append(dict(id=m['id'], at=[round(lon, 5), round(lat, 5)], name=m['name'], nameAt=[round(nlon, 5), round(nlat, 5)],
+    out.append(dict(id=m['id'], side=side, at=[round(lon, 5), round(lat, 5)], name=m['name'], nameAt=[round(nlon, 5), round(nlat, 5)],
                     box=list(fp.bounds), nameBox=list(nb.bounds)))
 print()
 for m, p in zip(marks, out):
     if p: print(f"  {{ id: '{m['id']}', symbol: '{m['symbol']}', at: [{p['at'][0]},{p['at'][1]}], size: {m['size']} }},")
 print()
 for p in out:
-    if p: print(f"    ['{p['name']}', [{p['nameAt'][0]},{p['nameAt'][1]}]],")
+    if p: print(f"    ['{p['name']}', [{p['nameAt'][0]},{p['nameAt'][1]}]]," + ("  // up" if p['side'].startswith('up') else ""))

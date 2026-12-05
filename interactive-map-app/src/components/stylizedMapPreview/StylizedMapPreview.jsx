@@ -32,6 +32,7 @@ import LandOrnamentLayer from "./LandOrnamentLayer.jsx";
 import RiverNames from "./RiverNames.jsx";
 import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
 import IslandDecorLayer from "./IslandDecorLayer.jsx";
+import { DEFAULT_ERA } from "./eras.js";
 import { ChartMargins } from "./ChartMarginalia.jsx";
 // The compass and margins do not depend on the camera; memo keeps them from
 // re-rendering at the end of every zoom (about 7 ms each time).
@@ -117,6 +118,8 @@ export default function StylizedMapPreview({
   // Level of detail for island names, set on the compass's outer ring
   // (I = principal islands ... V = every island). Starts at II.
   const [detailTier, setDetailTier] = useState(2);
+  // The chart's era, turned on the compass's outer ring (eras.js).
+  const [era, setEra] = useState(DEFAULT_ERA);
   // The title cartouche belongs to the overview: hidden by the first zoom,
   // drag or click, shown again once the map is back at the overview.
   const [guideDismissed, setGuideDismissed] = useState(false);
@@ -169,6 +172,10 @@ export default function StylizedMapPreview({
   // of the island names and the coastline swap (the hitch when leaving).
   const [leaving, setLeaving] = useState(null);
   const settledZoomRef = useRef(1);
+  // Map-unit box [x0, y0, x1, y1] of the selected island's title, once the
+  // camera has settled: the trees under it are drawn lighter so the title
+  // reads clearly (IslandDecorLayer, MapOrnamentLayer).
+  const [titleBox, setTitleBox] = useState(null);
   // Width / height of the SVG box, for the visible area (see `view`).
   const [svgAspect, setSvgAspect] = useState(WIDTH / HEIGHT);
   const [returnDetail, setReturnDetail] = useState(null);
@@ -224,6 +231,30 @@ export default function StylizedMapPreview({
   useEffect(() => {
     if (phase === "visible") setLeaving(null);
   }, [camera, phase]);
+  useEffect(() => {
+    if (!selectedId || phase !== "visible") {
+      setTitleBox(null);
+      return;
+    }
+    // After the title's arrival animation, measure it once.
+    const timer = setTimeout(() => {
+      const title = svgRef.current?.querySelector(".smp-labels .smp-island-title.selected");
+      const matrix = cameraRef.current?.getScreenCTM()?.inverse();
+      if (!title || !matrix) return;
+      // The letters' own boxes: the title's container is much wider than
+      // the name itself.
+      const letters = [...title.children].map(letter => letter.getBoundingClientRect()).filter(b => b.width);
+      if (!letters.length) return;
+      const pad = 4;
+      const r = { left: Math.min(...letters.map(b => b.left)) - pad, top: Math.min(...letters.map(b => b.top)) - pad,
+        right: Math.max(...letters.map(b => b.right)) + pad, bottom: Math.max(...letters.map(b => b.bottom)) + pad };
+      const corners = [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]
+        .map(([x, y]) => new DOMPoint(x, y).matrixTransform(matrix));
+      const xs = corners.map(p => p.x), ys = corners.map(p => p.y);
+      setTitleBox([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [selectedId, phase, camera, svgRef, cameraRef]);
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
@@ -438,6 +469,7 @@ export default function StylizedMapPreview({
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="group"
         aria-label="Map of the Hochelaga Archipelago"
+        data-era={era}
         style={{ "--smp-land-fill": `url(#${landFillId})` }}
       >
         <defs>
@@ -486,11 +518,11 @@ export default function StylizedMapPreview({
           <IslandConnectionLayer connections={connections} islands={map.records} />
 
           {/* Decorative woods and reeds on every island (generateIslandDecor.mjs). */}
-          {texturedWater && <IslandDecorLayer zoom={ornamentZoom} view={view} />}
+          {texturedWater && <IslandDecorLayer zoom={ornamentZoom} view={view} era={era} titleBox={titleBox} />}
 
           {texturedWater &&
             <MapOrnamentLayer project={geometry.project} zoom={ornamentZoom} islands={map.records}
-              features={islands.features} selectedId={ornamentSelected} view={view} />}
+              features={islands.features} selectedId={ornamentSelected} view={view} era={era} titleBox={titleBox} />}
 
           <MapPaperLayer
             controllerRef={paperRef}
@@ -519,7 +551,8 @@ export default function StylizedMapPreview({
         </g>
       </svg>
 
-      {presentationOnly && <MemoChartMargins detailTier={detailTier} onDetailTier={setDetailTier} />}
+      {presentationOnly && <MemoChartMargins detailTier={detailTier} onDetailTier={setDetailTier}
+        era={era} onEra={setEra} />}
       <MapGuide dismissed={guideDismissed} />
       {((selectedId && phase === "visible" && !folioOpen) ||
         exploreLeaving) && (

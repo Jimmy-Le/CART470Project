@@ -3,7 +3,7 @@ import { polygons } from './mapGeometry.js';
 // Tree shapes live in treeShapes.js so the island decoration generator can use them too.
 import { random, fmt, spline, drawBroadleaf, drawConifer } from './treeShapes.js';
 import { scheduleReveal, revealStyle } from './revealWave.js';
-import { forests, hills, landmarks, landNames } from './data/mapOrnaments.js';
+import { forests, hills, landmarks, landNames, bridges } from './data/mapOrnaments.js';
 import './riverNames.css';
 import './mapOrnaments.css';
 
@@ -46,6 +46,9 @@ function clearance([x, y], land) {
 const SYMBOL_EXTENT = {
   windmill: [-4.7, -11.1, 4.7, .3], watermill: [-5.7, -7.5, 5.7, 1.5], towers: [-5.7, -9.3, 5.7, .1],
   ruin: [-5.9, -7, 5.5, .1], village: [-5.5, -6.6, 5.5, .7], manor: [-5.9, -7.2, 5.9, .1],
+  fort4: [-5.7, -10.1, 5.7, .1], stonefort: [-6.4, -7.7, 6.4, .1], millruin: [-5.7, -2.5, 5.9, 1.5],
+  biosphere: [-5.7, -9.1, 5.7, .1], stadium: [-6.1, -10.3, 6.1, .1], arsenal: [-6.3, -7.5, 6.6, .1],
+  ramezay: [-6.3, -7.3, 5.9, .1],
 };
 function keepOutBoxes(project) {
   const boxes = landmarks.map(mark => {
@@ -125,6 +128,36 @@ function drawHill({ width, height, profile }, [ox, oy], seed) {
   return { fill: spline(ridge, false) + 'Z', lines: shade + base };
 }
 
+// A bridge over the water: its deck as a double line (dark casing, paper
+// deck) on short piers across it, every PIER_SPACING map units.
+const PIER_SPACING = 2.2;
+function drawBridge(bridge, project) {
+  let d = '';
+  let piers = '';
+  let longest = [0, [0, 0]];
+  for (const segment of bridge.segments) {
+    const pts = segment.map(project);
+    d += 'M' + pts.map(p => p.map(v => v.toFixed(2)).join(' ')).join(' L');
+    let carry = PIER_SPACING / 2;
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1];
+      const [bx, by] = pts[i];
+      const run = Math.hypot(bx - ax, by - ay);
+      length += run;
+      const [nx, ny] = [-(by - ay) / run, (bx - ax) / run];
+      for (let t = carry; t < run; t += PIER_SPACING) {
+        const [px, py] = [ax + (bx - ax) * t / run, ay + (by - ay) * t / run];
+        piers += `M${(px - nx * 1.25).toFixed(2)} ${(py - ny * 1.25).toFixed(2)}L${(px + nx * 1.25).toFixed(2)} ${(py + ny * 1.25).toFixed(2)}`;
+        carry = t + PIER_SPACING - run;
+      }
+      if (carry < 0) carry = PIER_SPACING / 2;
+    }
+    if (length > longest[0]) longest = [length, pts[Math.floor(pts.length / 2)]];
+  }
+  return { id: bridge.id, d, piers, at: longest[1], reveal: bridge.reveal, eras: bridge.eras, focus: false };
+}
+
 function curve(points) {
   let path = 'M' + points[0].join(' ');
   let length = 0;
@@ -174,6 +207,55 @@ function Symbols({ prefix }) {
       <path className="smp-ornament-fill" d="M-5 0 V-3.2 L-4.4 -3.6 L-3.8 -3 L-3.2 -3.5 V-6.4 L-2.6 -6.9 L-2 -6.2 L-1.4 -6.8 L-.9 -5.6 V-2.4 L-.2 -2.9 L.6 -2.1 L1.4 -2.6 L2.2 -1.8 L3 -2.3 L3.6 -1.4 V0 Z" />
       <path d="M-5.8 0 H4.4 M-3.2 -1.4 H-.9 M-4.3 -2.3 H-3.2 M-2.6 -4.6 H-1.4 M-3.2 -5.6 H-2.2 M.2 -1.1 H1.6 M-2.4 -2.4 V-3.2 Q-2 -3.8 -1.6 -3.2 V-2.4 M4.1 -.4 h.5 M3.9 -.9 l.4 -.2 M5 -.2 l.3 -.3" />
     </g>
+    {/* Fort de la Montagne as it stood in New France: a walled enclosure
+        with a round tower at each corner (the two back ones smaller, behind). */}
+    <g id={prefix + 'fort4'}>
+      <path className="smp-ornament-fill" d="M-4.2 -5.2 V-7.6 H-2.6 V-5.2 Z M2.6 -5.2 V-7.6 H4.2 V-5.2 Z M-2.6 -5.2 V-6.2 H2.6 V-5.2 Z" />
+      <path className="smp-ornament-fill" d="M-4.4 -7.6 L-3.4 -9.4 L-2.4 -7.6 Z M2.4 -7.6 L3.4 -9.4 L4.4 -7.6 Z" />
+      <path d="M-3.4 -9.4 V-10 M3.4 -9.4 V-10" />
+      <path className="smp-ornament-fill" d="M-5 0 V-4.4 H-2.6 V0 Z M2.6 0 V-4.4 H5 V0 Z M-2.6 0 V-2.6 H2.6 V0 Z" />
+      <path className="smp-ornament-fill" d="M-5.3 -4.4 L-3.8 -7.2 L-2.3 -4.4 Z M2.3 -4.4 L3.8 -7.2 L5.3 -4.4 Z" />
+      <path d="M-5.6 0 H5.6 M-3.8 -3.3 V-2.5 M3.8 -3.3 V-2.5 M-.5 0 V-1.2 Q0 -1.7 .5 -1.2 V0 M-3.8 -7.2 V-7.9 M3.8 -7.2 V-7.9 M-2.6 -2.6 V-3 H-1.8 V-2.6 M-1 -2.6 V-3 H-.2 V-2.6 M.6 -2.6 V-3 H1.4 V-2.6 M-3.8 -7.2 L-3.3 -4.4 M3.8 -7.2 L4.3 -4.4" />
+    </g>
+    {/* Fort Senneville intact (New France): a stone enclosure between two
+        square corner towers, a gate, the house roof showing behind. */}
+    <g id={prefix + 'stonefort'}>
+      <path className="smp-ornament-fill" d="M-2.6 -3.6 V-6 L0 -7.6 L2.6 -6 V-3.6 Z" />
+      <path className="smp-ornament-fill" d="M-4.6 0 V-3.6 H4.6 V0 Z M-5.8 0 V-5 H-3.8 V0 Z M3.8 0 V-5 H5.8 V0 Z" />
+      <path d="M-6.3 0 H6.3 M-5.8 -5 V-5.6 H-5.2 V-5 M-4.4 -5 V-5.6 H-3.8 V-5 M3.8 -5 V-5.6 H4.4 V-5 M5.2 -5 V-5.6 H5.8 V-5 M-3.6 -3.6 V-4.1 H-2.8 V-3.6 M-2 -3.6 V-4.1 H-1.2 V-3.6 M1.2 -3.6 V-4.1 H2 V-3.6 M2.8 -3.6 V-4.1 H3.6 V-3.6 M-.7 0 V-1.6 Q0 -2.4 .7 -1.6 V0 M-4.8 -3.6 V-2.6 M4.8 -3.6 V-2.6 M-.5 -5.7 H.5 V-4.9 H-.5 Z" />
+    </g>
+    {/* The Sault-au-Récollet mills today: low broken walls and part of a
+        wheel by the race. */}
+    <g id={prefix + 'millruin'}>
+      <path className="smp-ornament-fill" d="M-4.6 0 V-3 L-4 -3.6 L-3.2 -2.8 L-2.4 -3.4 L-1.6 -2.2 L-.6 -2.9 L.2 -1.8 L1.2 -2.3 V0 Z" />
+      <path d="M-4 -1.2 H-2.6 M-1.8 -.8 H-.4 M-3.2 -2 H-2.2 M1.4 0 A2.2 2.2 0 0 1 5 -1.5 M3.6 0 L2.05 -1.55 M3.6 0 V-2.2 M3.6 0 L5 -1.5 M5 -1.5 l.5 -.6 M1.4 0 H5.8 M-5.6 .9 q1 -.5 2 0 t2 0 t2 0 t2 0 t2 0 t2 0" />
+    </g>
+    {/* Present-day landmarks, drawn in the same engraved manner. */}
+    {/* Biosphère (Expo 67), Île Sainte-Hélène: a lattice dome. */}
+    <g id={prefix + 'biosphere'}>
+      <path className="smp-ornament-fill" d="M-1.34 0 A4.6 4.6 0 1 1 1.34 0 Z" />
+      <path d="M-5.6 0 H5.6 M-3.92 -2 H3.92 M-4.6 -4.4 H4.6 M-3.92 -6.8 H3.92 M0 -9 V0 M0 -9 C-2.6 -7.6 -2.6 -1.6 -1 0 M0 -9 C2.6 -7.6 2.6 -1.6 1 0 M-3.2 -7.7 C-4.6 -5.2 -4.2 -2.2 -2.6 -1 M3.2 -7.7 C4.6 -5.2 4.2 -2.2 2.6 -1" />
+    </g>
+    {/* Stade olympique: the shell and its leaning tower. */}
+    <g id={prefix + 'stadium'}>
+      <path className="smp-ornament-fill" d="M-5.6 0 C-5.6 -2.6 -2.6 -3.6 0 -3.6 C2.6 -3.6 5.6 -2.6 5.6 0 Z" />
+      <path className="smp-ornament-fill" d="M-5.4 -.4 C-5.4 -4 -3.8 -7.8 -.9 -10.2 L-.3 -9.6 C-3 -7.3 -4.3 -4.1 -4.3 -.9 Z" />
+      <path d="M-6 0 H6 M-3.4 -2.5 L-3.6 0 M-1.6 -3.3 L-1.7 0 M.2 -3.6 V0 M2 -3.3 L2.1 0 M3.8 -2.5 L4 0 M-1.4 -8.9 L1.6 -3.5 M-2.5 -7.5 L.6 -3.6 M-3.3 -5.9 L-.6 -3.6" />
+    </g>
+    {/* Fort de l'Île Sainte-Hélène (1820s): a low stone arsenal behind a
+        parapet, arched openings, a flag. */}
+    <g id={prefix + 'arsenal'}>
+      <path className="smp-ornament-fill" d="M-5.6 0 V-3.4 H5.6 V0 Z" />
+      <path d="M-6.2 0 H6.2 M-5.6 -3.4 V-4 H-4.9 V-3.4 M-4.2 -3.4 V-4 H-3.5 V-3.4 M-2.8 -3.4 V-4 H-2.1 V-3.4 M-1.4 -3.4 V-4 H-0.7 V-3.4 M0.0 -3.4 V-4 H0.7 V-3.4 M1.4 -3.4 V-4 H2.1 V-3.4 M2.8 -3.4 V-4 H3.5 V-3.4 M4.2 -3.4 V-4 H4.9 V-3.4 M5.6 -3.4 V-4 H6.3 V-3.4 M-4.2 -.9 V-2 Q-3.8 -2.6 -3.4 -2 V-.9 M-2.4 -.9 V-2 Q-2 -2.6 -1.6 -2 V-.9 M1.6 -.9 V-2 Q2 -2.6 2.4 -2 V-.9 M3.4 -.9 V-2 Q3.8 -2.6 4.2 -2 V-.9 M-.7 0 V-2.2 Q0 -3 .7 -2.2 V0 M4.9 -4 V-7.4" />
+      <path className="smp-ornament-fill" d="M4.9 -7.4 L6.5 -6.9 L4.9 -6.4 Z" />
+    </g>
+    {/* Château Ramezay (1705): a steep-roofed stone house with a round
+        corner turret. */}
+    <g id={prefix + 'ramezay'}>
+      <path className="smp-ornament-fill" d="M-3.6 0 V-3 L-2.6 -6 H4 L5 -3 V0 Z" />
+      <path className="smp-ornament-fill" d="M-5.6 0 V-4 H-3.6 V0 Z M-5.9 -4 L-4.6 -6.6 L-3.3 -4 Z" />
+      <path d="M-6.2 0 H5.8 M-3.6 -3 H5 M-2.2 -6 V-7 H-1.5 V-6 M3.4 -6 V-7 H4.1 V-6 M-.4 0 V-1.6 H.6 V0 M-2.6 -2.2 H-1.8 V-1.4 H-2.6 Z M1.6 -2.2 H2.4 V-1.4 H1.6 Z M3.2 -2.2 H4 V-1.4 H3.2 Z M.1 -4.8 H.9 V-4.1 H.1 Z M-4.6 -3.2 V-2.2 M-4.6 -6.6 V-7.2" />
+    </g>
     {/* A long stone house of the French regime: steep roof, a chimney at
         each gable, small windows. Maison Le Ber-Le Moyne, Lachine. */}
     <g id={prefix + 'manor'}>
@@ -208,7 +290,10 @@ function InkName({ id, name, points, size, tier, visible, project, index }) {
 
 // Coast waterlines moved to WatercolorShorelines.jsx (one shared mask, culled, hidden while moving).
 // view: [x, y, halfWidth] of the visible map in map units (see revealWave.js).
-export default function MapOrnamentLayer({ project, zoom, islands, features, selectedId, view = [700, 450, 700] }) {
+// era: the chart's era (eras.js); marks with an `eras` list show only in those.
+// titleBox: map-unit box of the selected island's title; trees under it are
+// drawn lighter (data-under-title, see mapOrnaments.css).
+export default function MapOrnamentLayer({ project, zoom, islands, features, selectedId, view = [700, 450, 700], era = 'nf', titleBox = null }) {
   const prefix = useId().replaceAll(':', '') + '-';
   const art = useMemo(() => {
     const land = landOf(features, project);
@@ -221,6 +306,7 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
       }).sort((a, b) => a.at[1] - b.at[1]),
       landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at) })),
       names: landNames.map(entry => ({ ...entry, at: project(entry.points[1]) })),
+      bridges: bridges.map(bridge => drawBridge(bridge, project)),
     };
   }, [project, features]);
   const focus = islands.find(island => island.id === selectedId)?.bounds;
@@ -234,11 +320,11 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
   // The JSX only carries the starting values (the memo keeps them unchanged).
   // Original: data-visible={shown(...)} in the JSX, rebuilt when it changed.
   const layerRef = useRef(null);
-  const marks = useMemo(() => [...art.trees, ...art.landmarks, ...art.names], [art]);
+  const marks = useMemo(() => [...art.trees, ...art.landmarks, ...art.names, ...art.bridges], [art]);
   // A mark with focus: false shows by zoom only, not because its island is
   // selected (the landmark names, unreadably small at Montréal's view).
-  const visibility = marks.map(mark => String(mark.focus === false
-    ? zoom >= mark.reveal : shown(mark.at, mark.reveal)));
+  const visibility = marks.map(mark => String((!mark.eras || mark.eras.includes(era)) && (mark.focus === false
+    ? zoom >= mark.reveal : shown(mark.at, mark.reveal))));
   const visibilityKey = visibility.join();
   // Applied on the next frame; appearing marks start in a wave from the centre
   // of the view (revealWave.js). Original: written at once, with each tree's
@@ -250,13 +336,33 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
     element => { element.style.transition = ''; }),
   [visibilityKey, marks]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    art.trees.forEach((tree, i) => {
+      const element = layer.querySelector(`.smp-tree[data-reveal="${i}"]`);
+      if (!element) return;
+      const [x, y] = tree.at;
+      const under = Boolean(titleBox && x + 1.8 > titleBox[0] && x - 1.8 < titleBox[2]
+        && y + .3 > titleBox[1] && y - 3.8 < titleBox[3]);
+      if (under !== element.hasAttribute('data-under-title')) element.toggleAttribute('data-under-title', under);
+    });
+  }, [titleBox, art]);
+
   const treeCount = art.trees.length;
   const nameStart = treeCount + art.landmarks.length;
+  const bridgeStart = nameStart + art.names.length;
   return useMemo(() => <g ref={layerRef} className="smp-ornaments" pointerEvents="none" aria-hidden="true">
     <Symbols prefix={prefix} />
     {art.hills.map(({ id, fill, lines }) => <g key={id} className="smp-ornament smp-hill" data-visible="true" strokeWidth={INK * 1.1}>
       <path className="smp-ornament-fill" d={fill} />
       <path d={lines} />
+    </g>)}
+    {art.bridges.map((bridge, i) => <g key={bridge.id} className="smp-ornament smp-bridge"
+      data-reveal={bridgeStart + i} data-visible={visibility[bridgeStart + i]}>
+      <path className="smp-bridge-piers" d={bridge.piers} />
+      <path className="smp-bridge-casing" d={bridge.d} />
+      <path className="smp-bridge-deck" d={bridge.d} />
     </g>)}
     {art.trees.map((tree, i) => <g key={i} className="smp-ornament smp-tree" strokeWidth={INK}
       data-reveal={i} data-visible={visibility[i]} style={{ '--delay': tree.delay + 'ms' }}>
@@ -269,5 +375,5 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
       transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />)}
     {art.names.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry}
       index={nameStart + i} visible={visibility[nameStart + i]} project={project} />)}
-  </g>, [art, prefix, project, treeCount, nameStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  </g>, [art, prefix, project, treeCount, nameStart, bridgeStart]); // eslint-disable-line react-hooks/exhaustive-deps
 }
