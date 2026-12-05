@@ -22,7 +22,7 @@
  * Tune the ink in stylizedMapPreview.css (`.smp-engraving`) and below.
  */
 
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 // Ink strength of a line 5 px from the coast; farther lines get lighter.
 const NEAR_INK = .55;
@@ -103,10 +103,17 @@ export default function WatercolorShorelines({ controllerRef, zoom = 1 }) {
     return () => observer.disconnect();
   }, [lines]);
 
+  // The ~850 line paths never change, so build them once: each settled zoom
+  // re-renders this layer, and React no longer re-checks every path.
+  // Opacity and visibility are written by updateZoom, not by React.
+  // Original: the list was rebuilt inline on every render.
+  const content = useMemo(() => lines?.map((line, index) => <g key={line.distance}
+    ref={element => { groupsRef.current[index] = element; }}
+    style={{ visibility: 'hidden', opacity: 0 }}>
+    {line.paths.map((d, tile) => <path key={tile} d={d} vectorEffect="non-scaling-stroke" />)}
+  </g>), [lines]);
+
   return <g ref={layerRef} className="smp-engraving" aria-hidden="true" pointerEvents="none">
-    {lines?.map((line, index) => <g key={line.distance} ref={element => { groupsRef.current[index] = element; }}
-      style={{ visibility: 'hidden', opacity: 0 }}>
-      {line.paths.map((d, tile) => <path key={tile} d={d} vectorEffect="non-scaling-stroke" />)}
-    </g>)}
+    {content}
   </g>;
 }

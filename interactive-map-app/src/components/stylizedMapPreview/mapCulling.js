@@ -72,13 +72,19 @@ export function createWaterCulling(svg, camera, bounds) {
     hidden.clear();
   }
   function update() {
-    const moving = [svg, camera].some(element => element.getAnimations().some(animation =>
-      animation.transitionProperty === 'transform' && (animation.pending || animation.playState === 'running')));
+    if (svg.classList.contains('smp-zooming')) return;
+    // Transform transitions are tracked from their events (see transition
+    // below). getAnimations() made the browser recompute every style of the
+    // map, about 18 ms at the end of each wheel or drag gesture.
+    // Original: const moving = [svg, camera].some(element => element.getAnimations()
+    //   .some(animation => animation.transitionProperty === 'transform' &&
+    //   (animation.pending || animation.playState === 'running')));
+    const moving = transitioning.size > 0;
     // During a wheel, drag or pinch gesture keep the set chosen when it began
     // (expand for a pan or zoom-in, everything for a zoom-out); it is culled
     // again when the gesture settles.
     // Original: showAll() here too, which undid expand and stuttered drags.
-    if (svg.classList.contains('smp-zooming')) return;
+    // (The smp-zooming check now sits at the top of update.)
     if (paused || moving) {
       showAll();
       return;
@@ -99,10 +105,16 @@ export function createWaterCulling(svg, camera, bounds) {
       else hidden.add(path);
     });
   }
+  const transitioning = new Set();
   function transition(event) {
     if ((event.target !== svg && event.target !== camera) || event.propertyName !== 'transform') return;
-    if (event.type === 'transitionrun') showAll();
-    else update();
+    if (event.type === 'transitionrun') {
+      transitioning.add(event.target);
+      showAll();
+    } else {
+      transitioning.delete(event.target);
+      update();
+    }
   }
   const observer = new ResizeObserver(update);
   observer.observe(svg);

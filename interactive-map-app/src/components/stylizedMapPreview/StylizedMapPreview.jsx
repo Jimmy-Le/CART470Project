@@ -10,6 +10,7 @@
  */
 
 import {
+  memo,
   useId,
   useEffect,
   useLayoutEffect,
@@ -31,6 +32,9 @@ import LandOrnamentLayer from "./LandOrnamentLayer.jsx";
 import RiverNames from "./RiverNames.jsx";
 import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
 import { ChartMargins } from "./ChartMarginalia.jsx";
+// The compass and margins do not depend on the camera; memo keeps them from
+// re-rendering at the end of every zoom (about 7 ms each time).
+const MemoChartMargins = memo(ChartMargins);
 import MapPaperLayer from "./MapPaperLayer.jsx";
 import IslandFolio from "./IslandFolio.jsx";
 import IslandLabelLayer, { warmLabelShores } from "./IslandLabelLayer.jsx";
@@ -327,6 +331,12 @@ export default function StylizedMapPreview({
   const map = geometryAt(renderedDetail);
   const previousMap =
     fadeOutline && returnDetail !== null ? geometryAt(returnDetail) : null;
+  // Same array while the level of detail stays, so StylizedIslandLayer can
+  // skip re-rendering its paths on every settled zoom.
+  const clickableIslands = useMemo(
+    () => (map ? [...map.records, ...extraIslands.clickable] : []),
+    [map, extraIslands],
+  );
 
   useLayoutEffect(() => {
     if (!geometry) return;
@@ -417,7 +427,7 @@ export default function StylizedMapPreview({
 
 
           {/* Original: islands={map.records}. Extra islands with a backend record join them. */}
-          <StylizedIslandLayer islands={[...map.records, ...extraIslands.clickable]} onSelect={selectIsland} />
+          <StylizedIslandLayer islands={clickableIslands} onSelect={selectIsland} />
           {/* Islands without content yet: shape and name, not clickable (Liz, Q12). */}
           <g className="smp-extra-islands" fillRule="evenodd" aria-hidden="true" pointerEvents="none">
             {extraIslands.inert.map((island) => (
@@ -470,7 +480,7 @@ export default function StylizedMapPreview({
         </g>
       </svg>
 
-      {presentationOnly && <ChartMargins detailTier={detailTier} onDetailTier={setDetailTier} />}
+      {presentationOnly && <MemoChartMargins detailTier={detailTier} onDetailTier={setDetailTier} />}
       <MapGuide dismissed={guideDismissed} />
       {((selectedId && phase === "visible" && !folioOpen) ||
         exploreLeaving) && (

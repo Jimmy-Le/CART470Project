@@ -22,7 +22,7 @@
  * covers a name.
  */
 
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 // Fully visible up to the first zoom, gone by the second.
 export const LAND_FADE_ZOOM = [9, 14];
@@ -110,6 +110,15 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
     return () => observer.disconnect();
   }, []);
 
+  // Woods, fields, hills and roads never change: build them once rather than
+  // on every settled zoom. Original: built inline in the return below.
+  const landMarks = useMemo(() => data && <>
+    <g className="smp-land-woods">{data.trees.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
+    <g className="smp-land-fields">{data.fields.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
+    <g className="smp-land-hills">{data.hills.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
+    <g className="smp-land-roads">{data.roads.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
+  </>, [data]);
+
   if (part === 'places') {
     return <g ref={layerRef} className="smp-land-places" aria-hidden="true" pointerEvents="none">
       {data?.villages.map(({ name, at: [x, y], kind }) => {
@@ -140,11 +149,6 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
   }
 
   return <g ref={layerRef} className="smp-land-ornaments" aria-hidden="true" pointerEvents="none">
-    {data && <>
-      <g className="smp-land-woods">{data.trees.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
-      <g className="smp-land-fields">{data.fields.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
-      <g className="smp-land-hills">{data.hills.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
-      <g className="smp-land-roads">{data.roads.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
-    </>}
+    {landMarks}
   </g>;
 }

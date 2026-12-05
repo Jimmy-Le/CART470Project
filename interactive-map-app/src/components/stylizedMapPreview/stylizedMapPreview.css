@@ -371,6 +371,10 @@
 .smp-zooming .smp-camera {
   transition: none !important;
 }
+/* No hover stroke animation on islands passing under the cursor mid-drag. */
+.smp-zooming .smp-land {
+  transition: none;
+}
 
 
 .smp-outline-blend {

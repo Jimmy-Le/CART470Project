@@ -29,7 +29,10 @@ export default function RiverNames({ project, zoom }) {
     return { ...waterway, path, length };
   }), [project]);
 
-  return <g className="smp-printed-water" pointerEvents="none" aria-hidden="true">
+  // The zoom only decides which names are shown, so rebuild the lettering
+  // only when that changes. Original: rebuilt on every render.
+  const visibilityKey = reaches.map(({ reveal }) => (zoom >= reveal ? 1 : 0)).join('');
+  return useMemo(() => <g className="smp-printed-water" pointerEvents="none" aria-hidden="true">
     {reaches.map(({ name, path, length, reveal, size = 1, tier = 1 }, i) =>
       <g key={i} className={'smp-water-tier-' + tier} data-visible={zoom >= reveal}>
         <defs><path id={prefix+i} d={path}/></defs>
@@ -40,5 +43,5 @@ export default function RiverNames({ project, zoom }) {
         </text>
       </g>
     )}
-  </g>;
+  </g>, [reaches, visibilityKey, prefix]); // eslint-disable-line react-hooks/exhaustive-deps
 }

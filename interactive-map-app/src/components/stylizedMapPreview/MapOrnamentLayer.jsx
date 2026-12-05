@@ -224,8 +224,14 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
   const focus = islands.find(island => island.id === selectedId)?.bounds;
   const shown = ([x, y], reveal) => zoom >= reveal ||
     Boolean(focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4);
+  // The zoom only decides which marks are shown. Rebuild the ~160 marks only
+  // when that set changes, not at the end of every zoom (about 9 ms each time).
+  // Original: the marks below were rebuilt on every render.
+  const visibilityKey = [...art.trees, ...art.landmarks, ...art.names]
+    .map(mark => (shown(mark.at, mark.reveal) ? 1 : 0)).join('');
 
-  return <g className="smp-ornaments" pointerEvents="none" aria-hidden="true">
+  // `shown` gives the same answers whenever visibilityKey is the same.
+  return useMemo(() => <g className="smp-ornaments" pointerEvents="none" aria-hidden="true">
     <Symbols prefix={prefix} />
     {art.hills.map(({ id, fill, lines }) => <g key={id} className="smp-ornament smp-hill" data-visible="true" strokeWidth={INK * 1.1}>
       <path className="smp-ornament-fill" d={fill} />
@@ -241,5 +247,5 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
       transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />)}
     {art.names.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry}
       visible={shown(entry.at, entry.reveal)} project={project} />)}
-  </g>;
+  </g>, [art, visibilityKey, prefix, project]); // eslint-disable-line react-hooks/exhaustive-deps
 }

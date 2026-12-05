@@ -26,26 +26,43 @@ export default function IslandConnectionLayer({ connections, islands = [], activ
     const camera = layer.parentElement;
     const svg = layer.ownerSVGElement;
 
+    // This runs on every camera frame. It used to call getScreenCTM() each
+    // time, which forced the browser to lay out the whole map in the middle
+    // of the frame (about 11 ms per frame while zooming). Now the fitted
+    // viewport scale is measured only on resize, and the camera zoom is read
+    // from the transform the camera code just wrote; nothing is written when
+    // the zoom has not changed (a pan).
+    // Original: screenScale = camera.getScreenCTM() and zoom = screenScale /
+    // svg.getScreenCTM(), measured on every mutation.
+    let viewportScale = 0;
+    let lastZoom = NaN;
+    function measureViewport() {
+      const matrix = svg.getScreenCTM();
+      viewportScale = matrix ? Math.hypot(matrix.a, matrix.b) : 0;
+      lastZoom = NaN;
+    }
+    function cameraZoom() {
+      const match = /scale\(\s*([-\d.e+]+)/.exec(camera.style.transform);
+      const zoom = match ? parseFloat(match[1]) : 1;
+      return zoom > 0 ? zoom : 1;
+    }
     function updateDecorationScale() {
-      const matrix = camera.getScreenCTM();
-      if (!matrix) return;
-      const screenScale = Math.hypot(matrix.a, matrix.b);
-      if (screenScale > 0) {
-        layer.style.setProperty('--connection-inverse-scale', String(1 / screenScale));
-        const viewportScale = svg.getScreenCTM();
-        if (viewportScale && viewportScale.a > 0) {
-          // Measure camera zoom independently of the fitted SVG viewport.
-          const zoom = screenScale / Math.hypot(viewportScale.a, viewportScale.b);
-          const doublings = Math.max(0, Math.log2(zoom));
-          layer.style.setProperty('--connection-zoom-steps', String(doublings));
-        }
-      }
+      if (!(viewportScale > 0)) return;
+      const zoom = cameraZoom();
+      if (zoom === lastZoom) return;
+      lastZoom = zoom;
+      layer.style.setProperty('--connection-inverse-scale', String(1 / (zoom * viewportScale)));
+      layer.style.setProperty('--connection-zoom-steps', String(Math.max(0, Math.log2(zoom))));
     }
 
+    measureViewport();
     updateDecorationScale();
     const cameraObserver = new MutationObserver(updateDecorationScale);
     cameraObserver.observe(camera, { attributes: true, attributeFilter: ['style'] });
-    const resizeObserver = new ResizeObserver(updateDecorationScale);
+    const resizeObserver = new ResizeObserver(() => {
+      measureViewport();
+      updateDecorationScale();
+    });
     resizeObserver.observe(svg);
 
     return function stopTrackingScale() {
