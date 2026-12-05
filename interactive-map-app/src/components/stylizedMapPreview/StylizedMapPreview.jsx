@@ -31,6 +31,7 @@ import WatercolorShorelines from "./WatercolorShorelines.jsx";
 import LandOrnamentLayer from "./LandOrnamentLayer.jsx";
 import RiverNames from "./RiverNames.jsx";
 import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
+import IslandDecorLayer from "./IslandDecorLayer.jsx";
 import { ChartMargins } from "./ChartMarginalia.jsx";
 // The compass and margins do not depend on the camera; memo keeps them from
 // re-rendering at the end of every zoom (about 7 ms each time).
@@ -162,6 +163,12 @@ export default function StylizedMapPreview({
   }, [selectedId, databaseIslands, loading]);
 
   const [flightDetail, setFlightDetail] = useState(null);
+  // While a click flight zooms out (back to the overview, or to a larger
+  // island), the drawings and names fade out from the start of the flight
+  // instead of after landing, where their fade used to pile onto the return
+  // of the island names and the coastline swap (the hitch when leaving).
+  const [leaving, setLeaving] = useState(null);
+  const settledZoomRef = useRef(1);
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
@@ -181,6 +188,8 @@ export default function StylizedMapPreview({
     onSelectionChange: setSelectedId,
     onNavigationStart(targetZoom, gesture) {
       setGuideDismissed(true);
+      setLeaving(gesture?.flight && (targetZoom ?? 1) < settledZoomRef.current
+        ? { zoom: targetZoom ?? 1, id: gesture.id } : null);
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
       // Original: showAll() for every navigation, which stuttered drags when zoomed in.
       if (gesture?.nearby) waterCullingRef.current?.expand();
@@ -209,7 +218,12 @@ export default function StylizedMapPreview({
   useEffect(() => {
     if (!camera && phase === "visible") setGuideDismissed(false);
   }, [camera, phase]);
+  // The flight has landed: the camera zoom is the target zoom again.
+  useEffect(() => {
+    if (phase === "visible") setLeaving(null);
+  }, [camera, phase]);
   const zoomLevel = camera?.zoom ?? 1;
+  settledZoomRef.current = zoomLevel;
   useLayoutEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       paperRef.current?.updateZoom(zoomLevel);
@@ -368,6 +382,12 @@ export default function StylizedMapPreview({
     return <div className="smp-map smp-empty">No map data available.</div>;
 
   const zoom = camera?.zoom ?? 1;
+  // What the drawings and names follow (see `leaving`).
+  const ornamentZoom = leaving ? Math.min(zoom, leaving.zoom) : zoom;
+  const ornamentSelected = leaving ? leaving.id : selectedId;
+  // Centre and half-width of the settled view in map units: drawings appear
+  // in a wave from here (revealWave.js).
+  const view = [(WIDTH / 2 - (camera?.dx ?? 0)) / zoom, (HEIGHT / 2 - (camera?.dy ?? 0)) / zoom, WIDTH / 2 / zoom];
   function selectIsland(id, bounds) {
     setFolioState("closed");
     navigation.focusIsland(id, bounds);
@@ -449,9 +469,12 @@ export default function StylizedMapPreview({
 
           <IslandConnectionLayer connections={connections} islands={map.records} />
 
+          {/* Decorative woods and reeds on every island (generateIslandDecor.mjs). */}
+          {texturedWater && <IslandDecorLayer zoom={ornamentZoom} view={view} />}
+
           {texturedWater &&
-            <MapOrnamentLayer project={geometry.project} zoom={zoom} islands={map.records}
-              features={islands.features} selectedId={selectedId} />}
+            <MapOrnamentLayer project={geometry.project} zoom={ornamentZoom} islands={map.records}
+              features={islands.features} selectedId={ornamentSelected} view={view} />}
 
           <MapPaperLayer
             controllerRef={paperRef}
@@ -460,7 +483,7 @@ export default function StylizedMapPreview({
           />
 
           {texturedWater && showLabels && (
-            <RiverNames project={geometry.project} zoom={zoom} />
+            <RiverNames project={geometry.project} zoom={ornamentZoom} />
           )}
           <IslandLabelLayer
             ref={labelLayerRef}

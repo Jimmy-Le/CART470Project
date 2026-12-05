@@ -8,15 +8,22 @@
 .smp-printed-water text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; letter-spacing: normal; fill: #304345; }
 /* Hidden names are also made visibility:hidden once they have faded out, so
    the blurred, invisible letters are not repainted with every map frame. */
-.smp-printed-water [data-visible="false"] tspan { opacity: 0; visibility: hidden; }
+/* As for the landmark names (mapOrnaments.css): letters fade with
+   fill-opacity, the blur is on the whole name. Original: per-letter opacity
+   and filter: blur(2.4px), ~270 offscreen layers per frame while fading. */
+.smp-printed-water [data-visible="false"] tspan { fill-opacity: 0; visibility: hidden; }
+.smp-printed-water [data-visible="false"] text { filter: blur(2.4px); visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   .smp-printed-water tspan {
-    transition: opacity 950ms ease-out var(--delay), filter 950ms ease-out var(--delay);
+    transition: fill-opacity 950ms ease-out var(--delay);
   }
   .smp-printed-water [data-visible="false"] tspan {
-    filter: blur(2.4px);
-    transition: opacity 950ms ease-out var(--delay), filter 950ms ease-out var(--delay),
+    transition: fill-opacity 950ms ease-out var(--delay),
       visibility 0s linear calc(950ms + var(--delay));
+  }
+  .smp-printed-water text { transition: filter 1050ms ease-out; }
+  .smp-printed-water [data-visible="false"] text {
+    transition: filter 1050ms ease-out, visibility 0s linear 1150ms;
   }
 }
 .smp-printed-water .smp-water-tier-2 text { fill: #3a4f50; }

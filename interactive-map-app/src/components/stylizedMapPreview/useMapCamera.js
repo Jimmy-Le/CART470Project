@@ -219,7 +219,9 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     cancelGesture.current?.();
     svgRef.current?.classList.remove('smp-zooming');
     gestureCamera.current = null;
-    callbacks.current.onNavigationStart(next?.zoom);
+    // flight: a click navigation (not a wheel/drag gesture), with its target.
+    // Original: onNavigationStart(next?.zoom).
+    callbacks.current.onNavigationStart(next?.zoom, { flight: true, id });
     region.current = next?.region ?? null;
     destination.current = id;
     clearTimeout(timer.current);
@@ -255,7 +257,10 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
         if (t < 1) {
           flight.current = requestAnimationFrame(draw);
         } else {
-          svgRef.current?.classList.remove('smp-flying');
+          // One frame later: dropping the class restyles the whole map, so it
+          // is kept out of the frame that commits the arrival.
+          // Original: removed here, in the same frame.
+          requestAnimationFrame(() => svgRef.current?.classList.remove('smp-flying'));
           commitSelection(next);
           setPhase('visible');
           if (!next) callbacks.current.onClickMoveEnd();

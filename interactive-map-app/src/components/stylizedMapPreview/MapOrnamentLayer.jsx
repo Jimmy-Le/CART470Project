@@ -1,5 +1,8 @@
 import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { polygons } from './mapGeometry.js';
+// Tree shapes live in treeShapes.js so the island decoration generator can use them too.
+import { random, fmt, spline, drawBroadleaf, drawConifer } from './treeShapes.js';
+import { scheduleReveal, revealStyle } from './revealWave.js';
 import { forests, hills, landmarks, landNames } from './data/mapOrnaments.js';
 import './riverNames.css';
 import './mapOrnaments.css';
@@ -10,77 +13,6 @@ const TREE_TIERS = [
   { below: .55, reveal: 2.6, size: 2.9 },
   { below: 1, reveal: 4.5, size: 2.2 },
 ];
-
-function random(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const fmt = ([x, y]) => x.toFixed(2) + ' ' + y.toFixed(2);
-
-function spline(points, closed) {
-  const at = i => closed ? points[(i + points.length) % points.length] : points[Math.max(0, Math.min(points.length - 1, i))];
-  const count = closed ? points.length : points.length - 1;
-  let d = 'M' + fmt(points[0]);
-  for (let i = 0; i < count; i++) {
-    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ' C' + fmt(c1) + ' ' + fmt(c2) + ' ' + fmt(p2);
-  }
-  return closed ? d + 'Z' : d;
-}
-
-function drawBroadleaf(x, y, s, rng) {
-  const cx = x + (rng() - .5) * .1 * s;
-  const cy = y - .62 * s;
-  const rx = .34 * s * (.88 + rng() * .24);
-  const ry = .29 * s * (.88 + rng() * .24);
-  const lobes = 6 + Math.floor(rng() * 3);
-  const turn = rng() * Math.PI;
-  const crown = Array.from({ length: lobes }, (_, i) => {
-    const angle = turn + i / lobes * Math.PI * 2 + (rng() - .5) * .45;
-    const reach = 1 + (rng() - .5) * .34;
-    return [cx + Math.cos(angle) * rx * reach, cy + Math.sin(angle) * ry * reach];
-  });
-  const lean = (rng() - .5) * .12 * s;
-  let lines = `M${fmt([cx + lean * .3, cy + ry * .75])} L${fmt([x + lean, y])}`;
-  const marks = 1 + Math.floor(rng() * 2.4);
-  for (let i = 0; i < marks; i++) {
-    const sx = cx + rx * (.18 + rng() * .35);
-    const sy = cy - ry * (.25 - i * .32 - rng() * .1);
-    lines += ` M${fmt([sx, sy])} l${fmt([-.08 * s, .17 * s])}`;
-  }
-  if (rng() < .6) lines += ` M${fmt([x - .15 * s, y])} h${(.3 * s + rng() * .08 * s).toFixed(2)}`;
-  return { fill: spline(crown, true), lines };
-}
-
-function drawConifer(x, y, s, rng) {
-  const tiers = 2 + Math.floor(rng() * 2);
-  const top = [x + (rng() - .5) * .06 * s, y - s];
-  const base = y - .22 * s;
-  const left = [];
-  const right = [];
-  for (let i = 1; i <= tiers; i++) {
-    const ty = top[1] + (base - top[1]) * i / tiers;
-    const half = .3 * s * (i / tiers) * (.85 + rng() * .3);
-    left.push([x - half, ty + (rng() - .5) * .05 * s], [x - half * .45, ty - .02 * s]);
-    right.push([x + half * .45, ty - .02 * s], [x + half, ty + (rng() - .5) * .05 * s]);
-  }
-  left.pop();
-  right.shift();
-  const outline = [top, ...left, ...right.reverse()];
-  const fill = 'M' + outline.map(fmt).join(' L') + 'Z';
-  let lines = `M${fmt([x, base])} L${fmt([x + (rng() - .5) * .06 * s, y])} M${fmt([x + .06 * s, top[1] + .3 * s])} l${fmt([.1 * s, .38 * s])}`;
-  if (rng() < .5) lines += ` M${fmt([x - .12 * s, y])} h${(.26 * s).toFixed(2)}`;
-  return { fill, lines };
-}
 
 function landOf(features, project) {
   return features.flatMap(feature => polygons(feature.geometry).flatMap(polygon => polygon.map(ring => {
@@ -109,7 +41,34 @@ function clearance([x, y], land) {
   return inside ? nearest : -1;
 }
 
-function plantForest(forest, project, land, labels) {
+// Boxes [x0, y0, x1, y1] (map units) kept free of trees: the landmark
+// drawings (symbol extents, scaled by size/10) and the landmark names.
+const SYMBOL_EXTENT = {
+  windmill: [-4.7, -11.1, 4.7, .3], watermill: [-5.7, -7.5, 5.7, 1.5], towers: [-5.7, -9.3, 5.7, .1],
+  ruin: [-5.9, -7, 5.5, .1], village: [-5.5, -6.6, 5.5, .7], manor: [-5.9, -7.2, 5.9, .1],
+};
+function keepOutBoxes(project) {
+  const boxes = landmarks.map(mark => {
+    const [x, y] = project(mark.at);
+    const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
+    return [x + x0 - 1.5, y + y0 - 1.5, x + x1 + 1.5, y + y1 + 1.5];
+  });
+  for (const entry of landNames) {
+    const pts = entry.points.map(project);
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const pad = length * 1.02 * (entry.size ?? 1) / entry.name.length * .8 + 1;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      boxes.push([Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad]);
+    }
+  }
+  return boxes;
+}
+
+// keepOut: boxes from keepOutBoxes, so no tree covers a landmark or its name.
+// Original: plantForest(forest, project, land, labels), without keepOut.
+function plantForest(forest, project, land, labels, keepOut = []) {
   const clumps = forest.clumps.map(clump => ({ center: project(clump.at), radius: clump.radius }));
   const clearings = forest.clearings.map(clearing => ({ center: project(clearing.at), radius: clearing.radius }));
   const rng = random(forest.seed);
@@ -127,6 +86,8 @@ function plantForest(forest, project, land, labels) {
       const size = TREE_TIERS[tier].size * scale;
       if (clearance(point, land) < size * .45) continue;
       if (labels.some(([lx, ly]) => ((point[0] - lx) / 19) ** 2 + ((point[1] - ly) / 5) ** 2 < 1)) continue;
+      if (keepOut.some(([x0, y0, x1, y1]) => point[0] > x0 - size * .4 && point[0] < x1 + size * .4
+        && point[1] > y0 && point[1] - size < y1)) continue;
       const shape = variant < forest.conifers ? drawConifer(point[0], point[1], size, random(seed)) : drawBroadleaf(point[0], point[1], size, random(seed));
       trees.push({ ...shape, at: point, reveal: TREE_TIERS[tier].reveal, delay });
     }
@@ -190,6 +151,44 @@ function Symbols({ prefix }) {
       {[40, 130, 220, 310].map(angle => <g key={angle}>{sail(angle)}</g>)}
       <circle className="smp-ornament-fill" cx="0" cy="-6.4" r=".45" />
     </g>
+    {/* Stone watermill (moulin à eau): mill house with a wheel and a ripple
+        of the race below. Sault-au-Récollet, Terrebonne. */}
+    <g id={prefix + 'watermill'}>
+      <path className="smp-ornament-fill" d="M-4.6 0 V-4 L-1.6 -6.9 L1.4 -4 V0 Z" />
+      <path d="M-4.6 -4 H1.4 M-3.4 0 V-1.8 H-2.2 V0 M-.7 -2.9 H.3 V-2 H-.7 Z M-3.7 -3.1 H-2.8 V-2.3 H-3.7 Z M0 -5.35 V-6.6 H.6 V-4.77" />
+      <circle className="smp-ornament-fill" cx="3.3" cy="-2" r="2.3" />
+      <path d="M3.3 -4.3 V.3 M1 -2 H5.6 M1.67 -3.63 L4.93 -.37 M1.67 -.37 L4.93 -3.63" />
+      <circle className="smp-ornament-fill" cx="3.3" cy="-2" r=".5" />
+      <path d="M-5.6 .9 q1 -.5 2 0 t2 0 t2 0 t2 0 t2 0 t2 0" />
+    </g>
+    {/* Two round stone towers joined by a low wall: the towers of the
+        Sulpicians' Fort de la Montagne. */}
+    <g id={prefix + 'towers'}>
+      <path className="smp-ornament-fill" d="M-4.6 0 V-5 H-1.8 V0 Z M1.8 0 V-5 H4.6 V0 Z M-1.8 0 V-2.6 H1.8 V0 Z" />
+      <path className="smp-ornament-fill" d="M-4.9 -5 L-3.2 -8.4 L-1.5 -5 Z M1.5 -5 L3.2 -8.4 L4.9 -5 Z" />
+      <path d="M-5.6 0 H5.6 M-3.2 -3.7 V-2.7 M3.2 -3.7 V-2.7 M-.5 0 V-1.2 Q0 -1.8 .5 -1.2 V0 M-3.2 -8.4 L-2.6 -5 M3.2 -8.4 L3.8 -5 M-3.2 -8.4 V-9.2 M3.2 -8.4 V-9.2 M-1.8 -2.6 V-3 H-1.1 V-2.6 M-.4 -2.6 V-3 H.4 V-2.6 M1.1 -2.6 V-3 H1.8 V-2.6" />
+    </g>
+    {/* A ruined stone fort: broken wall and the stump of a tower, a few
+        fallen stones. Fort Senneville. */}
+    <g id={prefix + 'ruin'}>
+      <path className="smp-ornament-fill" d="M-5 0 V-3.2 L-4.4 -3.6 L-3.8 -3 L-3.2 -3.5 V-6.4 L-2.6 -6.9 L-2 -6.2 L-1.4 -6.8 L-.9 -5.6 V-2.4 L-.2 -2.9 L.6 -2.1 L1.4 -2.6 L2.2 -1.8 L3 -2.3 L3.6 -1.4 V0 Z" />
+      <path d="M-5.8 0 H4.4 M-3.2 -1.4 H-.9 M-4.3 -2.3 H-3.2 M-2.6 -4.6 H-1.4 M-3.2 -5.6 H-2.2 M.2 -1.1 H1.6 M-2.4 -2.4 V-3.2 Q-2 -3.8 -1.6 -3.2 V-2.4 M4.1 -.4 h.5 M3.9 -.9 l.4 -.2 M5 -.2 l.3 -.3" />
+    </g>
+    {/* A long stone house of the French regime: steep roof, a chimney at
+        each gable, small windows. Maison Le Ber-Le Moyne, Lachine. */}
+    <g id={prefix + 'manor'}>
+      <path className="smp-ornament-fill" d="M-5 0 V-3 L-3.9 -6 H3.9 L5 -3 V0 Z" />
+      <path d="M-5.8 0 H5.8 M-5 -3 H5 M-3.7 -6 V-7.1 H-2.9 V-6 M2.9 -6 V-7.1 H3.7 V-6 M-.5 0 V-1.7 H.5 V0 M-3.9 -2.3 H-3.1 V-1.4 H-3.9 Z M-2.1 -2.3 H-1.3 V-1.4 H-2.1 Z M1.3 -2.3 H2.1 V-1.4 H1.3 Z M3.1 -2.3 H3.9 V-1.4 H3.1 Z M-1.1 -4.6 H-.3 V-3.9 H-1.1 Z M.3 -4.6 H1.1 V-3.9 H.3 Z" />
+    </g>
+    {/* A palisaded Iroquoian village: two longhouse roofs inside a ring of
+        pointed stakes, smoke rising. Hochelaga. */}
+    <g id={prefix + 'village'}>
+      <path d="M-5.4 -2.4 Q0 -4.6 5.4 -2.4" />
+      <path className="smp-ornament-fill" d="M-4.3 -2.3 V-3.1 Q-4.3 -4 -3.3 -4 H-.9 Q.1 -4 .1 -3.1 V-2.3 Z M.7 -2.6 V-3.5 Q.7 -4.5 1.7 -4.5 H3.5 Q4.5 -4.5 4.5 -3.5 V-2.6 Z" />
+      <path d="M-3.3 -4 V-2.3 M-2.1 -4 V-2.3 M-.9 -4 V-2.3 M1.7 -4.5 V-2.6 M2.6 -4.5 V-2.6 M3.5 -4.5 V-2.6 M-1.5 -4.2 q-.35 -.55 0 -1.05 t0 -1 M2.15 -4.7 q.35 -.55 0 -1.05 t0 -1" />
+      <path className="smp-ornament-fill" d="M-5.40 .00L-4.50 .15L-3.60 .28L-2.70 .38L-1.80 .44L-.90 .49L.00 .50L.90 .49L1.80 .44L2.70 .38L3.60 .28L4.50 .15L5.40 .00L5.40 -2.55L4.95 -1.92L4.50 -2.40L4.05 -1.78L3.60 -2.27L3.15 -1.67L2.70 -2.17L2.25 -1.59L1.80 -2.11L1.35 -1.53L.90 -2.06L.45 -1.50L.00 -2.05L-.45 -1.50L-.90 -2.06L-1.35 -1.53L-1.80 -2.11L-2.25 -1.59L-2.70 -2.17L-3.15 -1.67L-3.60 -2.27L-4.05 -1.78L-4.50 -2.40L-4.95 -1.92L-5.40 -2.55Z" />
+      <path d="M-4.50 .15V-2.40M-3.60 .28V-2.27M-2.70 .38V-2.17M-1.80 .44V-2.11M-.90 .49V-2.06M.00 .50V-2.05M.90 .49V-2.06M1.80 .44V-2.11M2.70 .38V-2.17M3.60 .28V-2.27M4.50 .15V-2.40" />
+    </g>
   </defs>;
 }
 
@@ -208,13 +207,14 @@ function InkName({ id, name, points, size, tier, visible, project, index }) {
 }
 
 // Coast waterlines moved to WatercolorShorelines.jsx (one shared mask, culled, hidden while moving).
-export default function MapOrnamentLayer({ project, zoom, islands, features, selectedId }) {
+// view: [x, y, halfWidth] of the visible map in map units (see revealWave.js).
+export default function MapOrnamentLayer({ project, zoom, islands, features, selectedId, view = [700, 450, 700] }) {
   const prefix = useId().replaceAll(':', '') + '-';
   const art = useMemo(() => {
     const land = landOf(features, project);
     const labels = features.map(({ properties: { referenceLon, referenceLat } }) => Number.isFinite(referenceLon) && Number.isFinite(referenceLat) ? project([referenceLon, referenceLat]) : null).filter(Boolean);
     return {
-      trees: forests.flatMap(forest => plantForest(forest, project, land, labels)).sort((a, b) => a.at[1] - b.at[1]),
+      trees: forests.flatMap(forest => plantForest(forest, project, land, labels, keepOutBoxes(project))).sort((a, b) => a.at[1] - b.at[1]),
       hills: hills.map((hill, i) => {
         const at = project(hill.at);
         return { id: hill.id, at, ...drawHill(hill, at, 97 + i) };
@@ -235,15 +235,20 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
   // Original: data-visible={shown(...)} in the JSX, rebuilt when it changed.
   const layerRef = useRef(null);
   const marks = useMemo(() => [...art.trees, ...art.landmarks, ...art.names], [art]);
-  const visibility = marks.map(mark => String(shown(mark.at, mark.reveal)));
+  // A mark with focus: false shows by zoom only, not because its island is
+  // selected (the landmark names, unreadably small at Montréal's view).
+  const visibility = marks.map(mark => String(mark.focus === false
+    ? zoom >= mark.reveal : shown(mark.at, mark.reveal)));
   const visibilityKey = visibility.join();
-  useLayoutEffect(() => {
-    const elements = layerRef.current?.querySelectorAll('[data-reveal]') ?? [];
-    for (const element of elements) {
-      const value = visibility[element.dataset.reveal];
-      if (element.getAttribute('data-visible') !== value) element.setAttribute('data-visible', value);
-    }
-  }, [visibilityKey, marks]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Applied on the next frame; appearing marks start in a wave from the centre
+  // of the view (revealWave.js). Original: written at once, with each tree's
+  // fixed random delay, in the same frame as the camera's arrival.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useLayoutEffect(() => scheduleReveal(layerRef.current, visibility,
+    (element, index) => revealStyle(element, marks[index].at, viewRef.current, +index, '--delay'),
+    element => { element.style.transition = ''; }),
+  [visibilityKey, marks]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const treeCount = art.trees.length;
   const nameStart = treeCount + art.landmarks.length;

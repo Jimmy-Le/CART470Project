@@ -383,8 +383,12 @@
    the camera stops. */
 .smp-zooming .smp-land,
 .smp-zooming .smp-engraving path,
+.smp-zooming .smp-ornaments path,
+.smp-zooming .smp-ornaments use,
 .smp-flying .smp-land,
-.smp-flying .smp-engraving path {
+.smp-flying .smp-engraving path,
+.smp-flying .smp-ornaments path,
+.smp-flying .smp-ornaments use {
   shape-rendering: optimizeSpeed;
 }
 
