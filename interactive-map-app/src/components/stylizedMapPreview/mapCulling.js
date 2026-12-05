@@ -106,6 +106,7 @@ export function createWaterCulling(svg, camera, bounds) {
     });
   }
   const transitioning = new Set();
+  let pending = 0;
   function transition(event) {
     if ((event.target !== svg && event.target !== camera) || event.propertyName !== 'transform') return;
     if (event.type === 'transitionrun') {
@@ -144,8 +145,28 @@ export function createWaterCulling(svg, camera, bounds) {
   return {
     showAll,
     expand,
-    setPaused(value) { paused = value; update(); },
+    // Culling again after the camera stops waits two frames, so the frame
+    // that shows the arrival (new labels, drawings starting) is not also made
+    // to measure the whole map (about 30 ms of layout). Pausing stays
+    // immediate so all the water is there before the camera moves.
+    // Original: setPaused(value) { paused = value; update(); }
+    setPaused(value) {
+      paused = value;
+      cancelAnimationFrame(pending);
+      pending = 0;
+      if (value) {
+        update();
+        return;
+      }
+      pending = requestAnimationFrame(() => {
+        pending = requestAnimationFrame(() => {
+          pending = 0;
+          update();
+        });
+      });
+    },
     destroy() {
+      cancelAnimationFrame(pending);
       observer.disconnect();
       for (const type of ['transitionrun', 'transitionend', 'transitioncancel']) svg.removeEventListener(type, transition);
       window.removeEventListener('resize', update);

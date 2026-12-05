@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { polygons } from './mapGeometry.js';
 import { forests, hills, landmarks, landNames } from './data/mapOrnaments.js';
 import './riverNames.css';
@@ -193,9 +193,11 @@ function Symbols({ prefix }) {
   </defs>;
 }
 
-function InkName({ id, name, points, size, tier, visible, project }) {
+function InkName({ id, name, points, size, tier, visible, project, index }) {
   const { path, length } = curve(points.map(project));
-  return <g className={'smp-land-name smp-land-name--' + tier} data-visible={visible}>
+  // `visible` is only the starting value; later changes are written by
+  // MapOrnamentLayer's layout effect without re-rendering this name.
+  return <g className={'smp-land-name smp-land-name--' + tier} data-reveal={index} data-visible={visible}>
     <defs><path id={id} d={path} /></defs>
     <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
       <textPath href={'#' + id} startOffset="50%" textLength={length * .89} lengthAdjust="spacing">
@@ -224,28 +226,43 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
   const focus = islands.find(island => island.id === selectedId)?.bounds;
   const shown = ([x, y], reveal) => zoom >= reveal ||
     Boolean(focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4);
-  // The zoom only decides which marks are shown. Rebuild the ~160 marks only
-  // when that set changes, not at the end of every zoom (about 9 ms each time).
-  // Original: the marks below were rebuilt on every render.
-  const visibilityKey = [...art.trees, ...art.landmarks, ...art.names]
-    .map(mark => (shown(mark.at, mark.reveal) ? 1 : 0)).join('');
+  // The marks are built once; only their data-visible flag changes with the
+  // zoom and the selection, and it is written straight to the DOM here. When
+  // an island was reached, React used to rebuild all ~160 marks just to flip
+  // that flag, in the same frame the drawings started to appear (a visible
+  // hitch). The CSS transitions are the same, so the drawings appear as before.
+  // The JSX only carries the starting values (the memo keeps them unchanged).
+  // Original: data-visible={shown(...)} in the JSX, rebuilt when it changed.
+  const layerRef = useRef(null);
+  const marks = useMemo(() => [...art.trees, ...art.landmarks, ...art.names], [art]);
+  const visibility = marks.map(mark => String(shown(mark.at, mark.reveal)));
+  const visibilityKey = visibility.join();
+  useLayoutEffect(() => {
+    const elements = layerRef.current?.querySelectorAll('[data-reveal]') ?? [];
+    for (const element of elements) {
+      const value = visibility[element.dataset.reveal];
+      if (element.getAttribute('data-visible') !== value) element.setAttribute('data-visible', value);
+    }
+  }, [visibilityKey, marks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // `shown` gives the same answers whenever visibilityKey is the same.
-  return useMemo(() => <g className="smp-ornaments" pointerEvents="none" aria-hidden="true">
+  const treeCount = art.trees.length;
+  const nameStart = treeCount + art.landmarks.length;
+  return useMemo(() => <g ref={layerRef} className="smp-ornaments" pointerEvents="none" aria-hidden="true">
     <Symbols prefix={prefix} />
     {art.hills.map(({ id, fill, lines }) => <g key={id} className="smp-ornament smp-hill" data-visible="true" strokeWidth={INK * 1.1}>
       <path className="smp-ornament-fill" d={fill} />
       <path d={lines} />
     </g>)}
     {art.trees.map((tree, i) => <g key={i} className="smp-ornament smp-tree" strokeWidth={INK}
-      data-visible={shown(tree.at, tree.reveal)} style={{ '--delay': tree.delay + 'ms' }}>
+      data-reveal={i} data-visible={visibility[i]} style={{ '--delay': tree.delay + 'ms' }}>
       <path className="smp-ornament-fill" d={tree.fill} />
       <path d={tree.lines} />
     </g>)}
-    {art.landmarks.map(({ id, symbol, at, size, reveal }) => <use key={id} href={'#' + prefix + symbol}
-      className="smp-ornament smp-landmark" data-visible={shown(at, reveal)} strokeWidth={INK * 10 / size}
+    {art.landmarks.map(({ id, symbol, at, size }, i) => <use key={id} href={'#' + prefix + symbol}
+      className="smp-ornament smp-landmark" data-reveal={treeCount + i}
+      data-visible={visibility[treeCount + i]} strokeWidth={INK * 10 / size}
       transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />)}
     {art.names.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry}
-      visible={shown(entry.at, entry.reveal)} project={project} />)}
-  </g>, [art, visibilityKey, prefix, project]); // eslint-disable-line react-hooks/exhaustive-deps
+      index={nameStart + i} visible={visibility[nameStart + i]} project={project} />)}
+  </g>, [art, prefix, project, treeCount, nameStart]); // eslint-disable-line react-hooks/exhaustive-deps
 }

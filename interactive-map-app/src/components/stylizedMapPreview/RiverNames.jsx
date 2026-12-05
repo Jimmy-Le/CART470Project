@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import './riverNames.css';
 
 // The full inscription occupies the same geographic reach at every zoom.
@@ -29,12 +29,22 @@ export default function RiverNames({ project, zoom }) {
     return { ...waterway, path, length };
   }), [project]);
 
-  // The zoom only decides which names are shown, so rebuild the lettering
-  // only when that changes. Original: rebuilt on every render.
-  const visibilityKey = reaches.map(({ reveal }) => (zoom >= reveal ? 1 : 0)).join('');
-  return useMemo(() => <g className="smp-printed-water" pointerEvents="none" aria-hidden="true">
-    {reaches.map(({ name, path, length, reveal, size = 1, tier = 1 }, i) =>
-      <g key={i} className={'smp-water-tier-' + tier} data-visible={zoom >= reveal}>
+  // The lettering is built once; which names show is written straight to
+  // their data-visible flag, so a name appearing no longer re-renders the
+  // others. Original: data-visible={zoom >= reveal} in the JSX.
+  const layerRef = useRef(null);
+  const visibility = reaches.map(({ reveal }) => String(zoom >= reveal));
+  const visibilityKey = visibility.join();
+  useLayoutEffect(() => {
+    for (const element of layerRef.current?.querySelectorAll('[data-reveal]') ?? []) {
+      const value = visibility[element.dataset.reveal];
+      if (element.getAttribute('data-visible') !== value) element.setAttribute('data-visible', value);
+    }
+  }, [visibilityKey, reaches]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => <g ref={layerRef} className="smp-printed-water" pointerEvents="none" aria-hidden="true">
+    {reaches.map(({ name, path, length, size = 1, tier = 1 }, i) =>
+      <g key={i} className={'smp-water-tier-' + tier} data-reveal={i}
+        data-visible={visibility[i]}>
         <defs><path id={prefix+i} d={path}/></defs>
         <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
           <textPath href={'#'+prefix+i} startOffset="50%" textLength={length*.89} lengthAdjust="spacing">
@@ -43,5 +53,5 @@ export default function RiverNames({ project, zoom }) {
         </text>
       </g>
     )}
-  </g>, [reaches, visibilityKey, prefix]); // eslint-disable-line react-hooks/exhaustive-deps
+  </g>, [reaches, prefix]); // eslint-disable-line react-hooks/exhaustive-deps
 }

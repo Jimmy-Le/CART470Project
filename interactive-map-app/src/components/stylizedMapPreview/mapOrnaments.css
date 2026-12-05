@@ -1,10 +1,15 @@
 .smp-ornaments { fill: none; stroke: #4b4338; stroke-linecap: round; stroke-linejoin: round; }
 .smp-ornament-fill { fill: #e4dac1; }
 
-.smp-ornament { --smp-ink-length: 8; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; opacity: 0; }
+/* The fade uses stroke-opacity, not opacity: each drawing fading in with
+   opacity was painted through its own offscreen layer, ~160 at once when an
+   island is reached. The fill already fades with fill-opacity, so it looks
+   the same. Original: opacity: 0 here, opacity: 1 when visible, and opacity
+   in the transitions below. */
+.smp-ornament { --smp-ink-length: 8; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; stroke-opacity: 0; }
 .smp-landmark { --smp-ink-length: 40; }
 .smp-hill { --smp-ink-length: 70; }
-.smp-ornament[data-visible="true"] { stroke-dashoffset: 0; fill-opacity: 1; opacity: 1; }
+.smp-ornament[data-visible="true"] { stroke-dashoffset: 0; fill-opacity: 1; stroke-opacity: 1; }
 /* Faded-out ornaments and names are skipped entirely instead of being
    painted at opacity 0 on every map frame. */
 .smp-ornament:not([data-visible="true"]) { visibility: hidden; }
@@ -15,8 +20,8 @@
 .smp-land-name[data-visible="false"] tspan { opacity: 0; visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .smp-ornament { transition: stroke-dashoffset 1200ms ease-out var(--delay, 0ms), fill-opacity 600ms ease-out calc(var(--delay, 0ms) + 350ms), opacity 250ms ease-out var(--delay, 0ms); }
-  .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 500ms ease-in, fill-opacity 400ms ease-in, opacity 500ms ease-in 150ms, visibility 0s linear 650ms; }
+  .smp-ornament { transition: stroke-dashoffset 1200ms ease-out var(--delay, 0ms), fill-opacity 600ms ease-out calc(var(--delay, 0ms) + 350ms), stroke-opacity 250ms ease-out var(--delay, 0ms); }
+  .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 500ms ease-in, fill-opacity 400ms ease-in, stroke-opacity 500ms ease-in 150ms, visibility 0s linear 650ms; }
   .smp-land-name tspan { transition: opacity 950ms ease-out var(--delay), filter 950ms ease-out var(--delay); }
   .smp-land-name[data-visible="false"] tspan { filter: blur(2.4px); transition: opacity 950ms ease-out var(--delay), filter 950ms ease-out var(--delay), visibility 0s linear calc(950ms + var(--delay)); }
 }
