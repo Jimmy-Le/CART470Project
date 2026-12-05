@@ -40,16 +40,30 @@ const WINDOW = { inner: 64, outer: 84, from: BEARING - PITCH / 2, to: BEARING + 
 // decides which islands each level names.
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 const TIER_PITCH = 18;
-const TIER_RING = { inner: 44, outer: 60 };
+// The detail ring sits on top of the page dial: its outer edge (65) overlaps
+// the page dial's inner edge (62) and the reading window's inner rim (64), with
+// a soft shadow under it. Original: outer 60, beside the page dial.
+const TIER_RING = { inner: 44, outer: 65 };
+// Numerals stay where they were, centred in the original 44-60 band.
+const TIER_LABEL_RADIUS = 52;
 // The needle stops just short of the numerals so it never covers them.
 const NEEDLE = TIER_RING.inner - 2;
 // Outermost ring: the chart's era (eras.js), around the page dial.
 // The dial grew from 100 to VIEW units (and the CSS size with it), so the
 // page dial and the detail ring keep their size on screen.
 // Original: VIEW = 100, no era ring.
-const ERA_RING = { inner: 100, outer: 118 };
-const ERA_PITCH = 30;
-const ERA_LABEL_RADIUS = (ERA_RING.inner + ERA_RING.outer) / 2;
+// The era ring lies under the page dial, the way the page dial lies under
+// the detail ring: its inner edge (94) is tucked beneath the page dial (r 98),
+// which casts a shadow onto it. The visible band (98-112) is narrow enough
+// that era names sit centred with even space above and below.
+// Original: inner 100, outer 118, beside the page dial.
+const ERA_RING = { inner: 94, outer: 112 };
+// Wide enough that "Nouvelle-France" (about 30 deg at this radius) sits
+// inside the reading window with room to spare. Original: 30.
+const ERA_PITCH = 40;
+// Centred between the page dial's edge (98) and the era ring's inner
+// hairline (outer - 2.2). Original: (inner + outer) / 2 = 109.
+const ERA_LABEL_RADIUS = (98 + ERA_RING.outer - 2.2) / 2;
 const VIEW = 122;
 
 function angleAt(element, event) {
@@ -78,7 +92,8 @@ function ChartFrame({ dialRef }) {
       <defs>
         <mask id="smp-frame-mask" maskUnits="userSpaceOnUse">
           <rect width={width} height={height} fill="#fff" />
-          <circle cx={width} cy={height} r={dial * .98 + 5} fill="#000" />
+          {/* Follows the era ring's outer edge. Original: r = dial * .98 + 5. */}
+          <circle cx={width} cy={height} r={dial * (ERA_RING.outer + 1.6) / VIEW + 5} fill="#000" />
         </mask>
       </defs>
       <g mask="url(#smp-frame-mask)">
@@ -165,6 +180,8 @@ function TierRing({ tier, onTier }) {
       event.stopPropagation();
       set(tier + keys[event.key]);
     }}>
+    {/* Shadow cast on the page dial by the raised ring. */}
+    <circle r={TIER_RING.outer + .4} className="smp-tier-shadow" />
     <g className="smp-tier-band" style={{ transform: 'rotate(' + rotation + 'deg)' }}>
       <path className="smp-tier-paper" d={sector(TIER_RING.inner, TIER_RING.outer, 0, 180) + sector(TIER_RING.inner, TIER_RING.outer, 180, 360)} />
       <circle r={TIER_RING.inner} className="smp-dial-line smp-dial-line--fine" />
@@ -179,7 +196,7 @@ function TierRing({ tier, onTier }) {
           <path className="smp-dial-hit" d={sector(TIER_RING.inner, TIER_RING.outer, -TIER_PITCH / 2, TIER_PITCH / 2)} />
           <path className="smp-dial-divider" transform={'rotate(' + (-TIER_PITCH / 2) + ')'} d={'M' + TIER_RING.inner + ' 0H' + (TIER_RING.outer - 1.8)} />
           {/* Upright for the dial's visible quarter (bearings 180-270). */}
-          <text className="smp-tier-label" transform={'translate(' + (TIER_RING.inner + TIER_RING.outer) / 2 + ' 0) rotate(90)'}>{numeral}</text>
+          <text className="smp-tier-label" transform={'translate(' + TIER_LABEL_RADIUS + ' 0) rotate(90)'}>{numeral}</text>
         </g>;
       })}
     </g>
@@ -392,6 +409,10 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
       <defs aria-hidden="true">
         <path id="smp-dial-label-arc" d={arc(LABEL_RADIUS, BEARING - PITCH, BEARING + PITCH)} />
       </defs>
+      {/* Drawn first so the page dial lies on top of it. */}
+      <EraRing era={era} onEra={onEra} />
+      {/* Shadow the page dial casts onto the era ring. */}
+      <circle r="98.4" className="smp-tier-shadow" aria-hidden="true" />
       <g className="smp-dial-face" aria-hidden="true">
         <circle r="98" className="smp-dial-paper" />
         <circle r="97" className="smp-dial-line" />
@@ -440,7 +461,6 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
           d={sector(WINDOW.inner + 1.6, WINDOW.outer - 1.6, WINDOW.from + 1.4, WINDOW.to - 1.4)} />
       </g>
       <TierRing tier={detailTier} onTier={onDetailTier} />
-      <EraRing era={era} onEra={onEra} />
       {/* One pointer at the outer edge for all three rings.
           Original: d="M99 0l5 -3.2v6.4Z", at the page dial's edge. */}
       <path className="smp-dial-pointer" aria-hidden="true" transform={'rotate(' + BEARING + ')'} d={'M' + (ERA_RING.outer + 1) + ' 0l5 -3.2v6.4Z'} />

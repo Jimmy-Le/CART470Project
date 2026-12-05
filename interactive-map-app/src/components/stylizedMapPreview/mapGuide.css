@@ -27,7 +27,8 @@
   top: clamp(16px, 5vh, 56px);
   left: clamp(16px, 4.5vw, 88px);
   width: clamp(280px, 23vw, 420px);
-  aspect-ratio: 440 / 214;
+  /* Taller to hold the dial key under the hint. Original: 440 / 214. */
+  aspect-ratio: 440 / 300;
   container-type: inline-size;
   pointer-events: none;
   color: var(--mg-ink);
@@ -44,7 +45,8 @@
 
 .mg-text {
   position: absolute;
-  inset: 15% 8% 14%;
+  /* Original: 15% 8% 14%, before the dial key. */
+  inset: 10.5% 8% 9%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -72,7 +74,30 @@
 .mg-word { white-space: nowrap; }
 .mg-letter { display: inline-block; padding-top: .2em; margin-top: -.2em; }
 
+/* Key to the compass dial, under the hint, set like the "explication"
+   table of an old chart: a small-caps heading between rules, then term,
+   dot leaders and meaning on each line. */
+.mg-legend { width: 80%; margin-top: 4.6cqw; }
+.mg-legend-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2cqw;
+  font: 400 2.7cqw/1.4 'Map Guide Fell', Georgia, serif;
+  text-transform: uppercase;
+  letter-spacing: .26em !important;
+  opacity: .7;
+}
+.mg-legend-rule { flex: 0 0 4cqw; border-top: 1px solid currentColor; opacity: .7; }
+.mg-legend-list { margin: 1.8cqw 0 0; }
+.mg-legend-row { display: flex; align-items: baseline; gap: 1.2cqw; line-height: 1.35; }
+.mg-legend-row dt { font: italic 500 4cqw 'Map Guide Garamond', Palatino, Georgia, serif; white-space: nowrap; }
+.mg-legend-row dd { margin: 0; font: 400 3.5cqw 'Map Guide Fell', Georgia, serif; white-space: nowrap; }
+.mg-legend-leader { flex: 1; min-width: 3cqw; overflow: hidden; white-space: nowrap; font: 400 3.2cqw 'Map Guide Fell', Georgia, serif; opacity: .45; }
+.mg-legend-leader::before { content: '. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .'; }
+
 @media (prefers-reduced-motion: no-preference) {
+  .mg-legend { animation: mg-ink 700ms ease-out 1500ms backwards; }
   /* Frame inks in first, then the lettering surfaces letter by letter. */
   .mg-frame { animation: mg-ink 700ms ease-out 150ms backwards; }
   .mg-rule, .mg-kicker-rule { animation: mg-ink 500ms ease-out 700ms backwards; }

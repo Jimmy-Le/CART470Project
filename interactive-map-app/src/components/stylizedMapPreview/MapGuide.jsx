@@ -17,6 +17,14 @@ import './mapGuide.css';
 const KICKER = 'Carte des îles';
 const TITLE = 'Archipel d’Hochelaga';
 const HINT = 'Choisissez une île à explorer';
+// Key to the compass dial (ChartMarginalia.jsx), outer ring to inner, set
+// like the "explication" table of an old chart: term, dot leaders, meaning.
+const LEGEND_TITLE = 'Explication du cadran';
+const LEGEND = [
+  { term: 'Couronne', meaning: 'l’époque' },
+  { term: 'Cercle', meaning: 'les pages' },
+  { term: 'Chiffres I – V', meaning: 'le détail des noms' },
+];
 
 export default function MapGuide({ dismissed = false }) {
   // Stays mounted while it fades out; unmounted once hidden so the ink
@@ -25,7 +33,8 @@ export default function MapGuide({ dismissed = false }) {
   if (!dismissed && !mounted) setMounted(true);
   if (!mounted) return null;
   return (
-    <aside className={'mg-cartouche' + (dismissed ? ' is-leaving' : '')} aria-label={`${TITLE}. ${HINT}.`}
+    <aside className={'mg-cartouche' + (dismissed ? ' is-leaving' : '')}
+      aria-label={`${TITLE}. ${HINT}. ${LEGEND_TITLE} : ` + LEGEND.map(entry => entry.term + ', ' + entry.meaning).join(' ; ') + '.'}
       aria-hidden={dismissed || undefined}
       onAnimationEnd={event => {
         if (dismissed && event.target === event.currentTarget) setMounted(false);
@@ -40,6 +49,18 @@ export default function MapGuide({ dismissed = false }) {
         <h2 className="mg-title"><Lettering text={TITLE} /></h2>
         <span className="mg-rule" aria-hidden="true" />
         <p className="mg-hint"><Lettering text={HINT} /></p>
+        <div className="mg-legend">
+          <p className="mg-legend-title">
+            <span className="mg-legend-rule" />{LEGEND_TITLE}<span className="mg-legend-rule" />
+          </p>
+          <dl className="mg-legend-list">
+            {LEGEND.map(entry => <div key={entry.term} className="mg-legend-row">
+              <dt>{entry.term}</dt>
+              <span className="mg-legend-leader" aria-hidden="true" />
+              <dd>{entry.meaning}</dd>
+            </div>)}
+          </dl>
+        </div>
       </div>
     </aside>
   );
@@ -47,7 +68,8 @@ export default function MapGuide({ dismissed = false }) {
 
 // Frame geometry (viewBox units). Corners are cut by quarter circles centred
 // on the outer corners, so every rule stays concentric like an engraving.
-const W = 440, H = 214, X0 = 10, Y0 = 10, X1 = W - 10, Y1 = H - 10, R = 16;
+// Taller than before to hold the dial key. Original: H = 214.
+const W = 440, H = 300, X0 = 10, Y0 = 10, X1 = W - 10, Y1 = H - 10, R = 16;
 
 function notched(inset) {
   const radius = R + inset;
