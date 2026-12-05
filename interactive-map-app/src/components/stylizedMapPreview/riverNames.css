@@ -17,13 +17,14 @@
   .smp-printed-water tspan {
     transition: fill-opacity 950ms ease-out var(--delay);
   }
+  /* Quick fade-out, before the camera flies (see mapOrnaments.css).
+     Original: 950 ms per letter. */
   .smp-printed-water [data-visible="false"] tspan {
-    transition: fill-opacity 950ms ease-out var(--delay),
-      visibility 0s linear calc(950ms + var(--delay));
+    transition: fill-opacity 280ms ease-out, visibility 0s linear 300ms;
   }
   .smp-printed-water text { transition: filter 1050ms ease-out; }
   .smp-printed-water [data-visible="false"] text {
-    transition: filter 1050ms ease-out, visibility 0s linear 1150ms;
+    transition: filter 280ms ease-out, visibility 0s linear 300ms;
   }
 }
 .smp-printed-water .smp-water-tier-2 text { fill: #3a4f50; }

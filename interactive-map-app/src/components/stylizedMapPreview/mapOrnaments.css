@@ -36,12 +36,19 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .smp-ornament { transition: stroke-dashoffset 1200ms ease-out var(--delay, 0ms), fill-opacity 600ms ease-out calc(var(--delay, 0ms) + 350ms), stroke-opacity 250ms ease-out var(--delay, 0ms); }
-  .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 500ms ease-in, fill-opacity 400ms ease-in, stroke-opacity 500ms ease-in 150ms, visibility 0s linear 650ms; }
+  /* Fading out is quick and front-loaded: it plays in the moment before the
+     camera starts to fly (about 0.2 s), where it can be seen. The old slow
+     ease-in fade mostly happened while the camera was already zooming away,
+     so the drawings seemed to vanish at once.
+     Original: stroke-dashoffset 500ms ease-in, fill-opacity 400ms ease-in,
+     stroke-opacity 500ms ease-in 150ms, visibility 0s linear 650ms. */
+  .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 300ms ease-out, fill-opacity 220ms ease-out, stroke-opacity 260ms ease-out, visibility 0s linear 300ms; }
   .smp-decor > g { transition: stroke-opacity 500ms ease-out var(--row-delay, 0ms), fill-opacity 600ms ease-out calc(var(--row-delay, 0ms) + 150ms); }
-  .smp-decor:not([data-visible="true"]) > g { transition: stroke-opacity 400ms ease-in, fill-opacity 300ms ease-in; }
-  .smp-decor:not([data-visible="true"]) { transition: visibility 0s linear 450ms; }
+  .smp-decor:not([data-visible="true"]) > g { transition: stroke-opacity 260ms ease-out, fill-opacity 220ms ease-out; }
+  .smp-decor:not([data-visible="true"]) { transition: visibility 0s linear 300ms; }
   .smp-land-name tspan { transition: fill-opacity 950ms ease-out var(--delay); }
-  .smp-land-name[data-visible="false"] tspan { transition: fill-opacity 950ms ease-out var(--delay), visibility 0s linear calc(950ms + var(--delay)); }
+  /* Names fade out quickly too (same reason). Original: 950 ms per letter. */
+  .smp-land-name[data-visible="false"] tspan { transition: fill-opacity 280ms ease-out, visibility 0s linear 300ms; }
   .smp-land-name text { transition: filter 1050ms ease-out; }
-  .smp-land-name[data-visible="false"] text { transition: filter 1050ms ease-out, visibility 0s linear 1150ms; }
+  .smp-land-name[data-visible="false"] text { transition: filter 280ms ease-out, visibility 0s linear 300ms; }
 }
