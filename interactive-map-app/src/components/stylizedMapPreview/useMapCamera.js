@@ -81,7 +81,9 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     function zoomAt(from, to, factor, easeWheel = false) {
       clearTimeout(timer.current);
       cancelAnimationFrame(flight.current);
-      if (!svg.classList.contains("smp-zooming")) callbacks.current.onNavigationStart();
+      // A pan or a zoom-in only needs the water just around the view; a zoom-out
+      // may reveal much more (see mapCulling.js, expand).
+      if (!svg.classList.contains("smp-zooming")) callbacks.current.onNavigationStart(undefined, { nearby: factor >= 1 });
       let prev = gestureCamera.current;
       if (!prev) {
         const matrix = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
@@ -197,8 +199,12 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     const nearby = Math.abs(Math.log2(ratio)) < .22 &&
       Math.hypot(shiftX / width, shiftY / height) < .10;
     const gentleFocus = nearby && id === 'montreal';
+    // Leaving a selected island for the overview always animates, even when
+    // the two views are close (Montréal's view is almost the overview).
+    // Original: such a return counted as "quiet" and jumped straight there.
+    const gentleReturn = nearby && !next && Boolean(destination.current);
     const switchingIsland = Boolean(id && destination.current && id !== destination.current);
-    const quiet = nearby && !gentleFocus && !switchingIsland;
+    const quiet = nearby && !gentleFocus && !gentleReturn && !switchingIsland;
     if (gentleFocus) next = { ...next, gentleFocus: true };
     const nextArrival = switchingIsland ? 'island' : quiet ? 'quiet' : !next || ratio < .8 ? 'overview' : 'island';
     function commitSelection(camera) {
@@ -232,7 +238,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       setPhase('hidden');
       const element = cameraRef.current;
       const start = new DOMMatrix(getComputedStyle(element).transform);
-      const duration = gentleFocus ? 320 : 850;
+      const duration = gentleFocus || gentleReturn ? 320 : 850;
       let started;
       function draw(time) {
         started ??= time;

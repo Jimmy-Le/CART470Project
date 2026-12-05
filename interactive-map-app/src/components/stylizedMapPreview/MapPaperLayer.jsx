@@ -62,8 +62,11 @@ export default function MapPaperLayer({ width, height, controllerRef }) {
         pattern.setAttribute('width', size);
         pattern.setAttribute('height', size);
       }
-      const weight = offset ? fraction : 1 - fraction;
-      paints.current[slot].style.setProperty('--smp-paper-weight', String(Math.sqrt(weight)));
+      const weight = String(Math.sqrt(offset ? fraction : 1 - fraction));
+      // Only write when it changes: a pan keeps the zoom, and rewriting the
+      // property every frame made the browser repaint the whole paper.
+      const paint = paints.current[slot];
+      if (paint.style.getPropertyValue('--smp-paper-weight') !== weight) paint.style.setProperty('--smp-paper-weight', weight);
     }
   }
   useImperativeHandle(controllerRef, () => ({ updateZoom }), []);

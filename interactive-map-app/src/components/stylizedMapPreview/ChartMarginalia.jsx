@@ -33,6 +33,17 @@ function sector(inner, outer, from, to) {
 }
 const WINDOW = { inner: 64, outer: 84, from: BEARING - PITCH / 2, to: BEARING + PITCH / 2 };
 
+// Inner ring: level of detail for island names, I (largest islands) to V
+// (every island). It turns inside the page dial, around the compass rose, and
+// the rose's long needle points at the chosen numeral. IslandLabelLayer.jsx
+// decides which islands each level names.
+const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
+const TIER_PITCH = 18;
+const TIER_RING = { inner: 44, outer: 60 };
+// The needle stops just short of the numerals so it never covers them.
+const NEEDLE = TIER_RING.inner - 2;
+const VIEW = 100;
+
 function angleAt(element, event) {
   const box = element.getBoundingClientRect();
   return Math.atan2(event.clientY - box.bottom, event.clientX - box.right) * 180 / Math.PI;
@@ -70,7 +81,106 @@ function ChartFrame({ dialRef }) {
   </svg>;
 }
 
-export function ChartMargins() {
+// Turns the inner ring: drag it, click a numeral, scroll over it, or use the
+// arrow keys once it has focus. Its gestures never reach the page dial.
+function TierRing({ tier, onTier }) {
+  const ringRef = useRef(null);
+  const gesture = useRef(null);
+  const wheel = useRef({ travel: 0, time: 0, rest: 0 });
+  const [drag, setDrag] = useState(0);
+  const set = value => onTier?.(Math.max(1, Math.min(ROMAN.length, value)));
+
+  useEffect(() => {
+    const ring = ringRef.current;
+    function onWheel(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      const now = performance.now();
+      const state = wheel.current;
+      if (now - state.time > 260) state.travel = 0;
+      state.time = now;
+      if (now < state.rest) return;
+      state.travel += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
+      if (Math.abs(state.travel) >= 50) {
+        set(tier + Math.sign(state.travel));
+        state.travel = 0;
+        state.rest = now + 280;
+      }
+    }
+    ring.addEventListener('wheel', onWheel, { passive: false });
+    return () => ring.removeEventListener('wheel', onWheel);
+  });
+
+  function down(event) {
+    event.stopPropagation();
+    if (!event.isPrimary || event.button !== 0) return;
+    const svg = ringRef.current.ownerSVGElement;
+    const angle = angleAt(svg, event);
+    gesture.current = { last: angle, turned: 0, x: event.clientX, y: event.clientY, moved: false, target: event.target };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  function move(event) {
+    event.stopPropagation();
+    const state = gesture.current;
+    if (!state) return;
+    const angle = angleAt(ringRef.current.ownerSVGElement, event);
+    state.turned += mod(angle - state.last + 180, 360) - 180;
+    state.last = angle;
+    if (Math.hypot(event.clientX - state.x, event.clientY - state.y) > 6) state.moved = true;
+    if (state.moved) setDrag(state.turned);
+  }
+  function up(event) {
+    event.stopPropagation();
+    const state = gesture.current;
+    if (!state) return;
+    gesture.current = null;
+    setDrag(0);
+    if (event.type !== 'pointerup') return;
+    if (state.moved) {
+      const steps = Math.round(-state.turned / TIER_PITCH);
+      if (steps) set(tier + steps);
+      return;
+    }
+    const target = state.target.closest?.('[data-tier]');
+    if (target) set(Number(target.dataset.tier));
+  }
+
+  const rotation = -TIER_PITCH * (tier - 1) + drag;
+  return <g ref={ringRef} className={'smp-tier-ring' + (drag ? ' is-turning' : '')}
+    role="slider" tabIndex={0} aria-label="Niveau de détail des noms d'îles"
+    aria-valuemin={1} aria-valuemax={ROMAN.length} aria-valuenow={tier} aria-valuetext={'Niveau ' + ROMAN[tier - 1]}
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+    onKeyDown={event => {
+      const keys = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
+      if (!keys[event.key]) return;
+      event.preventDefault();
+      event.stopPropagation();
+      set(tier + keys[event.key]);
+    }}>
+    <g className="smp-tier-band" style={{ transform: 'rotate(' + rotation + 'deg)' }}>
+      <path className="smp-tier-paper" d={sector(TIER_RING.inner, TIER_RING.outer, 0, 180) + sector(TIER_RING.inner, TIER_RING.outer, 180, 360)} />
+      <circle r={TIER_RING.inner} className="smp-dial-line smp-dial-line--fine" />
+      <circle r={TIER_RING.outer} className="smp-dial-line" />
+      {Array.from({ length: 60 }, (_, i) => <path key={i} className="smp-dial-tick"
+        transform={'rotate(' + i * 6 + ')'} d={'M' + (TIER_RING.outer - 1.8) + ' 0h1.8'} />)}
+      {ROMAN.map((numeral, index) => {
+        const angle = BEARING + index * TIER_PITCH;
+        return <g key={numeral} data-tier={index + 1}
+          className={'smp-tier-slot' + (index + 1 === tier ? ' is-selected' : '')}
+          transform={'rotate(' + angle + ')'}>
+          <path className="smp-dial-hit" d={sector(TIER_RING.inner, TIER_RING.outer, -TIER_PITCH / 2, TIER_PITCH / 2)} />
+          <path className="smp-dial-divider" transform={'rotate(' + (-TIER_PITCH / 2) + ')'} d={'M' + TIER_RING.inner + ' 0H' + (TIER_RING.outer - 1.8)} />
+          {/* Upright for the dial's visible quarter (bearings 180-270). */}
+          <text className="smp-tier-label" transform={'translate(' + (TIER_RING.inner + TIER_RING.outer) / 2 + ' 0) rotate(90)'}>{numeral}</text>
+        </g>;
+      })}
+    </g>
+    {/* Fixed reading mark where the needle points. */}
+    <path className="smp-tier-window" d={sector(TIER_RING.inner + .6, TIER_RING.outer - .6, BEARING - TIER_PITCH / 2 + 1, BEARING + TIER_PITCH / 2 - 1)} />
+  </g>;
+}
+
+export function ChartMargins({ detailTier = 5, onDetailTier }) {
   const navigate = useNavigate();
   const navRef = useRef(null);
   const gesture = useRef(null);
@@ -161,19 +271,20 @@ export function ChartMargins() {
   <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
     aria-label="Navigation à la boussole" title="Tourner le cadran pour choisir une page"
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-    <svg viewBox="-100 -100 100 100" aria-hidden="true">
-      <defs>
+    {/* Only the decorative parts are hidden from assistive tech: the inner ring is a slider. */}
+    <svg viewBox={'-' + VIEW + ' -' + VIEW + ' ' + VIEW + ' ' + VIEW}>
+      <defs aria-hidden="true">
         <path id="smp-dial-label-arc" d={arc(LABEL_RADIUS, BEARING - PITCH, BEARING + PITCH)} />
       </defs>
-      <g className="smp-dial-face">
+      <g className="smp-dial-face" aria-hidden="true">
         <circle r="98" className="smp-dial-paper" />
         <circle r="97" className="smp-dial-line" />
         <circle r="94.5" className="smp-dial-line smp-dial-line--fine" />
         <circle r="62" className="smp-dial-line smp-dial-line--fine" />
       </g>
       {/* Fixed reading window: the selected page turns into it. */}
-      <path className="smp-dial-window-paper" d={sector(WINDOW.inner, WINDOW.outer, WINDOW.from, WINDOW.to)} />
-      <g className="smp-dial-ring" style={{ transform: 'rotate(' + rotation + 'deg)' }}>
+      <path className="smp-dial-window-paper" aria-hidden="true" d={sector(WINDOW.inner, WINDOW.outer, WINDOW.from, WINDOW.to)} />
+      <g className="smp-dial-ring" aria-hidden="true" style={{ transform: 'rotate(' + rotation + 'deg)' }}>
         {Array.from({ length: 120 }, (_, i) => <path key={i} className="smp-dial-tick"
           transform={'rotate(' + i * 3 + ')'} d={i % 5 ? 'M90 0h4.5' : 'M87 0h7.5'} />)}
         {Array.from({ length: SLOTS }, (_, slot) => {
@@ -188,27 +299,32 @@ export function ChartMargins() {
           </g>;
         })}
       </g>
-      <g className="smp-dial-rose" data-hub>
-        <circle r="60" className="smp-dial-hit" />
+      <g className="smp-dial-rose" data-hub aria-hidden="true">
+        {/* The ring of numerals (44-60) belongs to the detail ring; only the
+            rose inside it opens the page. Original: r="60". */}
+        <circle r={NEEDLE} className="smp-dial-hit" />
         <g className="smp-dial-star">
           {[-22.5, -67.5].map(angle => <g key={angle} transform={'rotate(' + angle + ')'}>
             <path d="M0 0L3 -3L0 -36Z" className="smp-rose-dark" />
             <path d="M0 0L-3 -3L0 -36Z" className="smp-rose-light" />
           </g>)}
+          {/* The long needle doubles as the detail ring's pointer.
+              Original: it reached r 60, across the numerals' band. */}
           <g transform="rotate(-45)">
-            <path d="M0 0L4.5 -4.5L0 -60Z" className="smp-rose-index" />
-            <path d="M0 0L-4.5 -4.5L0 -60Z" className="smp-rose-index smp-rose-index--light" />
+            <path d={'M0 0L4.5 -4.5L0 -' + NEEDLE + 'Z'} className="smp-rose-index" />
+            <path d={'M0 0L-4.5 -4.5L0 -' + NEEDLE + 'Z'} className="smp-rose-index smp-rose-index--light" />
           </g>
           <circle r="5" className="smp-rose-hub" />
         </g>
       </g>
-      <g className="smp-dial-window" data-hub>
+      <g className="smp-dial-window" data-hub aria-hidden="true">
         <path className="smp-dial-window-hit" d={sector(WINDOW.inner, WINDOW.outer, WINDOW.from, WINDOW.to)} />
         <path className="smp-dial-window-rim" d={sector(WINDOW.inner, WINDOW.outer, WINDOW.from, WINDOW.to)} />
         <path className="smp-dial-window-rim smp-dial-window-rim--inner"
           d={sector(WINDOW.inner + 1.6, WINDOW.outer - 1.6, WINDOW.from + 1.4, WINDOW.to - 1.4)} />
       </g>
-      <path className="smp-dial-pointer" transform={'rotate(' + BEARING + ')'} d="M99 0l5 -3.2v6.4Z" />
+      <TierRing tier={detailTier} onTier={onDetailTier} />
+      <path className="smp-dial-pointer" aria-hidden="true" transform={'rotate(' + BEARING + ')'} d="M99 0l5 -3.2v6.4Z" />
     </svg>
     <button type="button" className="smp-dial-open" data-hub aria-label={'Ouvrir : ' + page.name}
       onClick={event => { if (event.detail === 0) open(); }}

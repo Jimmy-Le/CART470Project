@@ -109,6 +109,9 @@ export default function StylizedMapPreview({
 
   // Store the ID of the currently selected island
   const [selectedId, setSelectedId] = useState(null);
+  // Level of detail for island names, set on the compass's outer ring
+  // (I = principal islands ... V = every island). Starts at II.
+  const [detailTier, setDetailTier] = useState(2);
   // The title cartouche belongs to the overview: hidden by the first zoom,
   // drag or click, shown again once the map is back at the overview.
   const [guideDismissed, setGuideDismissed] = useState(false);
@@ -172,10 +175,12 @@ export default function StylizedMapPreview({
     height: HEIGHT,
     hasMap: Boolean(islands.features.length),
     onSelectionChange: setSelectedId,
-    onNavigationStart(targetZoom) {
+    onNavigationStart(targetZoom, gesture) {
       setGuideDismissed(true);
       setFlightDetail(targetZoom == null ? null : detailAt(targetZoom));
-      waterCullingRef.current?.showAll();
+      // Original: showAll() for every navigation, which stuttered drags when zoomed in.
+      if (gesture?.nearby) waterCullingRef.current?.expand();
+      else waterCullingRef.current?.showAll();
       finishReturn();
     },
     onOverviewReturn() {
@@ -459,11 +464,13 @@ export default function StylizedMapPreview({
             phase={phase}
             arrival={arrival}
             showLabels={showLabels}
+            // Without the compass (not presentationOnly) every name can show, as before.
+            detailTier={presentationOnly ? detailTier : 5}
           />
         </g>
       </svg>
 
-      {presentationOnly && <ChartMargins />}
+      {presentationOnly && <ChartMargins detailTier={detailTier} onDetailTier={setDetailTier} />}
       <MapGuide dismissed={guideDismissed} />
       {((selectedId && phase === "visible" && !folioOpen) ||
         exploreLeaving) && (

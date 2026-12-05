@@ -13,7 +13,9 @@
   position: absolute;
   right: env(safe-area-inset-right, 0px);
   bottom: env(safe-area-inset-bottom, 0px);
-  width: clamp(220px, 21vw, 300px);
+  /* x1.08 gives the numerals of the inner detail ring a little more room.
+     Original: clamp(220px, 21vw, 300px). */
+  width: calc(clamp(220px, 21vw, 300px) * 1.08);
   aspect-ratio: 1;
   color: #4b4338;
   font-family: 'IM Fell English', Georgia, serif;
@@ -115,10 +117,24 @@
 }
 
 @media (max-width: 600px) {
-  .smp-chart-menu { width: 196px; }
+  .smp-chart-menu { width: calc(196px * 1.08); }
   .smp-dial-cartouche { font-size: 13px; padding: 3px 9px 4px; }
   .smp-dial-cartouche-page, .smp-dial-cartouche-sep { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .smp-dial-ring, .smp-dial-star, .smp-dial-label { transition: none; }
 }
+
+/* Inner ring: level of detail for island names (ChartMarginalia.jsx, TierRing). */
+.smp-tier-ring { pointer-events: visiblePainted; cursor: grab; outline: none; }
+.smp-tier-ring.is-turning { cursor: grabbing; }
+.smp-tier-band { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
+.smp-tier-ring.is-turning .smp-tier-band { transition: none; }
+.smp-tier-paper { fill: #d3cdbd; fill-opacity: .92; fill-rule: evenodd; }
+.smp-tier-slot { cursor: pointer; }
+.smp-tier-label { font-size: 7px; letter-spacing: .08em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
+.smp-tier-slot:hover .smp-tier-label { fill-opacity: .85; }
+.smp-tier-slot.is-selected .smp-tier-label { fill: #3b3127; fill-opacity: 1; }
+.smp-tier-window { fill: none; stroke: #4b4338; stroke-width: .5; pointer-events: none; }
+.smp-tier-ring:focus-visible .smp-tier-window { stroke: #824d38; stroke-width: .9; }
+@media (prefers-reduced-motion: reduce) { .smp-tier-band { transition: none; } }

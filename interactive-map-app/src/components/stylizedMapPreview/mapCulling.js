@@ -74,7 +74,12 @@ export function createWaterCulling(svg, camera, bounds) {
   function update() {
     const moving = [svg, camera].some(element => element.getAnimations().some(animation =>
       animation.transitionProperty === 'transform' && (animation.pending || animation.playState === 'running')));
-    if (paused || svg.classList.contains('smp-zooming') || moving) {
+    // During a wheel, drag or pinch gesture keep the set chosen when it began
+    // (expand for a pan or zoom-in, everything for a zoom-out); it is culled
+    // again when the gesture settles.
+    // Original: showAll() here too, which undid expand and stuttered drags.
+    if (svg.classList.contains('smp-zooming')) return;
+    if (paused || moving) {
       showAll();
       return;
     }
@@ -105,8 +110,28 @@ export function createWaterCulling(svg, camera, bounds) {
   for (const type of ['transitionrun', 'transitionend', 'transitioncancel']) svg.addEventListener(type, transition);
   window.addEventListener('resize', update);
   window.addEventListener('scroll', update, true);
+  // For a pan or zoom-in: show the water within one screen of the view instead
+  // of all of it. Putting every water path back into the clip forces the
+  // browser to rebuild the whole clip, which made dragging stutter when zoomed
+  // in; this smaller set is far cheaper and still covers the drag.
+  function expand() {
+    const svgScale = svg.getScreenCTM()?.a;
+    const cameraScale = camera.getScreenCTM()?.a;
+    if (!(svgScale > 0 && cameraScale > 0) || cameraScale / svgScale < CULLING_MIN_ZOOM) {
+      showAll();
+      return;
+    }
+    const box = svg.getBoundingClientRect();
+    const rectangle = visibleWorldRect(svg, camera, Math.max(box.width, box.height));
+    paths.forEach((path, index) => {
+      if (!hidden.has(path) || !intersects(bounds[index], rectangle)) return;
+      path.style.display = '';
+      hidden.delete(path);
+    });
+  }
   return {
     showAll,
+    expand,
     setPaused(value) { paused = value; update(); },
     destroy() {
       observer.disconnect();

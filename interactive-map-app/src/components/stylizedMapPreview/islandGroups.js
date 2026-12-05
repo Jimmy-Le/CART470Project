@@ -16,7 +16,9 @@ function splitCluster(members, maxSize) {
   return [...splitCluster(sorted.slice(0, half), maxSize), ...splitCluster(sorted.slice(half), maxSize)];
 }
 
-export function groupSmallIslands(records, zoom, maxSize = Infinity) {
+// `isFree(x, y)` (label units) says whether a seal set there stays off every
+// island; seals try the right, the left, below and above their group.
+export function groupSmallIslands(records, zoom, maxSize = Infinity, isFree = () => true) {
   const nearby = records.filter(({ anchor, bounds: b }) => anchor &&
     Math.max(b.right - b.left, b.bottom - b.top) * zoom <= 42);
   const remaining = new Set(nearby);
@@ -39,12 +41,23 @@ export function groupSmallIslands(records, zoom, maxSize = Infinity) {
       const y = Math.min(...part.map(i => i.bounds.top));
       const width = Math.max(...part.map(i => i.bounds.right)) - x;
       const height = Math.max(...part.map(i => i.bounds.bottom)) - y;
-      // Seals sit to the right of their group; step up or down past any seal
-      // already there (a seal is about 152 x 58 screen px, see IslandLabelLayer).
-      const sx = (x + width) * zoom + 26;
-      const base = (y + height * .55) * zoom;
-      const sy = [0, 40, -40, 80, -80, 120, -120].map(step => base + step)
-        .find(candidate => !seals.some(s => Math.abs(s.x - sx) < 152 && Math.abs(s.y - candidate) < 40)) ?? base;
+      // A seal (star at x, name to its right, about 130 x 20 px) goes beside
+      // its group: right, left, below or above, stepping past other seals,
+      // and never on an island (so never on Montréal).
+      // Original: always to the right, wherever that landed.
+      const middle = (y + height * .55) * zoom, centre = (x + width / 2) * zoom;
+      const spots = [26, 90].flatMap(reach => [
+        ...[0, 40, -40, 80, -80].map(step => [(x + width) * zoom + reach, middle + step]),
+        ...[0, 40, -40, 80, -80].map(step => [x * zoom - 130 - reach, middle + step]),
+        [centre - 60, (y + height) * zoom + reach], [centre - 60, y * zoom - reach],
+      ]);
+      const clear = ([sx, sy]) => !seals.some(s => Math.abs(s.x - sx) < 152 && Math.abs(s.y - sy) < 40);
+      const spot = spots.find(spot => clear(spot) && isFree(...spot));
+      // No free water or mainland nearby (a cluster in a narrow channel): no
+      // seal at this zoom; its islands stay clickable and are named once the
+      // map is zoomed in enough for them to stand on their own.
+      if (!spot) continue;
+      const [sx, sy] = spot;
       seals.push({ x: sx, y: sy });
       groups.push({ members: part, x: sx / zoom, y: sy / zoom, bounds: { x, y, width, height } });
     }
