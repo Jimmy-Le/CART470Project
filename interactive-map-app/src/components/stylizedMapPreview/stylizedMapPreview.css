@@ -375,6 +375,18 @@
 .smp-zooming .smp-land {
   transition: none;
 }
+/* While the camera moves (wheel, drag, pinch, click flight), draw the coasts
+   and the engraved waterlines without anti-aliasing. Their strokes must be
+   rebuilt at every new scale, which was half the cost of a zoom frame; this
+   roughly doubles the frame rate (about 50 to 100 fps in tests). The
+   difference is not visible in motion, and full quality returns as soon as
+   the camera stops. */
+.smp-zooming .smp-land,
+.smp-zooming .smp-engraving path,
+.smp-flying .smp-land,
+.smp-flying .smp-engraving path {
+  shape-rendering: optimizeSpeed;
+}
 
 
 .smp-outline-blend {

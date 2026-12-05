@@ -86,7 +86,9 @@ export default function WatercolorShorelines({ controllerRef, zoom = 1 }) {
       if (group.dataset.ink === opacity) return;
       group.dataset.ink = opacity;
       group.style.opacity = opacity;
-      group.style.visibility = ink ? '' : 'hidden';
+      // display:none, not visibility:hidden: hidden lines were still laid out
+      // (all ~850 paths) on every zoom frame. Original: style.visibility.
+      group.style.display = ink ? '' : 'none';
     });
   }
   useImperativeHandle(controllerRef, () => ({ updateZoom }));
@@ -109,7 +111,7 @@ export default function WatercolorShorelines({ controllerRef, zoom = 1 }) {
   // Original: the list was rebuilt inline on every render.
   const content = useMemo(() => lines?.map((line, index) => <g key={line.distance}
     ref={element => { groupsRef.current[index] = element; }}
-    style={{ visibility: 'hidden', opacity: 0 }}>
+    style={{ display: 'none', opacity: 0 }}>
     {line.paths.map((d, tile) => <path key={tile} d={d} vectorEffect="non-scaling-stroke" />)}
   </g>), [lines]);
 

@@ -191,6 +191,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     const id = next?.id ?? null;
     if (destination.current === id && !gestureCamera.current && !region.current && !next) return;
     cancelAnimationFrame(flight.current);
+    svgRef.current?.classList.remove('smp-flying');
     const current = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
     const target = next ?? { zoom: 1, dx: 0, dy: 0 };
     const ratio = target.zoom / current.a;
@@ -239,6 +240,8 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       const element = cameraRef.current;
       const start = new DOMMatrix(getComputedStyle(element).transform);
       const duration = gentleFocus || gentleReturn ? 320 : 850;
+      // Faster drawing while flying (see .smp-flying in stylizedMapPreview.css).
+      svgRef.current?.classList.add('smp-flying');
       let started;
       function draw(time) {
         started ??= time;
@@ -252,6 +255,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
         if (t < 1) {
           flight.current = requestAnimationFrame(draw);
         } else {
+          svgRef.current?.classList.remove('smp-flying');
           commitSelection(next);
           setPhase('visible');
           if (!next) callbacks.current.onClickMoveEnd();
