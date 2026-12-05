@@ -20,6 +20,10 @@ import { scheduleReveal, revealStyle } from './revealWave.js';
 
 const INK = .22;
 const ROW = 2.6;
+// Rows are cut into stretches this long (map units), so each stretch appears
+// on its own: a whole row of Montréal could be half on screen with its centre
+// off screen, and then popped in without animating.
+const CHUNK = 30;
 
 let request = null;
 function loadDecor() {
@@ -32,9 +36,9 @@ function build(island) {
   const rows = new Map();
   for (const [x, y, size, conifer, seed] of island.trees) {
     const shape = (conifer ? drawConifer : drawBroadleaf)(x, y, size, random(seed));
-    const row = Math.round(y / ROW);
-    if (!rows.has(row)) rows.set(row, { fill: '', lines: '', x: 0, y: 0, count: 0 });
-    const entry = rows.get(row);
+    const key = Math.round(y / ROW) * 100000 + Math.floor(x / CHUNK);
+    if (!rows.has(key)) rows.set(key, { fill: '', lines: '', x: 0, y: 0, count: 0 });
+    const entry = rows.get(key);
     entry.fill += shape.fill;
     entry.lines += shape.lines;
     entry.x += x;

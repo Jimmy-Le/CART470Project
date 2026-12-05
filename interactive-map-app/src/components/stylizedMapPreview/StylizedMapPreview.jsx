@@ -169,6 +169,8 @@ export default function StylizedMapPreview({
   // of the island names and the coastline swap (the hitch when leaving).
   const [leaving, setLeaving] = useState(null);
   const settledZoomRef = useRef(1);
+  // Width / height of the SVG box, for the visible area (see `view`).
+  const [svgAspect, setSvgAspect] = useState(WIDTH / HEIGHT);
   const [returnDetail, setReturnDetail] = useState(null);
   const [fadeOutline, setFadeOutline] = useState(false);
   const paperRef = useRef(null);
@@ -222,6 +224,16 @@ export default function StylizedMapPreview({
   useEffect(() => {
     if (phase === "visible") setLeaving(null);
   }, [camera, phase]);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setSvgAspect(Math.round(width / height * 100) / 100);
+    });
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [svgRef]);
   const zoomLevel = camera?.zoom ?? 1;
   settledZoomRef.current = zoomLevel;
   useLayoutEffect(() => {
@@ -385,9 +397,13 @@ export default function StylizedMapPreview({
   // What the drawings and names follow (see `leaving`).
   const ornamentZoom = leaving ? Math.min(zoom, leaving.zoom) : zoom;
   const ornamentSelected = leaving ? leaving.id : selectedId;
-  // Centre and half-width of the settled view in map units: drawings appear
-  // in a wave from here (revealWave.js).
-  const view = [(WIDTH / 2 - (camera?.dx ?? 0)) / zoom, (HEIGHT / 2 - (camera?.dy ?? 0)) / zoom, WIDTH / 2 / zoom];
+  // Centre and half-size of the settled view in map units: drawings appear in
+  // a wave from here (revealWave.js). The chart is fitted inside the SVG box,
+  // so a wide screen shows more of it left and right (and a tall one above
+  // and below). Original: always WIDTH / 2 wide.
+  const fitWide = svgAspect > WIDTH / HEIGHT;
+  const view = [(WIDTH / 2 - (camera?.dx ?? 0)) / zoom, (HEIGHT / 2 - (camera?.dy ?? 0)) / zoom,
+    (fitWide ? HEIGHT * svgAspect : WIDTH) / 2 / zoom, (fitWide ? HEIGHT : WIDTH / svgAspect) / 2 / zoom];
   function selectIsland(id, bounds) {
     setFolioState("closed");
     navigation.focusIsland(id, bounds);

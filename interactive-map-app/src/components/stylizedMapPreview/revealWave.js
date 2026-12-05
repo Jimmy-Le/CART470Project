@@ -12,11 +12,13 @@
 
 export const WAVE_MS = 650;
 
-// view: [x, y, halfWidth] of the visible map, in map units.
-// Whether a point is on screen (with a small margin). The map is 1400 x 900.
-export function onScreen([x, y], [cx, cy, halfWidth]) {
+// view: [x, y, halfWidth, halfHeight] of the visible map, in map units (the
+// real visible area: on a wide screen it reaches past the 1400 x 900 chart).
+// Whether a point is on screen (with a small margin).
+// Original: halfHeight assumed to be halfWidth * 900 / 1400.
+export function onScreen([x, y], [cx, cy, halfWidth, halfHeight = halfWidth * 900 / 1400]) {
   const margin = 1.15;
-  return Math.abs(x - cx) < halfWidth * margin && Math.abs(y - cy) < halfWidth * 900 / 1400 * margin;
+  return Math.abs(x - cx) < halfWidth * margin && Math.abs(y - cy) < halfHeight * margin;
 }
 
 // Off-screen drawings appear without animating: nobody sees them, and their
