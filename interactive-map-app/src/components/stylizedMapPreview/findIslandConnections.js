@@ -1,4 +1,5 @@
 // Find all connections related to the selected island.
+import { linkedMapID } from "./islandCatalog.js";
 
 export default async function findIslandConnections(selectedId, islands, lang) {
   // Original check: if (!selectedId) { return []; }
@@ -63,16 +64,8 @@ export default async function findIslandConnections(selectedId, islands, lang) {
     if (targetIslandID == null) {
       return;
     }
-    let targetIsland = islands.find(
-      //loops through the array off islands and finds the one that matches the condition
-      function (island) {
-        return island?._id === targetIslandID;
-      },
-    );
-    if (!targetIsland) {
-      return;
-    }
-    return targetIsland.mapID;
+    // Same lookup as the folio's list of linked islands (islandCatalog.js).
+    return linkedMapID(targetIslandID, islands);
   }
 
   // Connection data has already been retrieved by useDatabase().

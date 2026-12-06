@@ -4,6 +4,7 @@ import IslandChart from "./IslandChart.jsx";
 import "./islandFolio.css";
 import { useDatabase } from "../Database.jsx";
 import IslandFolioConnections from "./IslandFolioConnections.jsx";
+import { findLinkedRecord, islandMapName, storyLanguage } from "./islandCatalog.js";
 
 // Languages the reader can switch between in the folio header.
 const LANGUAGES = ["FR", "EN"];
@@ -83,10 +84,6 @@ export default function IslandFolio({
     closeButtonRef.current?.focus({ preventScroll: true });
   }, []);
 
-  //---------description--------------
-  const [lang, setLang] = useState("FR");
-  const labels = LABELS[lang] ?? LABELS.FR;
-
   // gets the islands records from the database, and keeps track with a boolean if it is still searching or not (loading)
   const { islands: databaseIslands, loading } = useDatabase();
 
@@ -97,6 +94,12 @@ export default function IslandFolio({
   const databaseIsland = databaseIslands.find(
     (island) => island.mapID === islandId,
   );
+
+  //---------description--------------
+  // Opens in the first language that has something to read, so an island
+  // written only in English opens in English. Original: always "FR".
+  const [lang, setLang] = useState(() => storyLanguage(databaseIsland) ?? "FR");
+  const labels = LABELS[lang] ?? LABELS.FR;
 
   // DISABLED ISLANDS
   let islandEnabled = false;
@@ -116,14 +119,15 @@ export default function IslandFolio({
         (connection) => connection.enabled,
       );
 
-  // Name of a linked island, from the map features.
-  function islandName(id) {
-    if (!id) return "";
-    const features = Array.isArray(islands) ? islands : islands?.features ?? [];
-    const match = features.find(
-      (other) => other.properties?.projectIslandId === id,
-    );
-    return match?.properties?.projectName ?? "";
+  // Name of a linked island. A connection stores the target's database
+  // record _id, not its map ID, so find that record first, then its name on
+  // the map (any of the 85 islands), then its name in the database.
+  // Original: matched the _id against the 23 map features' IDs, so the name
+  // was never found.
+  function islandName(linkedIsland) {
+    const record = findLinkedRecord(linkedIsland, databaseIslands);
+    if (!record) return "";
+    return islandMapName(record.mapID) || record[lang]?.name || "";
   }
 
   const name = feature.properties.projectName;

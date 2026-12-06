@@ -48,6 +48,7 @@ import IslandConnectionLayer from "./IslandConnectionLayer.jsx";
 import MapGuide from "./MapGuide.jsx";
 import { useDatabase } from "../Database.jsx";
 import { IslandDataContext } from "../islandDataContext.js";
+import { storyLanguage } from "./islandCatalog.js";
 
 //language variable
 const lang = "FR";
@@ -415,6 +416,14 @@ export default function StylizedMapPreview({
     );
   }, [camera, phase, returnDetail, folioOpen, geometry]);
 
+  // Every island can be selected and zoomed to, but "Explorer l'île" is only
+  // offered once the island has something to read (a description or a
+  // connection, in an enabled language). Original: offered for every
+  // selected island, which could open a folio saying "Île non-disponible".
+  const selectedRecord = Array.isArray(databaseIslands)
+    ? databaseIslands.find((island) => island?.mapID === selectedId)
+    : undefined;
+  const selectedHasStory = !loading && Boolean(storyLanguage(selectedRecord));
   const feature =
     folioOpen &&
     (islands.features.find((f) => f.properties.projectIslandId === selectedId) ??
@@ -515,7 +524,9 @@ export default function StylizedMapPreview({
           {/* Village marks and names, above the water (and the outline blend). */}
           {texturedWater && <LandOrnamentLayer controllerRef={placesRef} zoom={zoom} part="places" />}
 
-          <IslandConnectionLayer connections={connections} islands={map.records} />
+          {/* Original: islands={map.records}, which left out the extra islands, so
+              a connection to one of them was never drawn. */}
+          <IslandConnectionLayer connections={connections} islands={clickableIslands} />
 
           {/* Decorative woods and reeds on every island (generateIslandDecor.mjs). */}
           {texturedWater && <IslandDecorLayer zoom={ornamentZoom} view={view} era={era} titleBox={titleBox} />}
@@ -554,7 +565,7 @@ export default function StylizedMapPreview({
       {presentationOnly && <MemoChartMargins detailTier={detailTier} onDetailTier={setDetailTier}
         era={era} onEra={setEra} />}
       <MapGuide dismissed={guideDismissed} />
-      {((selectedId && phase === "visible" && !folioOpen) ||
+      {((selectedId && selectedHasStory && phase === "visible" && !folioOpen) ||
         exploreLeaving) && (
         <button
           type="button"
