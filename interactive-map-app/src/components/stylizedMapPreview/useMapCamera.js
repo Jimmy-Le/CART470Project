@@ -279,11 +279,23 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     });
   }
 
+  // Frame a region while keeping the island selected, e.g. an island with
+  // all its linked islands. Unlike focusIsland, it also moves when the island
+  // is already selected. fill: share of the screen the region may take.
+  function frameSelection(id, bounds, fill = 0.62) {
+    const zoom = Math.min(2048, fill * Math.min(width / bounds.width, height / bounds.height));
+    moveTo({
+      id, zoom,
+      dx: width / 2 - (bounds.x + bounds.width / 2) * zoom,
+      dy: height / 2 - (bounds.y + bounds.height / 2) * zoom,
+    });
+  }
+
   const zoom = camera?.zoom ?? 1;
   const dx = camera?.dx ?? 0;
   const dy = camera?.dy ?? 0;
   return {
-    camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland: focusBounds,
+    camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland: focusBounds, frameSelection,
     focusRegion: (members, bounds) => focusBounds(null, bounds, { members, overviewZoom: zoom }),
     resetCamera: () => moveTo(null),
     captureClick(event) {

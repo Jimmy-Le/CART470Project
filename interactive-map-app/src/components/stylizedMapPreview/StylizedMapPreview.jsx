@@ -49,6 +49,8 @@ import MapGuide from "./MapGuide.jsx";
 import { useDatabase } from "../Database.jsx";
 import { IslandDataContext } from "../islandDataContext.js";
 import { storyLanguage } from "./islandCatalog.js";
+import { linksOf } from "./folioContent.js";
+import IslandLinksCard from "./IslandLinksCard.jsx";
 
 //language variable
 const lang = "FR";
@@ -80,22 +82,18 @@ export default function StylizedMapPreview({
   const [folioState, setFolioState] = useState("closed");
   const folioOpen = folioState !== "closed";
   const landFillId = `island-fill-${useId().replaceAll(":", "")}`;
-  const exploreRef = useRef(null);
-  const [exploreLeaving, setExploreLeaving] = useState(false);
-  function openFolio() {
-    if (exploreLeaving) return;
-    setExploreLeaving(true);
-    setFolioState("open");
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-      setExploreLeaving(false);
-  }
+  // The folio opens by itself when the camera arrives at an island that has
+  // something to read (see the effect after selectedHasStory), and again
+  // when the selected island is clicked. Original: an "Explorer l'île"
+  // ribbon opened it.
+  const linksButtonRef = useRef(null);
   function closeFolio() {
     setFolioState("closing");
   }
   function finishClosing() {
     setFolioState("closed");
     requestAnimationFrame(() =>
-      exploreRef.current?.focus({ preventScroll: true }),
+      linksButtonRef.current?.focus({ preventScroll: true }),
     );
   }
 
@@ -127,6 +125,12 @@ export default function StylizedMapPreview({
 
   // Store connection data returned by findIslandConnections.js
   const [connections, setConnections] = useState([]);
+  // Language of the connections drawn on the map: the folio's language, so
+  // the lines match the links being read. Original: always lang ("FR").
+  const [linkLang, setLinkLang] = useState(lang);
+  // Liens view: the camera shows the selected island with its linked
+  // islands, and a card lists the links. activeID: the highlighted link.
+  const [linksView, setLinksView] = useState({ open: false, activeID: null });
 
   // Reload connections when the selection or database data changes.
   useEffect(() => {
@@ -145,7 +149,7 @@ export default function StylizedMapPreview({
         const result = await findIslandConnections(
           selectedId,
           databaseIslands,
-          lang,
+          linkLang,
         );
 
         if (!cancelled) {
@@ -164,7 +168,11 @@ export default function StylizedMapPreview({
     return () => {
       cancelled = true;
     };
-  }, [selectedId, databaseIslands, loading]);
+  }, [selectedId, databaseIslands, loading, linkLang]);
+  // Choosing another island (or none) leaves the Liens view.
+  useEffect(() => {
+    setLinksView({ open: false, activeID: null });
+  }, [selectedId]);
 
   const [flightDetail, setFlightDetail] = useState(null);
   // While a click flight zooms out (back to the overview, or to a larger
@@ -424,6 +432,17 @@ export default function StylizedMapPreview({
     ? databaseIslands.find((island) => island?.mapID === selectedId)
     : undefined;
   const selectedHasStory = !loading && Boolean(storyLanguage(selectedRecord));
+  // Open the folio once per arrival at an island with a story.
+  const autoOpenedRef = useRef(null);
+  useEffect(() => {
+    if (!selectedId) {
+      autoOpenedRef.current = null;
+      return;
+    }
+    if (phase !== "visible" || !selectedHasStory || autoOpenedRef.current === selectedId) return;
+    autoOpenedRef.current = selectedId;
+    setFolioState("open");
+  }, [selectedId, phase, selectedHasStory]);
   const feature =
     folioOpen &&
     (islands.features.find((f) => f.properties.projectIslandId === selectedId) ??
@@ -445,12 +464,62 @@ export default function StylizedMapPreview({
   const view = [(WIDTH / 2 - (camera?.dx ?? 0)) / zoom, (HEIGHT / 2 - (camera?.dy ?? 0)) / zoom,
     (fitWide ? HEIGHT * svgAspect : WIDTH) / 2 / zoom, (fitWide ? HEIGHT : WIDTH / svgAspect) / 2 / zoom];
   function selectIsland(id, bounds) {
+    // Clicking the island that is already selected opens its folio again.
+    if (id === selectedId) {
+      if (selectedHasStory && !folioOpen) {
+        setLinksView({ open: false, activeID: null });
+        setFolioState("open");
+      }
+      return;
+    }
     setFolioState("closed");
     navigation.focusIsland(id, bounds);
   }
   function resetCamera() {
     setFolioState("closed");
+    setLinksView({ open: false, activeID: null });
     navigation.resetCamera();
+  }
+
+  // ---- Liens view ----
+  const islandRecords = map ? [...map.records, ...extraIslands.clickable, ...extraIslands.inert] : [];
+  const recordFor = (id) => islandRecords.find((record) => record.id === id);
+  const selectedLinks = linksOf(selectedRecord, linkLang, databaseIslands);
+  // Links whose line can be drawn: the target island is on this map.
+  const drawableLinks = selectedLinks.filter((link) => link.onMap && recordFor(link.targetMapID));
+  // Map-unit box around some islands, in the {x, y, width, height} form
+  // the camera takes.
+  function boxAround(ids) {
+    const box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const id of ids) {
+      const bounds = recordFor(id)?.bounds;
+      if (!bounds) continue;
+      box.left = Math.min(box.left, bounds.left);
+      box.top = Math.min(box.top, bounds.top);
+      box.right = Math.max(box.right, bounds.right);
+      box.bottom = Math.max(box.bottom, bounds.bottom);
+    }
+    return { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top };
+  }
+  // Show the island with all its linked islands, and optionally highlight one.
+  function showLinks(activeID = null) {
+    if (!selectedId || !drawableLinks.length) return;
+    if (folioOpen) closeFolio();
+    setLinksView({ open: true, activeID });
+    const box = boxAround([selectedId, ...drawableLinks.map((link) => link.targetMapID)]);
+    // Leave room for the card on the left: frame a slightly wider area.
+    navigation.frameSelection(selectedId, { ...box, x: box.x - box.width * .18, width: box.width * 1.18 }, .78);
+  }
+  // Back to the island, with its folio open again.
+  function closeLinks() {
+    setLinksView({ open: false, activeID: null });
+    navigation.frameSelection(selectedId, boxAround([selectedId]));
+    if (selectedHasStory) setFolioState("open");
+  }
+  function visitLinked(link) {
+    const box = boxAround([link.targetMapID]);
+    setLinksView({ open: false, activeID: null });
+    navigation.focusIsland(link.targetMapID, box);
   }
   return (
     <figure
@@ -464,7 +533,7 @@ export default function StylizedMapPreview({
           closeFolio();
         }
       }}
-      className={`smp-map ${folioOpen ? "smp-reading" : ""} ${presentationOnly ? "smp-map--presentation" : ""} ${className}`}
+      className={`smp-map ${folioOpen ? "smp-reading" : ""} ${linksView.open ? "smp-linking" : ""} ${presentationOnly ? "smp-map--presentation" : ""} ${className}`}
     >
       <svg
         ref={svgRef}
@@ -524,9 +593,17 @@ export default function StylizedMapPreview({
           {/* Village marks and names, above the water (and the outline blend). */}
           {texturedWater && <LandOrnamentLayer controllerRef={placesRef} zoom={zoom} part="places" />}
 
+          {/* Liens view: a pale wash over the map under the lines, so the lines
+              and the linked islands' names (drawn above) stand out. */}
+          {linksView.open && (
+            <rect className="smp-links-wash" x={-WIDTH * 4} y={-HEIGHT * 4}
+              width={WIDTH * 9} height={HEIGHT * 9} pointerEvents="none" />
+          )}
           {/* Original: islands={map.records}, which left out the extra islands, so
               a connection to one of them was never drawn. */}
-          <IslandConnectionLayer connections={connections} islands={clickableIslands} />
+          <IslandConnectionLayer connections={connections} islands={clickableIslands}
+            activeConnectionID={linksView.open ? linksView.activeID : null}
+            onSelect={linksView.open ? (id) => setLinksView({ open: true, activeID: id }) : null} />
 
           {/* Decorative woods and reeds on every island (generateIslandDecor.mjs). */}
           {texturedWater && <IslandDecorLayer zoom={ornamentZoom} view={view} era={era} titleBox={titleBox} />}
@@ -558,6 +635,8 @@ export default function StylizedMapPreview({
             showLabels={showLabels}
             // Without the compass (not presentationOnly) every name can show, as before.
             detailTier={presentationOnly ? detailTier : 5}
+            // In the Liens view, the linked islands are named whatever the level.
+            alwaysShow={linksView.open ? drawableLinks.map((link) => link.targetMapID).join("|") : ""}
           />
         </g>
       </svg>
@@ -565,31 +644,38 @@ export default function StylizedMapPreview({
       {presentationOnly && <MemoChartMargins detailTier={detailTier} onDetailTier={setDetailTier}
         era={era} onEra={setEra} />}
       <MapGuide dismissed={guideDismissed} />
-      {((selectedId && selectedHasStory && phase === "visible" && !folioOpen) ||
-        exploreLeaving) && (
+      {/* One ribbon under the map, in the style of the original "Explorer l'île"
+          ribbon: show this island's links. With the folio open it sits in the
+          middle of the map's visible part. (The folio now opens by itself.) */}
+      {selectedId && phase === "visible" && !linksView.open && drawableLinks.length > 0 && (
         <button
           type="button"
-          ref={exploreRef}
-          className={"smp-explore" + (exploreLeaving ? " is-leaving" : "")}
-          aria-label="Explorer l’île"
-          onClick={openFolio}
-          onAnimationEnd={(event) => {
-            if (event.target === event.currentTarget) setExploreLeaving(false);
-          }}
+          ref={linksButtonRef}
+          className="smp-explore smp-links-ribbon"
+          aria-label={(linkLang === "EN" ? "Show links" : "Voir les liens") + ` (${drawableLinks.length})`}
+          onClick={() => showLinks()}
         >
-          {Array.from("Explorer l’île", (ch, i) => (
+          {Array.from((linkLang === "EN" ? "Show links" : "Voir les liens") + ` · ${drawableLinks.length}`, (ch, i) => (
             <span
               key={i}
               aria-hidden="true"
-              style={{
-                "--delay":
-                  Math.round(200 * Math.abs(Math.sin(i * 17.91))) + "ms",
-              }}
+              style={{ "--delay": Math.round(200 * Math.abs(Math.sin(i * 17.91))) + "ms" }}
             >
               {ch}
             </span>
           ))}
         </button>
+      )}
+      {linksView.open && phase === "visible" && selectedRecord && (
+        <IslandLinksCard
+          islandName={recordFor(selectedId)?.name ?? ""}
+          links={selectedLinks}
+          lang={linkLang}
+          activeID={linksView.activeID}
+          onActivate={(id) => setLinksView({ open: true, activeID: id })}
+          onVisit={visitLinked}
+          onBack={closeLinks}
+        />
       )}
       {feature && (
         // Share the island records the map already loaded, instead of
@@ -602,6 +688,8 @@ export default function StylizedMapPreview({
             closing={folioState === "closing"}
             onClosed={finishClosing}
             onClose={closeFolio}
+            onLanguageChange={setLinkLang}
+            onShowLinks={showLinks}
           />
         </IslandDataContext.Provider>
       )}

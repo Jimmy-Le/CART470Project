@@ -418,7 +418,7 @@ function letterStyle(index, length) {
   };
 }
 
-export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS }) {
+export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "" }) {
   const layerRef = useRef(null);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => {
@@ -432,8 +432,14 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   // when its size tier is within it. The selected island always shows, and an
   // opened "Détail" group shows every island, whatever the level.
   const tiers = tiersFor(records);
-  const shown = useMemo(() => id => !!region || id === selectedId || detailTier >= DETAIL_TIERS
-    || LANDMARKS.includes(id) || tiers.get(id) === detailTier, [tiers, region, selectedId, detailTier]);
+  // alwaysShow: map IDs joined by "|" (a string, so it stays equal between
+  // renders), e.g. the islands linked to the selected one in the Liens view.
+  // Original: no such list.
+  const shown = useMemo(() => {
+    const extra = new Set(alwaysShow.split("|").filter(Boolean));
+    return id => !!region || id === selectedId || detailTier >= DETAIL_TIERS
+      || LANDMARKS.includes(id) || tiers.get(id) === detailTier || extra.has(id);
+  }, [tiers, region, selectedId, detailTier, alwaysShow]);
   // Landmarks keep the normal style at every level (four islands only).
   // Original: a lighter ink outside their own band.
   const quiet = () => false;

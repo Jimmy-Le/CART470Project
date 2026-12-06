@@ -1,0 +1,82 @@
+// Turns a database island record into what the folio shows, in reading
+// order: a short first screen (title, lead, key facts, photo), then the
+// story, the linked islands, and the geographic details.
+//
+// The folio only reads the object returned here, so new backend fields
+// (summary, facts, captions...) only need to be added in this file.
+import { FOLIO_SAMPLES } from "./folioSample.js";
+import { findLinkedRecord, islandMapName } from "./islandCatalog.js";
+
+// Split a description into a lead (its first sentence) and the following
+// paragraphs. Used while records have no separate summary field.
+// Moved here from IslandFolio.jsx; same result.
+function paragraphsOf(text) {
+  return (text || "").split(/\n+/).map((paragraph) => paragraph.trim()).filter(Boolean);
+}
+export function splitDescription(text) {
+  const paragraphs = paragraphsOf(text);
+  if (!paragraphs.length) return { lead: "", body: [] };
+  const [first, ...rest] = paragraphs;
+  const sentence = first.match(/^(.{40,}?[.!?…])\s+(.+)$/s);
+  if (!sentence) return { lead: first, body: rest };
+  return { lead: sentence[1], body: [sentence[2], ...rest] };
+}
+
+export function formatCoordinates(lat, lon) {
+  return [lat, lon]
+    .map((v, i) =>
+      Number.isFinite(v)
+        ? Math.abs(v).toFixed(4).replace(".", ",") +
+          "° " +
+          (i ? (v < 0 ? "O" : "E") : v < 0 ? "S" : "N")
+        : "",
+    )
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// Enabled connections of one language of a record, each with its target
+// island resolved once, so the folio list, the Liens card and the lines on
+// the map all point at the same island.
+export function linksOf(record, lang, databaseIslands) {
+  return (record?.[lang]?.connections ?? [])
+    .filter((connection) => connection?.enabled)
+    .map((connection) => {
+      const target = findLinkedRecord(connection.linkedIsland, databaseIslands);
+      const targetMapID = target?.mapID || "";
+      return {
+        id: connection._id,
+        category: connection.category,
+        name: connection.name,
+        description: connection.description,
+        targetMapID,
+        targetName: islandMapName(targetMapID) || target?.[lang]?.name || "",
+        // A line can only be drawn to an island that is on the map.
+        onMap: Boolean(islandMapName(targetMapID)),
+      };
+    });
+}
+
+export function toFolioContent({ record, lang, feature, databaseIslands }) {
+  const entry = record?.[lang] ?? {};
+  const sample = FOLIO_SAMPLES[feature.properties.projectIslandId]?.[lang] ?? {};
+  const { lead, body } = splitDescription(entry.description);
+
+  const links = linksOf(record, lang, databaseIslands);
+
+  return {
+    title: entry.name || feature.properties.projectName,
+    alias: entry.alias || sample.alias || "",
+    lead: entry.summary || lead,
+    facts: entry.facts?.length ? entry.facts : sample.facts ?? [],
+    photo: record?.imageID
+      ? { src: `/api/images/${record.imageID}`, caption: entry.imageCaption || sample.imageCaption || "" }
+      : null,
+    vignette: record?.decorationImageID ? `/api/images/${record.decorationImageID}` : "",
+    // With a written summary, the whole description is the story; without
+    // one, its first sentence became the lead and the rest is the story.
+    body: entry.summary ? paragraphsOf(entry.description) : body,
+    links,
+    coordinates: formatCoordinates(feature.properties.referenceLat, feature.properties.referenceLon),
+  };
+}

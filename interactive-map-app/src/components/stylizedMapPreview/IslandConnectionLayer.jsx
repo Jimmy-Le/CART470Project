@@ -12,7 +12,7 @@ const DEPARTURE_GAP_DEGREES = 36;
 const DESTINATION_CLEARANCE = 24; // SVG map units.
 const SEARCH_WIDTH = CURVATURE_CANDIDATES.length;
 
-export default function IslandConnectionLayer({ connections, islands = [], activeConnectionID: requestedID = null }) {
+export default function IslandConnectionLayer({ connections, islands = [], activeConnectionID: requestedID = null, onSelect = null }) {
   const layerRef = useRef(null);
   // LOD can replace record objects while keeping their anchor coordinates.
   const routeKey = JSON.stringify(collectRoutes(connections, islands));
@@ -83,7 +83,18 @@ export default function IslandConnectionLayer({ connections, islands = [], activ
         className={`smp-connection ${stateClass}`}
         data-connection-id={connection.connectionID}
         aria-label={connection.name || undefined}>
+        {/* Paper-coloured band under the line, shown in the Liens view so the
+            line stands out from the map. */}
+        <path className="smp-connection-halo" d={connection.path} />
         <path className="smp-connection-curve" d={connection.path} />
+        {/* Wide invisible stroke, so a line can be tapped (Liens view). */}
+        {onSelect && (
+          <path className="smp-connection-hit" d={connection.path}
+            onClick={event => {
+              event.stopPropagation();
+              onSelect(connection.connectionID);
+            }} />
+        )}
         {isActive && connection.name && (
           <g aria-hidden="true" pointerEvents="none"
             transform={`translate(${connection.label.x} ${connection.label.y}) rotate(${connection.label.angle})`}>

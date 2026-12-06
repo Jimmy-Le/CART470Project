@@ -4,7 +4,8 @@ import IslandChart from "./IslandChart.jsx";
 import "./islandFolio.css";
 import { useDatabase } from "../Database.jsx";
 import IslandFolioConnections from "./IslandFolioConnections.jsx";
-import { findLinkedRecord, islandMapName, storyLanguage } from "./islandCatalog.js";
+import { storyLanguage } from "./islandCatalog.js";
+import { toFolioContent } from "./folioContent.js";
 
 // Languages the reader can switch between in the folio header.
 const LANGUAGES = ["FR", "EN"];
@@ -15,46 +16,58 @@ const LABELS = {
     loading: "Chargement…",
     unavailable: "Île non-disponible",
     chart: "L’île et ses abords",
-    photo: "Vue de l’île",
-    links: "Liens",
+    links: "Îles liées",
+    showLinks: "Voir les liens sur la carte",
+    showLink: "Voir sur la carte",
+    offMap: "Hors de la carte",
+    archive: "Repères géographiques",
     alias: "dite",
+    tabs: { story: "Récit", images: "Images", chart: "Carte", links: "Liens" },
+    photo: "Vue de l’île",
+    unfold: "Déplier",
+    fold: "Replier",
   },
   EN: {
     close: "Close ×",
     loading: "Loading…",
     unavailable: "Island unavailable",
     chart: "The island and its surroundings",
-    photo: "View of the island",
-    links: "Connections",
+    links: "Linked islands",
+    showLinks: "Show the links on the map",
+    showLink: "Show on the map",
+    offMap: "Not on the map",
+    archive: "Geographic details",
     alias: "known as",
+    tabs: { story: "Story", images: "Images", chart: "Map", links: "Links" },
+    photo: "View of the island",
+    unfold: "Unfold",
+    fold: "Fold",
   },
 };
 
-// Split a stored description into a short lead (its first sentence) and
-// the following paragraphs. Blank lines or line breaks start a paragraph.
-function splitDescription(text) {
-  const paragraphs = (text || "")
-    .split(/\n+/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean);
-  if (!paragraphs.length) return { lead: "", body: [] };
-  const [first, ...rest] = paragraphs;
-  const sentence = first.match(/^(.{40,}?[.!?…])\s+(.+)$/s);
-  if (!sentence) return { lead: first, body: rest };
-  return { lead: sentence[1], body: [sentence[2], ...rest] };
-}
+// One page, read from top to bottom like a field notebook:
+//   Récit   title, alias, lead, the story
+//   Images  the photograph pasted in, lying on the folded island chart
+//           (the chart is secondary: it opens when clicked)
+//   Liens   linked islands, each able to show its line on the map
+// Bookmarks on the folio's left edge jump to each part and show where the
+// reader is. Original: one long page (title, coordinates, chart, lead,
+// story, photo, links), no bookmarks.
 
-function formatCoordinates(lat, lon) {
-  return [lat, lon]
-    .map((v, i) =>
-      Number.isFinite(v)
-        ? Math.abs(v).toFixed(4).replace(".", ",") +
-          "° " +
-          (i ? (v < 0 ? "O" : "E") : v < 0 ? "S" : "N")
-        : "",
-    )
-    .filter(Boolean)
-    .join(" · ");
+// The island chart, folded under the photograph; a click opens it.
+function FoldedChart({ labels, coordinates, underPhoto, children }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <figure className="smp-chart-sheet" data-open={open || undefined} data-under-photo={underPhoto || undefined}>
+      <button type="button" className="smp-chart-sheet-paper" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="smp-chart-sheet-map">{children}</span>
+        <span className="smp-chart-sheet-label">
+          {labels.chart} · <i>{open ? labels.fold : labels.unfold}</i> {open ? "▴" : "▾"}
+        </span>
+      </button>
+      {open && coordinates && <figcaption>{coordinates}</figcaption>}
+    </figure>
+  );
 }
 
 export default function IslandFolio({
@@ -64,6 +77,8 @@ export default function IslandFolio({
   closing,
   onClosed,
   onClose,
+  onLanguageChange,
+  onShowLinks,
 }) {
   const panelRef = useRef(null);
   useLayoutEffect(() => {
@@ -95,11 +110,15 @@ export default function IslandFolio({
     (island) => island.mapID === islandId,
   );
 
-  //---------description--------------
+  //---------language--------------
   // Opens in the first language that has something to read, so an island
   // written only in English opens in English. Original: always "FR".
   const [lang, setLang] = useState(() => storyLanguage(databaseIsland) ?? "FR");
   const labels = LABELS[lang] ?? LABELS.FR;
+  // The map draws the connections of the language being read.
+  useEffect(() => {
+    onLanguageChange?.(lang);
+  }, [lang, onLanguageChange]);
 
   // DISABLED ISLANDS
   let islandEnabled = false;
@@ -107,38 +126,64 @@ export default function IslandFolio({
     islandEnabled = databaseIsland.enabled && databaseIsland[lang].enabled;
   }
 
-  // Description, split into a lead sentence and body paragraphs.
-  const { lead, body } = splitDescription(
-    loading ? "" : databaseIsland?.[lang]?.description,
-  );
+  const content = toFolioContent({
+    record: loading ? undefined : databaseIsland,
+    lang,
+    feature,
+    databaseIslands,
+  });
+  const linksOnMap = content.links.filter((link) => link.onMap);
 
-  // connections
-  const databaseConnections = loading
-    ? []
-    : (databaseIsland?.[lang]?.connections ?? []).filter(
-        (connection) => connection.enabled,
-      );
-
-  // Name of a linked island. A connection stores the target's database
-  // record _id, not its map ID, so find that record first, then its name on
-  // the map (any of the 85 islands), then its name in the database.
-  // Original: matched the _id against the 23 map features' IDs, so the name
-  // was never found.
-  function islandName(linkedIsland) {
-    const record = findLinkedRecord(linkedIsland, databaseIslands);
-    if (!record) return "";
-    return islandMapName(record.mapID) || record[lang]?.name || "";
+  // Bookmarks: the parts of the page, each one scrolled to on click; the
+  // one being read is marked.
+  const sectionRefs = useRef({});
+  const parts = ["story", content.photo ? "images" : "chart", content.links.length > 0 && "links"].filter(Boolean);
+  const [currentPart, setCurrentPart] = useState("story");
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    function track() {
+      let current = parts[0];
+      for (const name of parts) {
+        const section = sectionRefs.current[name];
+        if (section && section.offsetTop - panel.scrollTop < panel.clientHeight * .4) current = name;
+      }
+      // At the very bottom, the last part counts as read.
+      if (panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 4) current = parts[parts.length - 1];
+      setCurrentPart(current);
+    }
+    track();
+    panel.addEventListener("scroll", track, { passive: true });
+    return () => panel.removeEventListener("scroll", track);
+  }, [parts.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+  function jumpTo(name) {
+    const section = sectionRefs.current[name];
+    const panel = panelRef.current;
+    if (!section || !panel) return;
+    const top = name === parts[0] ? 0 : section.offsetTop - 80;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    panel.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
   }
-
-  const name = feature.properties.projectName;
-  const coordinates = formatCoordinates(
-    feature.properties.referenceLat,
-    feature.properties.referenceLon,
-  );
-  const alias = islandId === "deslauriers" ? "Seagull Island" : "";
 
   return (
     <>
+      {/* Bookmarks, outside the folio so they can stick out over the map.
+          Placed before it: InkScroll reads the element just before itself. */}
+      {islandEnabled && parts.length > 1 && (
+        <nav className="smp-folio-tabs" data-closing={closing || undefined} aria-label={content.title}>
+          {parts.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className="smp-folio-tab"
+              aria-current={currentPart === name ? "location" : undefined}
+              onClick={() => jumpTo(name)}
+            >
+              {labels.tabs[name]}
+            </button>
+          ))}
+        </nav>
+      )}
       <aside
         ref={panelRef}
         data-closing={closing || undefined}
@@ -146,7 +191,7 @@ export default function IslandFolio({
         aria-labelledby="smp-folio-title"
         lang={lang.toLowerCase()}
       >
-        {/* -------TOP BAR: atlas name, language, close------ */}
+        {/* -------TOP BAR: atlas name, language, close (stays at the top)------ */}
         <div className="smp-folio-top">
           <i>Archipel d’Hochelaga</i>
           <div className="smp-folio-actions">
@@ -168,79 +213,94 @@ export default function IslandFolio({
           </div>
         </div>
 
-        {/* -------ENTRY HEADER------ */}
-        <header className="smp-folio-head">
-          <h2 id="smp-folio-title">{name}</h2>
-          {alias && (
-            <p className="smp-folio-alias">
-              {labels.alias} <i lang="en">{alias}</i>
-            </p>
-          )}
-          {coordinates && <p className="smp-folio-meta">{coordinates}</p>}
-        </header>
-
         {!islandEnabled && (
-          <p className="smp-folio-status" role="status">
-            {loading ? labels.loading : labels.unavailable}
-          </p>
-        )}
-        {islandEnabled && (
           <>
-            {/* Plate I: the island chart. */}
-            <figure className="smp-folio-plate smp-folio-plate--chart">
-              <IslandChart feature={feature} islands={islands} water={water} />
-              <figcaption>
-                <span>Pl. I</span> {labels.chart}
-              </figcaption>
-            </figure>
+            <header className="smp-folio-head">
+              <h2 id="smp-folio-title">{content.title}</h2>
+            </header>
+            <p className="smp-folio-status" role="status">
+              {loading ? labels.loading : labels.unavailable}
+            </p>
+          </>
+        )}
 
-            {/* Lead sentence, then the body of the entry. */}
-            {lead && <p className="smp-folio-lead">{lead}</p>}
-            {(body.length > 0 || databaseIsland.decorationImageID) && (
+        {/* -------RÉCIT------ */}
+        {islandEnabled && (
+          <section className="smp-folio-part" ref={(node) => { sectionRefs.current.story = node; }}>
+            <header className="smp-folio-head">
+              <h2 id="smp-folio-title">{content.title}</h2>
+              {content.alias && (
+                <p className="smp-folio-alias">
+                  {labels.alias} <i lang="en">{content.alias}</i>
+                </p>
+              )}
+            </header>
+            {content.lead && <p className="smp-folio-lead">{content.lead}</p>}
+            {(content.body.length > 0 || content.vignette) && (
               <div className="smp-folio-copy">
-                {databaseIsland.decorationImageID && (
-                  <img
-                    className="smp-folio-vignette"
-                    src={`/api/images/${databaseIsland.decorationImageID}`}
-                    alt=""
-                  />
+                {content.vignette && (
+                  <img className="smp-folio-vignette" src={content.vignette} alt="" />
                 )}
-                {body.map((paragraph, index) => (
+                {content.body.map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}
               </div>
             )}
+          </section>
+        )}
 
-            {/* Plate II: photograph of the island. */}
-            {databaseIsland.imageID && (
-              <figure className="smp-folio-plate smp-folio-plate--photo">
-                <div className="smp-folio-frame">
-                  <img src={`/api/images/${databaseIsland.imageID}`} alt="" />
-                </div>
+        {/* -------IMAGES: the photo, lying on the folded chart------ */}
+        {islandEnabled && (
+          <section
+            className="smp-folio-part smp-folio-plates"
+            ref={(node) => { sectionRefs.current[content.photo ? "images" : "chart"] = node; }}
+          >
+            {content.photo && (
+              <figure className="smp-photo-print">
+                <span className="smp-photo-tape smp-photo-tape--left" aria-hidden="true" />
+                <span className="smp-photo-tape smp-photo-tape--right" aria-hidden="true" />
+                <span className="smp-photo-mount">
+                  <img src={content.photo.src} alt={content.photo.caption || labels.photo} />
+                </span>
                 <figcaption>
-                  <span>Pl. II</span> {labels.photo}
+                  <span>Pl. I</span> {content.photo.caption || labels.photo}
                 </figcaption>
               </figure>
             )}
+            <FoldedChart labels={labels} coordinates={content.coordinates} underPhoto={Boolean(content.photo)}>
+              <IslandChart feature={feature} islands={islands} water={water} />
+            </FoldedChart>
+          </section>
+        )}
 
-            {/* CONNECTIONS */}
-            {databaseConnections.length > 0 && (
-              <section className="smp-folio-links" aria-labelledby="smp-folio-links-title">
-                <h3 id="smp-folio-links-title">{labels.links}</h3>
-                <ul>
-                  {databaseConnections.map((connection) => (
-                    <IslandFolioConnections
-                      key={connection._id}
-                      connectionName={connection.name}
-                      connectionDescription={connection.description}
-                      connectionCategory={connection.category}
-                      linkedIslandName={islandName(connection.linkedIsland)}
-                    />
-                  ))}
-                </ul>
-              </section>
+        {/* -------LIENS------ */}
+        {islandEnabled && content.links.length > 0 && (
+          <section
+            className="smp-folio-part smp-folio-links"
+            aria-labelledby="smp-folio-links-title"
+            ref={(node) => { sectionRefs.current.links = node; }}
+          >
+            <h3 id="smp-folio-links-title">{labels.links}</h3>
+            <ul>
+              {content.links.map((link) => (
+                <IslandFolioConnections
+                  key={link.id}
+                  connectionName={link.name}
+                  connectionDescription={link.description}
+                  connectionCategory={link.category}
+                  linkedIslandName={link.targetName}
+                  offMapLabel={link.onMap ? "" : labels.offMap}
+                  showLabel={labels.showLink}
+                  onShow={link.onMap && onShowLinks ? () => onShowLinks(link.id) : null}
+                />
+              ))}
+            </ul>
+            {linksOnMap.length > 1 && onShowLinks && (
+              <button type="button" className="smp-folio-maplink" onClick={() => onShowLinks(null)}>
+                {labels.showLinks} →
+              </button>
             )}
-          </>
+          </section>
         )}
       </aside>
       <InkScroll />
