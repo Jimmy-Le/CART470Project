@@ -1,65 +1,109 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import MapGuideIcon from './MapGuideIcon.jsx';
+/**
+ * Title cartouche shown on the overview of the map.
+ *
+ * Like the title-piece of an old engraved chart, it names the map and gives a
+ * single line of direction. It belongs to the overview only: the first zoom,
+ * drag or island click fades it out, and it surfaces again whenever the map
+ * returns to the overview (click on open water). StylizedMapPreview decides
+ * this through `dismissed`.
+ *
+ * Purely decorative for pointer input: clicks pass through to the map.
+ * Styles live in mapGuide.css.
+ */
+
+import { useState } from 'react';
 import './mapGuide.css';
 
-export default function MapGuide({ selectionCount = 0, hidden }) {
-  const [expanded, setExpanded] = useState(true);
-  const [lastSelection, setLastSelection] = useState(selectionCount);
-  const guideRef = useRef(null);
-  const [placement, setPlacement] = useState(null);
-  useLayoutEffect(() => {
-    const svg = guideRef.current.ownerSVGElement;
-    const matrix = svg.getScreenCTM();
-    if (!matrix) return;
-    const bounds = svg.parentElement.getBoundingClientRect();
-    const { mgLeft, mgTop } = readGuideOffsets(guideRef.current);
-    const point = new DOMPoint(bounds.left + mgLeft, bounds.top + mgTop)
-      .matrixTransform(matrix.inverse());
-    setPlacement({ x: point.x, y: point.y, scale: 1 / Math.hypot(matrix.a, matrix.b) });
-  }, []);
-  const openButton = useRef(null);
-  const dismissButton = useRef(null);
+const KICKER = 'Carte des îles';
+const TITLE = 'Archipel d’Hochelaga';
+const HINT = 'Choisissez une île à explorer';
+// Key to the compass dial (ChartMarginalia.jsx), outer ring to inner, set
+// like the "explication" table of an old chart: term, dot leaders, meaning.
+const LEGEND_TITLE = 'Explication du cadran';
+const LEGEND = [
+  { term: 'Couronne', meaning: 'l’époque' },
+  { term: 'Cercle', meaning: 'les pages' },
+  { term: 'Chiffres I – V', meaning: 'le détail des noms' },
+];
 
-  if (selectionCount !== lastSelection) {
-    setLastSelection(selectionCount);
-    setExpanded(false);
-  }
-
-  function toggleGuide(event) {
-    event.stopPropagation();
-    const nextButton = expanded ? openButton : dismissButton;
-    setExpanded(!expanded);
-    requestAnimationFrame(() => nextButton.current?.focus({ preventScroll: true }));
-  }
-
+export default function MapGuide({ dismissed = false }) {
+  // Stays mounted while it fades out; unmounted once hidden so the ink
+  // reveal plays again from the start the next time it returns.
+  const [mounted, setMounted] = useState(!dismissed);
+  if (!dismissed && !mounted) setMounted(true);
+  if (!mounted) return null;
   return (
-    <g ref={guideRef} className="mg-placement" display={hidden ? "none" : undefined}
-      transform={placement && `translate(${placement.x} ${placement.y}) scale(${placement.scale})`}>
-      <foreignObject width="370" height="280" pointerEvents="none" visibility={placement ? undefined : "hidden"}>
-        <aside className="mg-guide" aria-label="Map guide" data-expanded={expanded}>
-          <div className="mg-copy" inert={!expanded}>
-            <div className="mg-print">
-              <h2><GuideLettering text="A Guide to the Islands" /></h2>
-              <p><GuideLettering text="Select an island to begin your exploration." /></p>
-              <p><GuideLettering text="The routes on the map illustrate relationships between islands." /></p>
-              <p><GuideLettering text="Open the island folio to read more." /></p>
-              <button ref={dismissButton} onPointerDownCapture={stopGuideEvent} onKeyDown={stopGuideEvent} onClick={toggleGuide}>Dismiss guide</button>
-            </div>
-          </div>
-          <button className="mg-emblem" aria-label="Open map guide" inert={expanded}
-            ref={openButton} onPointerDownCapture={stopGuideEvent} onKeyDown={stopGuideEvent} onClick={toggleGuide}><MapGuideIcon /></button>
-        </aside>
-      </foreignObject>
-    </g>
+    <aside className={'mg-cartouche' + (dismissed ? ' is-leaving' : '')}
+      aria-label={`${TITLE}. ${HINT}. ${LEGEND_TITLE} : ` + LEGEND.map(entry => entry.term + ', ' + entry.meaning).join(' ; ') + '.'}
+      aria-hidden={dismissed || undefined}
+      onAnimationEnd={event => {
+        if (dismissed && event.target === event.currentTarget) setMounted(false);
+      }}>
+      <CartoucheFrame />
+      <div className="mg-text" aria-hidden="true">
+        <p className="mg-kicker">
+          <span className="mg-kicker-rule" />
+          <Lettering text={KICKER} />
+          <span className="mg-kicker-rule" />
+        </p>
+        <h2 className="mg-title"><Lettering text={TITLE} /></h2>
+        <span className="mg-rule" aria-hidden="true" />
+        <p className="mg-hint"><Lettering text={HINT} /></p>
+        <div className="mg-legend">
+          <p className="mg-legend-title">
+            <span className="mg-legend-rule" />{LEGEND_TITLE}<span className="mg-legend-rule" />
+          </p>
+          <dl className="mg-legend-list">
+            {LEGEND.map(entry => <div key={entry.term} className="mg-legend-row">
+              <dt>{entry.term}</dt>
+              <span className="mg-legend-leader" aria-hidden="true" />
+              <dd>{entry.meaning}</dd>
+            </div>)}
+          </dl>
+        </div>
+      </div>
+    </aside>
   );
 }
 
+// Frame geometry (viewBox units). Corners are cut by quarter circles centred
+// on the outer corners, so every rule stays concentric like an engraving.
+// Taller than before to hold the dial key. Original: H = 214.
+const W = 440, H = 300, X0 = 10, Y0 = 10, X1 = W - 10, Y1 = H - 10, R = 16;
+
+function notched(inset) {
+  const radius = R + inset;
+  const reach = Math.sqrt(radius * radius - inset * inset);
+  const top = Y0 + inset, bottom = Y1 - inset, left = X0 + inset, right = X1 - inset;
+  return `M${X0 + reach} ${top} H${X1 - reach} A${radius} ${radius} 0 0 0 ${right} ${Y0 + reach}` +
+    ` V${Y1 - reach} A${radius} ${radius} 0 0 0 ${X1 - reach} ${bottom}` +
+    ` H${X0 + reach} A${radius} ${radius} 0 0 0 ${left} ${Y1 - reach}` +
+    ` V${Y0 + reach} A${radius} ${radius} 0 0 0 ${X0 + reach} ${top}`;
+}
+
+function CartoucheFrame() {
+  return (
+    <svg className="mg-frame" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+      <defs>
+        <radialGradient id="mg-paper-tone" cx="50%" cy="45%" r="70%">
+          <stop offset="0" stopColor="#E9E1CC" />
+          <stop offset=".7" stopColor="#DDD3BA" />
+          <stop offset="1" stopColor="#D2C7AC" />
+        </radialGradient>
+      </defs>
+      <path className="mg-paper" d={notched(0) + 'Z'} />
+      {/* A heavy rule with a hairline inside, like an engraved neatline. */}
+      <path className="mg-line mg-line--heavy" d={notched(0)} />
+      <path className="mg-line mg-line--hair" d={notched(5)} />
+    </svg>
+  );
+}
 
 // Keep words together when a line wraps, but reveal each letter separately.
-function GuideLettering({ text }) {
+function Lettering({ text }) {
   let index = 0;
   const length = [...text].length;
-  return <span aria-label={text} role="img">{text.split(' ').map((word, wordIndex) => {
+  return text.split(' ').map((word, wordIndex) => {
     const letters = [...word].map(letter => {
       const style = {
         '--mg-delay': (index === 0 ? 0 : Math.round(240 * Math.abs(Math.sin(index * 17.91 + length)))) + 'ms',
@@ -68,20 +112,6 @@ function GuideLettering({ text }) {
       return <span key={index} className="mg-letter" style={style}>{letter}</span>;
     });
     index++;
-    return <span key={wordIndex} aria-hidden="true">{wordIndex > 0 && ' '}<span className="mg-word">{letters}</span></span>;
-  })}</span>;
+    return <span key={wordIndex}>{wordIndex > 0 && ' '}<span className="mg-word">{letters}</span></span>;
+  });
 }
-
-
-function readGuideOffsets(element) {
-  const style = getComputedStyle(element);
-  return {
-    mgLeft: parseFloat(style.getPropertyValue('--mg-left')),
-    mgTop: parseFloat(style.getPropertyValue('--mg-top')),
-  };
-}
-
-function stopGuideEvent(event) {
-  event.stopPropagation();
-}
-

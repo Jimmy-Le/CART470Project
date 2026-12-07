@@ -1,19 +1,71 @@
 .smp-ornaments { fill: none; stroke: #4b4338; stroke-linecap: round; stroke-linejoin: round; }
 .smp-ornament-fill { fill: #e4dac1; }
 
-.smp-ornament { --smp-ink-length: 8; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; opacity: 0; }
+/* The fade uses stroke-opacity, not opacity: each drawing fading in with
+   opacity was painted through its own offscreen layer, ~160 at once when an
+   island is reached. The fill already fades with fill-opacity, so it looks
+   the same. Original: opacity: 0 here, opacity: 1 when visible, and opacity
+   in the transitions below. */
+.smp-ornament { --smp-ink-length: 8; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; stroke-opacity: 0; }
 .smp-landmark { --smp-ink-length: 40; }
+/* Bridges (MapOrnamentLayer.jsx, drawBridge): a double line on piers, in
+   map units, drawn over the water only. */
+.smp-bridge { --smp-ink-length: 80; }
+.smp-bridge-casing { stroke-width: 1.5; stroke-linecap: butt; }
+.smp-bridge-deck { stroke: #e4dac1; stroke-width: .75; stroke-linecap: butt; }
+.smp-bridge-piers { stroke-width: .3; }
 .smp-hill { --smp-ink-length: 70; }
-.smp-ornament[data-visible="true"] { stroke-dashoffset: 0; fill-opacity: 1; opacity: 1; }
+.smp-ornament[data-visible="true"] { stroke-dashoffset: 0; fill-opacity: 1; stroke-opacity: 1; }
+/* Faded-out ornaments and names are skipped entirely instead of being
+   painted at opacity 0 on every map frame. */
+.smp-ornament:not([data-visible="true"]) { visibility: hidden; }
+/* Island decoration (IslandDecorLayer.jsx): many trees share one path, so
+   each row of trees fades in (a dash pattern would run on from one tree to
+   the next). Rows start in a wave from the centre of the view (--row-delay,
+   set in revealWave.js); the island hides once its rows have faded out.
+   Original: the whole island faded as one .smp-ornament group. */
+/* Mainland in 1535 (data-era on the map's SVG, eras.js): no villages, roads
+   or farm lots yet; woods and hills stay. */
+.smp-land-fields, .smp-land-roads, .smp-land-places { transition: opacity 600ms ease-out, visibility 0s linear 0s; }
+[data-era="1535"] .smp-land-fields,
+[data-era="1535"] .smp-land-roads,
+[data-era="1535"] .smp-land-places { opacity: 0 !important; visibility: hidden; transition: opacity 400ms ease-out, visibility 0s linear 400ms; }
+/* (!important: LandOrnamentLayer writes the places' zoom fade inline.) */
+
+.smp-decor { fill-opacity: 0; stroke-opacity: 0; }
+.smp-decor[data-visible="true"] { fill-opacity: 1; stroke-opacity: 1; }
+/* Trees under the selected island's title are drawn lighter, so the title
+   reads clearly (data-under-title, set from StylizedMapPreview's titleBox). */
+.smp-decor[data-visible="true"][data-under-title],
+.smp-ornament.smp-tree[data-visible="true"][data-under-title] { stroke-opacity: .22; fill-opacity: .35; }
+.smp-decor:not([data-visible="true"]) { visibility: hidden; }
 
 
 .smp-land-name text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; fill: #4f4234; stroke: none; }
 .smp-land-name--3 text { fill: #5c4e3d; letter-spacing: .02em; }
-.smp-land-name[data-visible="false"] tspan { opacity: 0; }
+/* Letters fade with fill-opacity and the blur is on the whole name, not on
+   each letter: ~165 letters each animating opacity and a blur filter meant
+   ~330 offscreen layers per frame while names appeared or faded (a visible
+   hitch entering or leaving an island). The letters still appear one by one
+   (their own delays) out of a soft blur.
+   Original: tspan { opacity: 0 } and per-letter filter: blur(2.4px). */
+.smp-land-name[data-visible="false"] tspan { fill-opacity: 0; visibility: hidden; }
+.smp-land-name[data-visible="false"] text { filter: blur(2.4px); visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .smp-ornament { transition: stroke-dashoffset 1200ms ease-out var(--delay, 0ms), fill-opacity 600ms ease-out calc(var(--delay, 0ms) + 350ms), opacity 250ms ease-out var(--delay, 0ms); }
-  .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 500ms ease-in, fill-opacity 400ms ease-in, opacity 500ms ease-in 150ms; }
-  .smp-land-name tspan { transition: opacity 950ms ease-out var(--delay), filter 950ms ease-out var(--delay); }
-  .smp-land-name[data-visible="false"] tspan { filter: blur(2.4px); }
+  .smp-ornament { transition: stroke-dashoffset 1200ms ease-out var(--delay, 0ms), fill-opacity 600ms ease-out calc(var(--delay, 0ms) + 350ms), stroke-opacity 250ms ease-out var(--delay, 0ms); }
+  /* Fading out is quick and front-loaded: it plays in the moment before the
+     camera starts to fly (about 0.2 s), where it can be seen. The old slow
+     ease-in fade mostly happened while the camera was already zooming away,
+     so the drawings seemed to vanish at once.
+     Original: stroke-dashoffset 500ms ease-in, fill-opacity 400ms ease-in,
+     stroke-opacity 500ms ease-in 150ms, visibility 0s linear 650ms. */
+  .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 300ms ease-out, fill-opacity 220ms ease-out, stroke-opacity 260ms ease-out, visibility 0s linear 300ms; }
+  .smp-decor { transition: stroke-opacity 500ms ease-out var(--row-delay, 0ms), fill-opacity 600ms ease-out calc(var(--row-delay, 0ms) + 150ms); }
+  .smp-decor:not([data-visible="true"]) { transition: stroke-opacity 260ms ease-out, fill-opacity 220ms ease-out, visibility 0s linear 300ms; }
+  .smp-land-name tspan { transition: fill-opacity 950ms ease-out var(--delay); }
+  /* Names fade out quickly too (same reason). Original: 950 ms per letter. */
+  .smp-land-name[data-visible="false"] tspan { transition: fill-opacity 280ms ease-out, visibility 0s linear 300ms; }
+  .smp-land-name text { transition: filter 1050ms ease-out; }
+  .smp-land-name[data-visible="false"] text { transition: filter 280ms ease-out, visibility 0s linear 300ms; }
 }

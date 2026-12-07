@@ -1,6 +1,9 @@
-import { useId, useMemo } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { polygons } from './mapGeometry.js';
-import { forests, hills, landmarks, landNames } from './data/mapOrnaments.js';
+// Tree shapes live in treeShapes.js so the island decoration generator can use them too.
+import { random, fmt, spline, drawBroadleaf, drawConifer } from './treeShapes.js';
+import { scheduleReveal, revealStyle } from './revealWave.js';
+import { forests, hills, landmarks, landNames, bridges } from './data/mapOrnaments.js';
 import './riverNames.css';
 import './mapOrnaments.css';
 
@@ -10,77 +13,6 @@ const TREE_TIERS = [
   { below: .55, reveal: 2.6, size: 2.9 },
   { below: 1, reveal: 4.5, size: 2.2 },
 ];
-
-function random(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6D2B79F5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const fmt = ([x, y]) => x.toFixed(2) + ' ' + y.toFixed(2);
-
-function spline(points, closed) {
-  const at = i => closed ? points[(i + points.length) % points.length] : points[Math.max(0, Math.min(points.length - 1, i))];
-  const count = closed ? points.length : points.length - 1;
-  let d = 'M' + fmt(points[0]);
-  for (let i = 0; i < count; i++) {
-    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
-    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
-    d += ' C' + fmt(c1) + ' ' + fmt(c2) + ' ' + fmt(p2);
-  }
-  return closed ? d + 'Z' : d;
-}
-
-function drawBroadleaf(x, y, s, rng) {
-  const cx = x + (rng() - .5) * .1 * s;
-  const cy = y - .62 * s;
-  const rx = .34 * s * (.88 + rng() * .24);
-  const ry = .29 * s * (.88 + rng() * .24);
-  const lobes = 6 + Math.floor(rng() * 3);
-  const turn = rng() * Math.PI;
-  const crown = Array.from({ length: lobes }, (_, i) => {
-    const angle = turn + i / lobes * Math.PI * 2 + (rng() - .5) * .45;
-    const reach = 1 + (rng() - .5) * .34;
-    return [cx + Math.cos(angle) * rx * reach, cy + Math.sin(angle) * ry * reach];
-  });
-  const lean = (rng() - .5) * .12 * s;
-  let lines = `M${fmt([cx + lean * .3, cy + ry * .75])} L${fmt([x + lean, y])}`;
-  const marks = 1 + Math.floor(rng() * 2.4);
-  for (let i = 0; i < marks; i++) {
-    const sx = cx + rx * (.18 + rng() * .35);
-    const sy = cy - ry * (.25 - i * .32 - rng() * .1);
-    lines += ` M${fmt([sx, sy])} l${fmt([-.08 * s, .17 * s])}`;
-  }
-  if (rng() < .6) lines += ` M${fmt([x - .15 * s, y])} h${(.3 * s + rng() * .08 * s).toFixed(2)}`;
-  return { fill: spline(crown, true), lines };
-}
-
-function drawConifer(x, y, s, rng) {
-  const tiers = 2 + Math.floor(rng() * 2);
-  const top = [x + (rng() - .5) * .06 * s, y - s];
-  const base = y - .22 * s;
-  const left = [];
-  const right = [];
-  for (let i = 1; i <= tiers; i++) {
-    const ty = top[1] + (base - top[1]) * i / tiers;
-    const half = .3 * s * (i / tiers) * (.85 + rng() * .3);
-    left.push([x - half, ty + (rng() - .5) * .05 * s], [x - half * .45, ty - .02 * s]);
-    right.push([x + half * .45, ty - .02 * s], [x + half, ty + (rng() - .5) * .05 * s]);
-  }
-  left.pop();
-  right.shift();
-  const outline = [top, ...left, ...right.reverse()];
-  const fill = 'M' + outline.map(fmt).join(' L') + 'Z';
-  let lines = `M${fmt([x, base])} L${fmt([x + (rng() - .5) * .06 * s, y])} M${fmt([x + .06 * s, top[1] + .3 * s])} l${fmt([.1 * s, .38 * s])}`;
-  if (rng() < .5) lines += ` M${fmt([x - .12 * s, y])} h${(.26 * s).toFixed(2)}`;
-  return { fill, lines };
-}
 
 function landOf(features, project) {
   return features.flatMap(feature => polygons(feature.geometry).flatMap(polygon => polygon.map(ring => {
@@ -109,7 +41,37 @@ function clearance([x, y], land) {
   return inside ? nearest : -1;
 }
 
-function plantForest(forest, project, land, labels) {
+// Boxes [x0, y0, x1, y1] (map units) kept free of trees: the landmark
+// drawings (symbol extents, scaled by size/10) and the landmark names.
+const SYMBOL_EXTENT = {
+  windmill: [-4.7, -11.1, 4.7, .3], watermill: [-5.7, -7.5, 5.7, 1.5], towers: [-5.7, -9.3, 5.7, .1],
+  ruin: [-5.9, -7, 5.5, .1], village: [-5.5, -6.6, 5.5, .7], manor: [-5.9, -7.2, 5.9, .1],
+  fort4: [-5.7, -10.1, 5.7, .1], stonefort: [-6.4, -7.7, 6.4, .1], millruin: [-5.7, -2.5, 5.9, 1.5],
+  biosphere: [-5.7, -9.1, 5.7, .1], stadium: [-6.1, -10.3, 6.1, .1], arsenal: [-6.3, -7.5, 6.6, .1],
+  ramezay: [-6.3, -7.3, 5.9, .1],
+};
+function keepOutBoxes(project) {
+  const boxes = landmarks.map(mark => {
+    const [x, y] = project(mark.at);
+    const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
+    return [x + x0 - 1.5, y + y0 - 1.5, x + x1 + 1.5, y + y1 + 1.5];
+  });
+  for (const entry of landNames) {
+    const pts = entry.points.map(project);
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const pad = length * 1.02 * (entry.size ?? 1) / entry.name.length * .8 + 1;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      boxes.push([Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad]);
+    }
+  }
+  return boxes;
+}
+
+// keepOut: boxes from keepOutBoxes, so no tree covers a landmark or its name.
+// Original: plantForest(forest, project, land, labels), without keepOut.
+function plantForest(forest, project, land, labels, keepOut = []) {
   const clumps = forest.clumps.map(clump => ({ center: project(clump.at), radius: clump.radius }));
   const clearings = forest.clearings.map(clearing => ({ center: project(clearing.at), radius: clearing.radius }));
   const rng = random(forest.seed);
@@ -127,6 +89,8 @@ function plantForest(forest, project, land, labels) {
       const size = TREE_TIERS[tier].size * scale;
       if (clearance(point, land) < size * .45) continue;
       if (labels.some(([lx, ly]) => ((point[0] - lx) / 19) ** 2 + ((point[1] - ly) / 5) ** 2 < 1)) continue;
+      if (keepOut.some(([x0, y0, x1, y1]) => point[0] > x0 - size * .4 && point[0] < x1 + size * .4
+        && point[1] > y0 && point[1] - size < y1)) continue;
       const shape = variant < forest.conifers ? drawConifer(point[0], point[1], size, random(seed)) : drawBroadleaf(point[0], point[1], size, random(seed));
       trees.push({ ...shape, at: point, reveal: TREE_TIERS[tier].reveal, delay });
     }
@@ -164,6 +128,36 @@ function drawHill({ width, height, profile }, [ox, oy], seed) {
   return { fill: spline(ridge, false) + 'Z', lines: shade + base };
 }
 
+// A bridge over the water: its deck as a double line (dark casing, paper
+// deck) on short piers across it, every PIER_SPACING map units.
+const PIER_SPACING = 2.2;
+function drawBridge(bridge, project) {
+  let d = '';
+  let piers = '';
+  let longest = [0, [0, 0]];
+  for (const segment of bridge.segments) {
+    const pts = segment.map(project);
+    d += 'M' + pts.map(p => p.map(v => v.toFixed(2)).join(' ')).join(' L');
+    let carry = PIER_SPACING / 2;
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1];
+      const [bx, by] = pts[i];
+      const run = Math.hypot(bx - ax, by - ay);
+      length += run;
+      const [nx, ny] = [-(by - ay) / run, (bx - ax) / run];
+      for (let t = carry; t < run; t += PIER_SPACING) {
+        const [px, py] = [ax + (bx - ax) * t / run, ay + (by - ay) * t / run];
+        piers += `M${(px - nx * 1.25).toFixed(2)} ${(py - ny * 1.25).toFixed(2)}L${(px + nx * 1.25).toFixed(2)} ${(py + ny * 1.25).toFixed(2)}`;
+        carry = t + PIER_SPACING - run;
+      }
+      if (carry < 0) carry = PIER_SPACING / 2;
+    }
+    if (length > longest[0]) longest = [length, pts[Math.floor(pts.length / 2)]];
+  }
+  return { id: bridge.id, d, piers, at: longest[1], reveal: bridge.reveal, eras: bridge.eras, focus: false };
+}
+
 function curve(points) {
   let path = 'M' + points[0].join(' ');
   let length = 0;
@@ -190,12 +184,101 @@ function Symbols({ prefix }) {
       {[40, 130, 220, 310].map(angle => <g key={angle}>{sail(angle)}</g>)}
       <circle className="smp-ornament-fill" cx="0" cy="-6.4" r=".45" />
     </g>
+    {/* Stone watermill (moulin à eau): mill house with a wheel and a ripple
+        of the race below. Sault-au-Récollet, Terrebonne. */}
+    <g id={prefix + 'watermill'}>
+      <path className="smp-ornament-fill" d="M-4.6 0 V-4 L-1.6 -6.9 L1.4 -4 V0 Z" />
+      <path d="M-4.6 -4 H1.4 M-3.4 0 V-1.8 H-2.2 V0 M-.7 -2.9 H.3 V-2 H-.7 Z M-3.7 -3.1 H-2.8 V-2.3 H-3.7 Z M0 -5.35 V-6.6 H.6 V-4.77" />
+      <circle className="smp-ornament-fill" cx="3.3" cy="-2" r="2.3" />
+      <path d="M3.3 -4.3 V.3 M1 -2 H5.6 M1.67 -3.63 L4.93 -.37 M1.67 -.37 L4.93 -3.63" />
+      <circle className="smp-ornament-fill" cx="3.3" cy="-2" r=".5" />
+      <path d="M-5.6 .9 q1 -.5 2 0 t2 0 t2 0 t2 0 t2 0 t2 0" />
+    </g>
+    {/* Two round stone towers joined by a low wall: the towers of the
+        Sulpicians' Fort de la Montagne. */}
+    <g id={prefix + 'towers'}>
+      <path className="smp-ornament-fill" d="M-4.6 0 V-5 H-1.8 V0 Z M1.8 0 V-5 H4.6 V0 Z M-1.8 0 V-2.6 H1.8 V0 Z" />
+      <path className="smp-ornament-fill" d="M-4.9 -5 L-3.2 -8.4 L-1.5 -5 Z M1.5 -5 L3.2 -8.4 L4.9 -5 Z" />
+      <path d="M-5.6 0 H5.6 M-3.2 -3.7 V-2.7 M3.2 -3.7 V-2.7 M-.5 0 V-1.2 Q0 -1.8 .5 -1.2 V0 M-3.2 -8.4 L-2.6 -5 M3.2 -8.4 L3.8 -5 M-3.2 -8.4 V-9.2 M3.2 -8.4 V-9.2 M-1.8 -2.6 V-3 H-1.1 V-2.6 M-.4 -2.6 V-3 H.4 V-2.6 M1.1 -2.6 V-3 H1.8 V-2.6" />
+    </g>
+    {/* A ruined stone fort: broken wall and the stump of a tower, a few
+        fallen stones. Fort Senneville. */}
+    <g id={prefix + 'ruin'}>
+      <path className="smp-ornament-fill" d="M-5 0 V-3.2 L-4.4 -3.6 L-3.8 -3 L-3.2 -3.5 V-6.4 L-2.6 -6.9 L-2 -6.2 L-1.4 -6.8 L-.9 -5.6 V-2.4 L-.2 -2.9 L.6 -2.1 L1.4 -2.6 L2.2 -1.8 L3 -2.3 L3.6 -1.4 V0 Z" />
+      <path d="M-5.8 0 H4.4 M-3.2 -1.4 H-.9 M-4.3 -2.3 H-3.2 M-2.6 -4.6 H-1.4 M-3.2 -5.6 H-2.2 M.2 -1.1 H1.6 M-2.4 -2.4 V-3.2 Q-2 -3.8 -1.6 -3.2 V-2.4 M4.1 -.4 h.5 M3.9 -.9 l.4 -.2 M5 -.2 l.3 -.3" />
+    </g>
+    {/* Fort de la Montagne as it stood in New France: a walled enclosure
+        with a round tower at each corner (the two back ones smaller, behind). */}
+    <g id={prefix + 'fort4'}>
+      <path className="smp-ornament-fill" d="M-4.2 -5.2 V-7.6 H-2.6 V-5.2 Z M2.6 -5.2 V-7.6 H4.2 V-5.2 Z M-2.6 -5.2 V-6.2 H2.6 V-5.2 Z" />
+      <path className="smp-ornament-fill" d="M-4.4 -7.6 L-3.4 -9.4 L-2.4 -7.6 Z M2.4 -7.6 L3.4 -9.4 L4.4 -7.6 Z" />
+      <path d="M-3.4 -9.4 V-10 M3.4 -9.4 V-10" />
+      <path className="smp-ornament-fill" d="M-5 0 V-4.4 H-2.6 V0 Z M2.6 0 V-4.4 H5 V0 Z M-2.6 0 V-2.6 H2.6 V0 Z" />
+      <path className="smp-ornament-fill" d="M-5.3 -4.4 L-3.8 -7.2 L-2.3 -4.4 Z M2.3 -4.4 L3.8 -7.2 L5.3 -4.4 Z" />
+      <path d="M-5.6 0 H5.6 M-3.8 -3.3 V-2.5 M3.8 -3.3 V-2.5 M-.5 0 V-1.2 Q0 -1.7 .5 -1.2 V0 M-3.8 -7.2 V-7.9 M3.8 -7.2 V-7.9 M-2.6 -2.6 V-3 H-1.8 V-2.6 M-1 -2.6 V-3 H-.2 V-2.6 M.6 -2.6 V-3 H1.4 V-2.6 M-3.8 -7.2 L-3.3 -4.4 M3.8 -7.2 L4.3 -4.4" />
+    </g>
+    {/* Fort Senneville intact (New France): a stone enclosure between two
+        square corner towers, a gate, the house roof showing behind. */}
+    <g id={prefix + 'stonefort'}>
+      <path className="smp-ornament-fill" d="M-2.6 -3.6 V-6 L0 -7.6 L2.6 -6 V-3.6 Z" />
+      <path className="smp-ornament-fill" d="M-4.6 0 V-3.6 H4.6 V0 Z M-5.8 0 V-5 H-3.8 V0 Z M3.8 0 V-5 H5.8 V0 Z" />
+      <path d="M-6.3 0 H6.3 M-5.8 -5 V-5.6 H-5.2 V-5 M-4.4 -5 V-5.6 H-3.8 V-5 M3.8 -5 V-5.6 H4.4 V-5 M5.2 -5 V-5.6 H5.8 V-5 M-3.6 -3.6 V-4.1 H-2.8 V-3.6 M-2 -3.6 V-4.1 H-1.2 V-3.6 M1.2 -3.6 V-4.1 H2 V-3.6 M2.8 -3.6 V-4.1 H3.6 V-3.6 M-.7 0 V-1.6 Q0 -2.4 .7 -1.6 V0 M-4.8 -3.6 V-2.6 M4.8 -3.6 V-2.6 M-.5 -5.7 H.5 V-4.9 H-.5 Z" />
+    </g>
+    {/* The Sault-au-Récollet mills today: low broken walls and part of a
+        wheel by the race. */}
+    <g id={prefix + 'millruin'}>
+      <path className="smp-ornament-fill" d="M-4.6 0 V-3 L-4 -3.6 L-3.2 -2.8 L-2.4 -3.4 L-1.6 -2.2 L-.6 -2.9 L.2 -1.8 L1.2 -2.3 V0 Z" />
+      <path d="M-4 -1.2 H-2.6 M-1.8 -.8 H-.4 M-3.2 -2 H-2.2 M1.4 0 A2.2 2.2 0 0 1 5 -1.5 M3.6 0 L2.05 -1.55 M3.6 0 V-2.2 M3.6 0 L5 -1.5 M5 -1.5 l.5 -.6 M1.4 0 H5.8 M-5.6 .9 q1 -.5 2 0 t2 0 t2 0 t2 0 t2 0 t2 0" />
+    </g>
+    {/* Present-day landmarks, drawn in the same engraved manner. */}
+    {/* Biosphère (Expo 67), Île Sainte-Hélène: a lattice dome. */}
+    <g id={prefix + 'biosphere'}>
+      <path className="smp-ornament-fill" d="M-1.34 0 A4.6 4.6 0 1 1 1.34 0 Z" />
+      <path d="M-5.6 0 H5.6 M-3.92 -2 H3.92 M-4.6 -4.4 H4.6 M-3.92 -6.8 H3.92 M0 -9 V0 M0 -9 C-2.6 -7.6 -2.6 -1.6 -1 0 M0 -9 C2.6 -7.6 2.6 -1.6 1 0 M-3.2 -7.7 C-4.6 -5.2 -4.2 -2.2 -2.6 -1 M3.2 -7.7 C4.6 -5.2 4.2 -2.2 2.6 -1" />
+    </g>
+    {/* Stade olympique: the shell and its leaning tower. */}
+    <g id={prefix + 'stadium'}>
+      <path className="smp-ornament-fill" d="M-5.6 0 C-5.6 -2.6 -2.6 -3.6 0 -3.6 C2.6 -3.6 5.6 -2.6 5.6 0 Z" />
+      <path className="smp-ornament-fill" d="M-5.4 -.4 C-5.4 -4 -3.8 -7.8 -.9 -10.2 L-.3 -9.6 C-3 -7.3 -4.3 -4.1 -4.3 -.9 Z" />
+      <path d="M-6 0 H6 M-3.4 -2.5 L-3.6 0 M-1.6 -3.3 L-1.7 0 M.2 -3.6 V0 M2 -3.3 L2.1 0 M3.8 -2.5 L4 0 M-1.4 -8.9 L1.6 -3.5 M-2.5 -7.5 L.6 -3.6 M-3.3 -5.9 L-.6 -3.6" />
+    </g>
+    {/* Fort de l'Île Sainte-Hélène (1820s): a low stone arsenal behind a
+        parapet, arched openings, a flag. */}
+    <g id={prefix + 'arsenal'}>
+      <path className="smp-ornament-fill" d="M-5.6 0 V-3.4 H5.6 V0 Z" />
+      <path d="M-6.2 0 H6.2 M-5.6 -3.4 V-4 H-4.9 V-3.4 M-4.2 -3.4 V-4 H-3.5 V-3.4 M-2.8 -3.4 V-4 H-2.1 V-3.4 M-1.4 -3.4 V-4 H-0.7 V-3.4 M0.0 -3.4 V-4 H0.7 V-3.4 M1.4 -3.4 V-4 H2.1 V-3.4 M2.8 -3.4 V-4 H3.5 V-3.4 M4.2 -3.4 V-4 H4.9 V-3.4 M5.6 -3.4 V-4 H6.3 V-3.4 M-4.2 -.9 V-2 Q-3.8 -2.6 -3.4 -2 V-.9 M-2.4 -.9 V-2 Q-2 -2.6 -1.6 -2 V-.9 M1.6 -.9 V-2 Q2 -2.6 2.4 -2 V-.9 M3.4 -.9 V-2 Q3.8 -2.6 4.2 -2 V-.9 M-.7 0 V-2.2 Q0 -3 .7 -2.2 V0 M4.9 -4 V-7.4" />
+      <path className="smp-ornament-fill" d="M4.9 -7.4 L6.5 -6.9 L4.9 -6.4 Z" />
+    </g>
+    {/* Château Ramezay (1705): a steep-roofed stone house with a round
+        corner turret. */}
+    <g id={prefix + 'ramezay'}>
+      <path className="smp-ornament-fill" d="M-3.6 0 V-3 L-2.6 -6 H4 L5 -3 V0 Z" />
+      <path className="smp-ornament-fill" d="M-5.6 0 V-4 H-3.6 V0 Z M-5.9 -4 L-4.6 -6.6 L-3.3 -4 Z" />
+      <path d="M-6.2 0 H5.8 M-3.6 -3 H5 M-2.2 -6 V-7 H-1.5 V-6 M3.4 -6 V-7 H4.1 V-6 M-.4 0 V-1.6 H.6 V0 M-2.6 -2.2 H-1.8 V-1.4 H-2.6 Z M1.6 -2.2 H2.4 V-1.4 H1.6 Z M3.2 -2.2 H4 V-1.4 H3.2 Z M.1 -4.8 H.9 V-4.1 H.1 Z M-4.6 -3.2 V-2.2 M-4.6 -6.6 V-7.2" />
+    </g>
+    {/* A long stone house of the French regime: steep roof, a chimney at
+        each gable, small windows. Maison Le Ber-Le Moyne, Lachine. */}
+    <g id={prefix + 'manor'}>
+      <path className="smp-ornament-fill" d="M-5 0 V-3 L-3.9 -6 H3.9 L5 -3 V0 Z" />
+      <path d="M-5.8 0 H5.8 M-5 -3 H5 M-3.7 -6 V-7.1 H-2.9 V-6 M2.9 -6 V-7.1 H3.7 V-6 M-.5 0 V-1.7 H.5 V0 M-3.9 -2.3 H-3.1 V-1.4 H-3.9 Z M-2.1 -2.3 H-1.3 V-1.4 H-2.1 Z M1.3 -2.3 H2.1 V-1.4 H1.3 Z M3.1 -2.3 H3.9 V-1.4 H3.1 Z M-1.1 -4.6 H-.3 V-3.9 H-1.1 Z M.3 -4.6 H1.1 V-3.9 H.3 Z" />
+    </g>
+    {/* A palisaded Iroquoian village: two longhouse roofs inside a ring of
+        pointed stakes, smoke rising. Hochelaga. */}
+    <g id={prefix + 'village'}>
+      <path d="M-5.4 -2.4 Q0 -4.6 5.4 -2.4" />
+      <path className="smp-ornament-fill" d="M-4.3 -2.3 V-3.1 Q-4.3 -4 -3.3 -4 H-.9 Q.1 -4 .1 -3.1 V-2.3 Z M.7 -2.6 V-3.5 Q.7 -4.5 1.7 -4.5 H3.5 Q4.5 -4.5 4.5 -3.5 V-2.6 Z" />
+      <path d="M-3.3 -4 V-2.3 M-2.1 -4 V-2.3 M-.9 -4 V-2.3 M1.7 -4.5 V-2.6 M2.6 -4.5 V-2.6 M3.5 -4.5 V-2.6 M-1.5 -4.2 q-.35 -.55 0 -1.05 t0 -1 M2.15 -4.7 q.35 -.55 0 -1.05 t0 -1" />
+      <path className="smp-ornament-fill" d="M-5.40 .00L-4.50 .15L-3.60 .28L-2.70 .38L-1.80 .44L-.90 .49L.00 .50L.90 .49L1.80 .44L2.70 .38L3.60 .28L4.50 .15L5.40 .00L5.40 -2.55L4.95 -1.92L4.50 -2.40L4.05 -1.78L3.60 -2.27L3.15 -1.67L2.70 -2.17L2.25 -1.59L1.80 -2.11L1.35 -1.53L.90 -2.06L.45 -1.50L.00 -2.05L-.45 -1.50L-.90 -2.06L-1.35 -1.53L-1.80 -2.11L-2.25 -1.59L-2.70 -2.17L-3.15 -1.67L-3.60 -2.27L-4.05 -1.78L-4.50 -2.40L-4.95 -1.92L-5.40 -2.55Z" />
+      <path d="M-4.50 .15V-2.40M-3.60 .28V-2.27M-2.70 .38V-2.17M-1.80 .44V-2.11M-.90 .49V-2.06M.00 .50V-2.05M.90 .49V-2.06M1.80 .44V-2.11M2.70 .38V-2.17M3.60 .28V-2.27M4.50 .15V-2.40" />
+    </g>
   </defs>;
 }
 
-function InkName({ id, name, points, size, tier, visible, project }) {
+function InkName({ id, name, points, size, tier, visible, project, index }) {
   const { path, length } = curve(points.map(project));
-  return <g className={'smp-land-name smp-land-name--' + tier} data-visible={visible}>
+  // `visible` is only the starting value; later changes are written by
+  // MapOrnamentLayer's layout effect without re-rendering this name.
+  return <g className={'smp-land-name smp-land-name--' + tier} data-reveal={index} data-visible={visible}>
     <defs><path id={id} d={path} /></defs>
     <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
       <textPath href={'#' + id} startOffset="50%" textLength={length * .89} lengthAdjust="spacing">
@@ -206,40 +289,91 @@ function InkName({ id, name, points, size, tier, visible, project }) {
 }
 
 // Coast waterlines moved to WatercolorShorelines.jsx (one shared mask, culled, hidden while moving).
-export default function MapOrnamentLayer({ project, zoom, islands, features, selectedId }) {
+// view: [x, y, halfWidth] of the visible map in map units (see revealWave.js).
+// era: the chart's era (eras.js); marks with an `eras` list show only in those.
+// titleBox: map-unit box of the selected island's title; trees under it are
+// drawn lighter (data-under-title, see mapOrnaments.css).
+export default function MapOrnamentLayer({ project, zoom, islands, features, selectedId, view = [700, 450, 700], era = 'nf', titleBox = null }) {
   const prefix = useId().replaceAll(':', '') + '-';
   const art = useMemo(() => {
     const land = landOf(features, project);
     const labels = features.map(({ properties: { referenceLon, referenceLat } }) => Number.isFinite(referenceLon) && Number.isFinite(referenceLat) ? project([referenceLon, referenceLat]) : null).filter(Boolean);
     return {
-      trees: forests.flatMap(forest => plantForest(forest, project, land, labels)).sort((a, b) => a.at[1] - b.at[1]),
+      trees: forests.flatMap(forest => plantForest(forest, project, land, labels, keepOutBoxes(project))).sort((a, b) => a.at[1] - b.at[1]),
       hills: hills.map((hill, i) => {
         const at = project(hill.at);
         return { id: hill.id, at, ...drawHill(hill, at, 97 + i) };
       }).sort((a, b) => a.at[1] - b.at[1]),
       landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at) })),
       names: landNames.map(entry => ({ ...entry, at: project(entry.points[1]) })),
+      bridges: bridges.map(bridge => drawBridge(bridge, project)),
     };
   }, [project, features]);
   const focus = islands.find(island => island.id === selectedId)?.bounds;
   const shown = ([x, y], reveal) => zoom >= reveal ||
     Boolean(focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4);
+  // The marks are built once; only their data-visible flag changes with the
+  // zoom and the selection, and it is written straight to the DOM here. When
+  // an island was reached, React used to rebuild all ~160 marks just to flip
+  // that flag, in the same frame the drawings started to appear (a visible
+  // hitch). The CSS transitions are the same, so the drawings appear as before.
+  // The JSX only carries the starting values (the memo keeps them unchanged).
+  // Original: data-visible={shown(...)} in the JSX, rebuilt when it changed.
+  const layerRef = useRef(null);
+  const marks = useMemo(() => [...art.trees, ...art.landmarks, ...art.names, ...art.bridges], [art]);
+  // A mark with focus: false shows by zoom only, not because its island is
+  // selected (the landmark names, unreadably small at Montréal's view).
+  const visibility = marks.map(mark => String((!mark.eras || mark.eras.includes(era)) && (mark.focus === false
+    ? zoom >= mark.reveal : shown(mark.at, mark.reveal))));
+  const visibilityKey = visibility.join();
+  // Applied on the next frame; appearing marks start in a wave from the centre
+  // of the view (revealWave.js). Original: written at once, with each tree's
+  // fixed random delay, in the same frame as the camera's arrival.
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useLayoutEffect(() => scheduleReveal(layerRef.current, visibility,
+    (element, index) => revealStyle(element, marks[index].at, viewRef.current, +index, '--delay'),
+    element => { element.style.transition = ''; }),
+  [visibilityKey, marks]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <g className="smp-ornaments" pointerEvents="none" aria-hidden="true">
+  useLayoutEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    art.trees.forEach((tree, i) => {
+      const element = layer.querySelector(`.smp-tree[data-reveal="${i}"]`);
+      if (!element) return;
+      const [x, y] = tree.at;
+      const under = Boolean(titleBox && x + 1.8 > titleBox[0] && x - 1.8 < titleBox[2]
+        && y + .3 > titleBox[1] && y - 3.8 < titleBox[3]);
+      if (under !== element.hasAttribute('data-under-title')) element.toggleAttribute('data-under-title', under);
+    });
+  }, [titleBox, art]);
+
+  const treeCount = art.trees.length;
+  const nameStart = treeCount + art.landmarks.length;
+  const bridgeStart = nameStart + art.names.length;
+  return useMemo(() => <g ref={layerRef} className="smp-ornaments" pointerEvents="none" aria-hidden="true">
     <Symbols prefix={prefix} />
     {art.hills.map(({ id, fill, lines }) => <g key={id} className="smp-ornament smp-hill" data-visible="true" strokeWidth={INK * 1.1}>
       <path className="smp-ornament-fill" d={fill} />
       <path d={lines} />
     </g>)}
+    {art.bridges.map((bridge, i) => <g key={bridge.id} className="smp-ornament smp-bridge"
+      data-reveal={bridgeStart + i} data-visible={visibility[bridgeStart + i]}>
+      <path className="smp-bridge-piers" d={bridge.piers} />
+      <path className="smp-bridge-casing" d={bridge.d} />
+      <path className="smp-bridge-deck" d={bridge.d} />
+    </g>)}
     {art.trees.map((tree, i) => <g key={i} className="smp-ornament smp-tree" strokeWidth={INK}
-      data-visible={shown(tree.at, tree.reveal)} style={{ '--delay': tree.delay + 'ms' }}>
+      data-reveal={i} data-visible={visibility[i]} style={{ '--delay': tree.delay + 'ms' }}>
       <path className="smp-ornament-fill" d={tree.fill} />
       <path d={tree.lines} />
     </g>)}
-    {art.landmarks.map(({ id, symbol, at, size, reveal }) => <use key={id} href={'#' + prefix + symbol}
-      className="smp-ornament smp-landmark" data-visible={shown(at, reveal)} strokeWidth={INK * 10 / size}
+    {art.landmarks.map(({ id, symbol, at, size }, i) => <use key={id} href={'#' + prefix + symbol}
+      className="smp-ornament smp-landmark" data-reveal={treeCount + i}
+      data-visible={visibility[treeCount + i]} strokeWidth={INK * 10 / size}
       transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />)}
     {art.names.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry}
-      visible={shown(entry.at, entry.reveal)} project={project} />)}
-  </g>;
+      index={nameStart + i} visible={visibility[nameStart + i]} project={project} />)}
+  </g>, [art, prefix, project, treeCount, nameStart, bridgeStart]); // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -13,7 +13,11 @@
   position: absolute;
   right: env(safe-area-inset-right, 0px);
   bottom: env(safe-area-inset-bottom, 0px);
-  width: clamp(220px, 21vw, 300px);
+  /* x1.08 gives the numerals of the inner detail ring a little more room;
+     x1.22 makes room for the era ring around the page dial (the SVG view grew
+     from 100 to 122 units), so the inner rings keep their size.
+     Original: clamp(220px, 21vw, 300px), then x1.08. */
+  width: calc(clamp(220px, 21vw, 300px) * 1.08 * 1.22);
   aspect-ratio: 1;
   color: #4b4338;
   font-family: 'IM Fell English', Georgia, serif;
@@ -23,11 +27,18 @@
   pointer-events: none;
   transition: right 480ms cubic-bezier(.3, .7, .2, 1);
 }
-.smp-reading .smp-chart-menu { right: var(--folio-width); }
+/* While the folio is open, the compass slides down out of the way so it
+   does not cover the island; it comes back when the folio closes.
+   Original: it only moved left, beside the folio. */
+.smp-chart-menu { transition: right 480ms cubic-bezier(.3, .7, .2, 1), transform 520ms cubic-bezier(.3, .7, .2, 1), opacity 360ms ease; }
+.smp-reading .smp-chart-menu { right: var(--folio-width); transform: translateY(105%); opacity: 0; visibility: hidden;
+  transition: right 480ms cubic-bezier(.3, .7, .2, 1), transform 520ms cubic-bezier(.3, .7, .2, 1), opacity 360ms ease, visibility 0s 520ms; }
+@media (prefers-reduced-motion: reduce) { .smp-chart-menu, .smp-reading .smp-chart-menu { transition: none; } }
 .smp-chart-menu svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .smp-dial-face, .smp-dial-ring, .smp-dial-rose { pointer-events: visiblePainted; cursor: grab; }
 .is-turning .smp-dial-face, .is-turning .smp-dial-ring, .is-turning .smp-dial-rose { cursor: grabbing; }
-.smp-dial-paper { fill: #cbc5b4; fill-opacity: .9; }
+/* Opaque, since it now covers the inner edge of the era ring. Original: fill-opacity .9. */
+.smp-dial-paper { fill: #cbc5b4; }
 .smp-dial-line { fill: none; stroke: #4b4338; stroke-width: .6; }
 .smp-dial-line--fine { stroke-width: .3; }
 .smp-dial-tick { stroke: #4b4338; stroke-width: .35; stroke-opacity: .8; }
@@ -37,7 +48,7 @@
 .smp-dial-ring { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
 .is-turning .smp-dial-ring { transition: none; }
 .smp-dial-slot { cursor: pointer; }
-.smp-dial-label { font-size: 7.4px; letter-spacing: .12em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
+.smp-dial-label { font-size: 7px; letter-spacing: .1em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
 .smp-dial-slot.is-selected .smp-dial-label, .smp-dial-slot:hover .smp-dial-label { fill-opacity: 1; }
 
 .smp-rose-dark { fill: #4b4338; fill-opacity: .85; }
@@ -56,8 +67,9 @@
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 36%;
-  height: 36%;
+  /* Same size as before the era ring (36% of the old dial). */
+  width: 29.5%;
+  height: 29.5%;
   margin: 0;
   padding: 0;
   border: 0;
@@ -69,9 +81,89 @@
 .smp-dial-open:focus-visible { outline: 2px dotted #704e37; outline-offset: -4px; }
 .smp-dial-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* Reading window: a fixed recessed opening at the pointer. */
+.smp-dial-window-paper { fill: #ddd5c0; }
+.smp-dial-window { pointer-events: visiblePainted; cursor: pointer; }
+.smp-dial-window-hit { fill: transparent; }
+.smp-dial-window-rim { fill: none; stroke: #4b4338; stroke-width: .7; stroke-linejoin: round; }
+.smp-dial-window-rim--inner { stroke-width: .3; stroke-opacity: .6; }
+.smp-dial-window-paper { transition: fill 200ms ease; }
+.smp-chart-menu:has(.smp-dial-window:hover) .smp-dial-window-paper,
+.smp-chart-menu:has(.smp-dial-cartouche:hover) .smp-dial-window-paper { fill: #e8e0cb; }
+.smp-chart-menu:has(.smp-dial-window:hover) .smp-dial-slot.is-selected .smp-dial-label,
+.smp-chart-menu:has(.smp-dial-cartouche:hover) .smp-dial-slot.is-selected .smp-dial-label { fill: #824d38; }
+.smp-dial-slot.is-selected .smp-dial-label { fill: #3b3127; }
+
+/* Cartouche on the bottom neatline (double rule at 8px / 12px from the edge),
+   just left of where the frame meets the dial. */
+.smp-dial-cartouche {
+  position: absolute;
+  /* The dial's outer edge is now at about 113.6 of 122 units (93%). Original: 98%. */
+  right: calc(93% + 18px);
+  bottom: -2px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: .45em;
+  margin: 0;
+  padding: 3px 12px 4px;
+  color: #3b3127;
+  font: 15px/1.1 'IM Fell English', Georgia, serif;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  background: #cbc5b4;
+  border: 1px solid #4b4338;
+  box-shadow: inset 0 0 0 2px #cbc5b4, inset 0 0 0 2.5px rgba(75, 67, 56, .6);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: color 200ms ease, background 200ms ease;
+}
+.smp-dial-cartouche-sep { opacity: .55; }
+.smp-dial-cartouche-open { font-style: italic; }
+.smp-dial-cartouche:hover { color: #824d38; background: #d6cfbc; }
+.smp-dial-cartouche:focus-visible { outline: 2px dotted #704e37; outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .smp-dial-cartouche-page { animation: smp-cartouche-page 380ms ease-out 200ms backwards; }
+  @keyframes smp-cartouche-page { from { opacity: 0; filter: blur(1.6px); } }
+  .smp-dial-cartouche.is-leaving { transition: opacity 380ms ease-in; opacity: 0; }
+}
+
 @media (max-width: 600px) {
-  .smp-chart-menu { width: 196px; }
+  .smp-chart-menu { width: calc(196px * 1.08 * 1.22); }
+  .smp-dial-cartouche { font-size: 13px; padding: 3px 9px 4px; }
+  .smp-dial-cartouche-page, .smp-dial-cartouche-sep { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .smp-dial-ring, .smp-dial-star, .smp-dial-label { transition: none; }
 }
+
+/* Inner ring: level of detail for island names (ChartMarginalia.jsx, TierRing). */
+.smp-tier-ring { pointer-events: visiblePainted; cursor: grab; outline: none; }
+.smp-tier-ring.is-turning { cursor: grabbing; }
+.smp-tier-band { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
+.smp-tier-ring.is-turning .smp-tier-band { transition: none; }
+/* Opaque, since it now covers the edge of the page dial. Original: fill-opacity .92. */
+.smp-tier-paper { fill: #d3cdbd; fill-rule: evenodd; }
+.smp-tier-shadow { fill: none; stroke: #2e271f; stroke-opacity: .22; stroke-width: 2.4; filter: blur(1.1px); pointer-events: none; }
+.smp-tier-slot { cursor: pointer; }
+.smp-tier-label { font-size: 7px; letter-spacing: .08em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
+.smp-tier-slot:hover .smp-tier-label { fill-opacity: .85; }
+.smp-tier-slot.is-selected .smp-tier-label { fill: #3b3127; fill-opacity: 1; }
+.smp-tier-window { fill: none; stroke: #4b4338; stroke-width: .5; pointer-events: none; }
+.smp-tier-ring:focus-visible .smp-tier-window { stroke: #824d38; stroke-width: .9; }
+@media (prefers-reduced-motion: reduce) { .smp-tier-band { transition: none; } }
+
+/* Outer ring: the chart's era (ChartMarginalia.jsx, EraRing). */
+.smp-era-ring { pointer-events: visiblePainted; cursor: grab; outline: none; }
+.smp-era-ring.is-turning { cursor: grabbing; }
+.smp-era-band { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
+.smp-era-ring.is-turning .smp-era-band { transition: none; }
+/* Opaque, since it now covers the rim of the page dial. Original: fill-opacity .92. */
+.smp-era-paper { fill: #c4bea9; fill-rule: evenodd; }
+.smp-era-slot { cursor: pointer; }
+/* Tighter tracking than the other rings so long era names fit the window. Original: .1em. */
+.smp-era-label { font-size: 7px; letter-spacing: .06em; fill: #4b4338; fill-opacity: .5; text-anchor: middle; dominant-baseline: central; transition: fill-opacity 260ms ease, fill 260ms ease; }
+.smp-era-slot:hover .smp-era-label { fill-opacity: .85; }
+.smp-era-slot.is-selected .smp-era-label { fill: #3b3127; fill-opacity: 1; }
+.smp-era-window { fill: none; stroke: #4b4338; stroke-width: .6; pointer-events: none; }
+.smp-era-ring:focus-visible .smp-era-window { stroke: #824d38; stroke-width: 1; }
+@media (prefers-reduced-motion: reduce) { .smp-era-band { transition: none; } }

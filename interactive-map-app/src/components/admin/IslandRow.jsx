@@ -5,7 +5,9 @@ import ActionsMenu from "./ActionsMenu";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import ImageHub from "./ImageHub";
-import islandIDList from "../stylizedMapPreview/data/island-ids.json";
+// Original: island-ids.json, which only listed the first 23 islands.
+// The catalog lists every island on the map (85), from the same GeoJSON.
+import { ISLAND_CATALOG } from "../stylizedMapPreview/islandCatalog.js";
 
 export default function IslandRow({
   island,
@@ -17,7 +19,7 @@ export default function IslandRow({
   isDirty,
 }) {
   const [isImageSetterOpen, setIsImageSetterOpen] = useState(false);
-  const islandMapIDs = islandIDList;
+  const islandMapIDs = ISLAND_CATALOG;
 
   return (
     // Table Row

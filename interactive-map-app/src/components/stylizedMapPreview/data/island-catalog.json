@@ -1,0 +1,342 @@
+[
+  {
+    "mapID": "chevres",
+    "name": "Goat Island"
+  },
+  {
+    "mapID": "aigle",
+    "name": "Île à l'Aigle"
+  },
+  {
+    "mapID": "truie",
+    "name": "Île à la Truie"
+  },
+  {
+    "mapID": "pinard",
+    "name": "Île à Pinard"
+  },
+  {
+    "mapID": "tambault",
+    "name": "Île à Tambault"
+  },
+  {
+    "mapID": "annexe",
+    "name": "Île Annexe"
+  },
+  {
+    "mapID": "bois-blanc",
+    "name": "Île au Bois Blanc"
+  },
+  {
+    "mapID": "diable",
+    "name": "Île au Diable"
+  },
+  {
+    "mapID": "foin",
+    "name": "Île au Foin"
+  },
+  {
+    "mapID": "canards",
+    "name": "Île aux Canards"
+  },
+  {
+    "mapID": "cerfeuils",
+    "name": "Île aux Cerfeuils"
+  },
+  {
+    "mapID": "chats",
+    "name": "Île aux Chats"
+  },
+  {
+    "mapID": "herons",
+    "name": "Île aux Hérons"
+  },
+  {
+    "mapID": "moutons",
+    "name": "Île aux Moutons"
+  },
+  {
+    "mapID": "pins",
+    "name": "Île aux Pins"
+  },
+  {
+    "mapID": "plaines",
+    "name": "Île aux Plaines"
+  },
+  {
+    "mapID": "pruches",
+    "name": "Île aux Pruches"
+  },
+  {
+    "mapID": "raisins",
+    "name": "Île aux Raisins"
+  },
+  {
+    "mapID": "tourtes",
+    "name": "Île aux Tourtes"
+  },
+  {
+    "mapID": "vaches",
+    "name": "Île aux Vaches"
+  },
+  {
+    "mapID": "veaux",
+    "name": "Île aux Veaux"
+  },
+  {
+    "mapID": "avelle",
+    "name": "Île Avelle"
+  },
+  {
+    "mapID": "barwick",
+    "name": "Île Barwick"
+  },
+  {
+    "mapID": "beauregard",
+    "name": "Île Beauregard"
+  },
+  {
+    "mapID": "beique",
+    "name": "Île Béique"
+  },
+  {
+    "mapID": "bellevue",
+    "name": "Île Bellevue"
+  },
+  {
+    "mapID": "bigras",
+    "name": "Île Bigras"
+  },
+  {
+    "mapID": "bizard",
+    "name": "Île Bizard"
+  },
+  {
+    "mapID": "bonfoin",
+    "name": "Île Bonfoin"
+  },
+  {
+    "mapID": "bourdon",
+    "name": "Île Bourdon"
+  },
+  {
+    "mapID": "cadieux",
+    "name": "Île Cadieux"
+  },
+  {
+    "mapID": "charron",
+    "name": "Île Charron"
+  },
+  {
+    "mapID": "claude",
+    "name": "Île Claude"
+  },
+  {
+    "mapID": "daoust",
+    "name": "Île Daoust"
+  },
+  {
+    "mapID": "commune",
+    "name": "Île de la Commune"
+  },
+  {
+    "mapID": "visitation",
+    "name": "Île de la Visitation"
+  },
+  {
+    "mapID": "pierre",
+    "name": "Île de Pierre"
+  },
+  {
+    "mapID": "roxboro",
+    "name": "Île de Roxboro"
+  },
+  {
+    "mapID": "soeurs",
+    "name": "Île des Sœurs"
+  },
+  {
+    "mapID": "deslauriers",
+    "name": "Île Deslauriers"
+  },
+  {
+    "mapID": "dixie",
+    "name": "Île Dixie"
+  },
+  {
+    "mapID": "dorval",
+    "name": "Île Dorval"
+  },
+  {
+    "mapID": "dowker",
+    "name": "Île Dowker"
+  },
+  {
+    "mapID": "moulin-saint-francois",
+    "name": "Île du Moulin de Saint-François"
+  },
+  {
+    "mapID": "tremblay",
+    "name": "Île du Tremblay"
+  },
+  {
+    "mapID": "dufault",
+    "name": "Île Dufault"
+  },
+  {
+    "mapID": "gagne",
+    "name": "Île Gagné"
+  },
+  {
+    "mapID": "grosbois",
+    "name": "Île Grosbois"
+  },
+  {
+    "mapID": "hiam",
+    "name": "Île Hiam"
+  },
+  {
+    "mapID": "hog",
+    "name": "Île Hog"
+  },
+  {
+    "mapID": "jasmin",
+    "name": "Île Jasmin"
+  },
+  {
+    "mapID": "jesus",
+    "name": "Île Jésus"
+  },
+  {
+    "mapID": "lafontaine",
+    "name": "Île Lafontaine"
+  },
+  {
+    "mapID": "lamontagne",
+    "name": "Île Lamontagne"
+  },
+  {
+    "mapID": "lapierre",
+    "name": "Île Lapierre"
+  },
+  {
+    "mapID": "madore",
+    "name": "Île Madore"
+  },
+  {
+    "mapID": "menard",
+    "name": "Île Ménard"
+  },
+  {
+    "mapID": "mercier",
+    "name": "Île Mercier"
+  },
+  {
+    "mapID": "migneron",
+    "name": "Île Migneron"
+  },
+  {
+    "mapID": "mitan",
+    "name": "Île Mitan"
+  },
+  {
+    "mapID": "montbrun",
+    "name": "Île Montbrun"
+  },
+  {
+    "mapID": "notre-dame",
+    "name": "Île Notre-Dame"
+  },
+  {
+    "mapID": "pariseau",
+    "name": "Île Pariseau"
+  },
+  {
+    "mapID": "paton",
+    "name": "Île Paton"
+  },
+  {
+    "mapID": "perrot",
+    "name": "Île Perrot"
+  },
+  {
+    "mapID": "perry",
+    "name": "Île Perry"
+  },
+  {
+    "mapID": "ronde",
+    "name": "Île Ronde"
+  },
+  {
+    "mapID": "roussin",
+    "name": "Île Roussin"
+  },
+  {
+    "mapID": "saint-jean",
+    "name": "Île Saint-Jean"
+  },
+  {
+    "mapID": "saint-joseph",
+    "name": "Île Saint-Joseph"
+  },
+  {
+    "mapID": "saint-laurent",
+    "name": "Île Saint-Laurent"
+  },
+  {
+    "mapID": "saint-pierre",
+    "name": "Île Saint-Pierre"
+  },
+  {
+    "mapID": "sainte-helene",
+    "name": "Île Sainte-Hélène"
+  },
+  {
+    "mapID": "sainte-marguerite",
+    "name": "Île Sainte-Marguerite"
+  },
+  {
+    "mapID": "sainte-therese",
+    "name": "Île Sainte-Thérèse"
+  },
+  {
+    "mapID": "serre",
+    "name": "Île Serre"
+  },
+  {
+    "mapID": "sunset",
+    "name": "Île Sunset"
+  },
+  {
+    "mapID": "todd",
+    "name": "Île Todd"
+  },
+  {
+    "mapID": "tourte-blanche",
+    "name": "Île Tourte Blanche"
+  },
+  {
+    "mapID": "verte",
+    "name": "Île Verte"
+  },
+  {
+    "mapID": "wight",
+    "name": "Île Wight"
+  },
+  {
+    "mapID": "varennes",
+    "name": "Îles de Varennes"
+  },
+  {
+    "mapID": "kennedy",
+    "name": "Kennedy Island"
+  },
+  {
+    "mapID": "sept-soeurs",
+    "name": "Les Sept-Sœurs"
+  },
+  {
+    "mapID": "montreal",
+    "name": "Montréal"
+  }
+]

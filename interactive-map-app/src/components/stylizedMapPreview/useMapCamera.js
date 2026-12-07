@@ -81,7 +81,9 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     function zoomAt(from, to, factor, easeWheel = false) {
       clearTimeout(timer.current);
       cancelAnimationFrame(flight.current);
-      if (!svg.classList.contains("smp-zooming")) callbacks.current.onNavigationStart();
+      // A pan or a zoom-in only needs the water just around the view; a zoom-out
+      // may reveal much more (see mapCulling.js, expand).
+      if (!svg.classList.contains("smp-zooming")) callbacks.current.onNavigationStart(undefined, { nearby: factor >= 1 });
       let prev = gestureCamera.current;
       if (!prev) {
         const matrix = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
@@ -189,6 +191,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     const id = next?.id ?? null;
     if (destination.current === id && !gestureCamera.current && !region.current && !next) return;
     cancelAnimationFrame(flight.current);
+    svgRef.current?.classList.remove('smp-flying');
     const current = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
     const target = next ?? { zoom: 1, dx: 0, dy: 0 };
     const ratio = target.zoom / current.a;
@@ -197,8 +200,12 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     const nearby = Math.abs(Math.log2(ratio)) < .22 &&
       Math.hypot(shiftX / width, shiftY / height) < .10;
     const gentleFocus = nearby && id === 'montreal';
+    // Leaving a selected island for the overview always animates, even when
+    // the two views are close (Montréal's view is almost the overview).
+    // Original: such a return counted as "quiet" and jumped straight there.
+    const gentleReturn = nearby && !next && Boolean(destination.current);
     const switchingIsland = Boolean(id && destination.current && id !== destination.current);
-    const quiet = nearby && !gentleFocus && !switchingIsland;
+    const quiet = nearby && !gentleFocus && !gentleReturn && !switchingIsland;
     if (gentleFocus) next = { ...next, gentleFocus: true };
     const nextArrival = switchingIsland ? 'island' : quiet ? 'quiet' : !next || ratio < .8 ? 'overview' : 'island';
     function commitSelection(camera) {
@@ -212,7 +219,9 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     cancelGesture.current?.();
     svgRef.current?.classList.remove('smp-zooming');
     gestureCamera.current = null;
-    callbacks.current.onNavigationStart(next?.zoom);
+    // flight: a click navigation (not a wheel/drag gesture), with its target.
+    // Original: onNavigationStart(next?.zoom).
+    callbacks.current.onNavigationStart(next?.zoom, { flight: true, id });
     region.current = next?.region ?? null;
     destination.current = id;
     clearTimeout(timer.current);
@@ -232,7 +241,9 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       setPhase('hidden');
       const element = cameraRef.current;
       const start = new DOMMatrix(getComputedStyle(element).transform);
-      const duration = gentleFocus ? 320 : 850;
+      const duration = gentleFocus || gentleReturn ? 320 : 850;
+      // Faster drawing while flying (see .smp-flying in stylizedMapPreview.css).
+      svgRef.current?.classList.add('smp-flying');
       let started;
       function draw(time) {
         started ??= time;
@@ -246,6 +257,10 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
         if (t < 1) {
           flight.current = requestAnimationFrame(draw);
         } else {
+          // One frame later: dropping the class restyles the whole map, so it
+          // is kept out of the frame that commits the arrival.
+          // Original: removed here, in the same frame.
+          requestAnimationFrame(() => svgRef.current?.classList.remove('smp-flying'));
           commitSelection(next);
           setPhase('visible');
           if (!next) callbacks.current.onClickMoveEnd();
@@ -264,11 +279,23 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     });
   }
 
+  // Frame a region while keeping the island selected, e.g. an island with
+  // all its linked islands. Unlike focusIsland, it also moves when the island
+  // is already selected. fill: share of the screen the region may take.
+  function frameSelection(id, bounds, fill = 0.62) {
+    const zoom = Math.min(2048, fill * Math.min(width / bounds.width, height / bounds.height));
+    moveTo({
+      id, zoom,
+      dx: width / 2 - (bounds.x + bounds.width / 2) * zoom,
+      dy: height / 2 - (bounds.y + bounds.height / 2) * zoom,
+    });
+  }
+
   const zoom = camera?.zoom ?? 1;
   const dx = camera?.dx ?? 0;
   const dy = camera?.dy ?? 0;
   return {
-    camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland: focusBounds,
+    camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland: focusBounds, frameSelection,
     focusRegion: (members, bounds) => focusBounds(null, bounds, { members, overviewZoom: zoom }),
     resetCamera: () => moveTo(null),
     captureClick(event) {

@@ -104,3 +104,35 @@
   transform: translateY(calc(-1 * var(--connection-label-gap)));
   pointer-events: none;
 }
+/* Tappable area around a line, only in the Liens view. */
+.smp-connections .smp-connection-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: var(--connection-hit-width);
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+/* ---------- Liens view: lines drawn like routes on an old chart ---------- */
+/* A dotted ink line, as engravers marked routes, darker and a little
+   heavier than elsewhere so it reads over the pale wash. No labels on the
+   lines: the card names each link. */
+.smp-connections .smp-connection-halo { display: none; }
+.smp-linking .smp-connections {
+  --connection-color: #6e3a2a;
+  --connection-stroke-width: 2.6px;
+  --connection-highlight-width: 3.6px;
+  --connection-highlight-color: #9a3f27;
+  --connection-inactive-opacity: 0.6;
+  --connection-endpoint-radius: 4px;
+  --connection-endpoint-stroke-width: 1.4px;
+}
+.smp-linking .smp-connections .smp-connection-curve {
+  stroke-dasharray: 0.1px calc(6px * var(--connection-dash-scale));
+  stroke-linecap: round;
+}
+.smp-linking .smp-connections .smp-connection-label-scale { display: none; }
+.smp-linking .smp-connections .smp-connection-endpoint { stroke: #6e3a2a; fill: #efe5cc; }
+/* The wash itself (StylizedMapPreview.jsx). */
+.smp-links-wash { fill: #ece3cb; opacity: .32; }
