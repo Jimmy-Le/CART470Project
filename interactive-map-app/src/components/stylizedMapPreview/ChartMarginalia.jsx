@@ -207,7 +207,7 @@ function TierRing({ tier, onTier }) {
 
 // Turns the era ring, like the detail ring: drag it, click an era, scroll
 // over it, or use the arrow keys once it has focus. It stops at both ends
-// (1535 and today) and its gestures never reach the page dial.
+// (the first era and today) and its gestures never reach the page dial.
 function EraRing({ era, onEra }) {
   const ringRef = useRef(null);
   const gesture = useRef(null);
