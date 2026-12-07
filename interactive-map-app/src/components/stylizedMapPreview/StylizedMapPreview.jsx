@@ -30,7 +30,15 @@ import StylizedWaterLayer from "./StylizedWaterLayer.jsx";
 import WatercolorShorelines from "./WatercolorShorelines.jsx";
 import LandOrnamentLayer from "./LandOrnamentLayer.jsx";
 import RiverNames from "./RiverNames.jsx";
-import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
+import MapOrnamentLayer, { ornamentObstacles } from "./MapOrnamentLayer.jsx";
+// Landmark drawings and names that island names keep clear of, built once
+// per projection (the same list each render, so the labels' memo holds).
+const obstacleCache = new WeakMap();
+const NO_OBSTACLES = [];
+function obstaclesFor(project) {
+  if (!obstacleCache.has(project)) obstacleCache.set(project, ornamentObstacles(project));
+  return obstacleCache.get(project);
+}
 import IslandDecorLayer from "./IslandDecorLayer.jsx";
 import { DEFAULT_ERA } from "./eras.js";
 import { ChartMargins } from "./ChartMarginalia.jsx";
@@ -456,6 +464,9 @@ export default function StylizedMapPreview({
   // What the drawings and names follow (see `leaving`).
   const ornamentZoom = leaving ? Math.min(zoom, leaving.zoom) : zoom;
   const ornamentSelected = leaving ? leaving.id : selectedId;
+  // What island names move away from (IslandLabelLayer): the landmarks and
+  // their names, drawn only with the textured map.
+  const labelObstacles = texturedWater ? obstaclesFor(geometry.project) : NO_OBSTACLES;
   // Centre and half-size of the settled view in map units: drawings appear in
   // a wave from here (revealWave.js). The chart is fitted inside the SVG box,
   // so a wide screen shows more of it left and right (and a tall one above
@@ -637,6 +648,10 @@ export default function StylizedMapPreview({
             detailTier={presentationOnly ? detailTier : 5}
             // In the Liens view, the linked islands are named whatever the level.
             alwaysShow={linksView.open ? drawableLinks.map((link) => link.targetMapID).join("|") : ""}
+            // Names move off the landmarks showing in this era (or, with no
+            // free spot, get a wider halo). Original: no such props.
+            obstacles={labelObstacles}
+            era={era}
           />
         </g>
       </svg>

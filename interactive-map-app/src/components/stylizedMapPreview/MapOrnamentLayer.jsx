@@ -71,6 +71,32 @@ function keepOutBoxes(project) {
   return boxes;
 }
 
+// What an island name should keep clear of (IslandLabelLayer): each landmark
+// drawing and each landmark name, as map-unit boxes [x0, y0, x1, y1] (a name
+// gives one box per stretch of its curve), with when it shows: reveal (first
+// zoom), focus (false: by zoom only, not when its island is selected), eras.
+// eslint-disable-next-line react-refresh/only-export-components
+export function ornamentObstacles(project) {
+  const obstacles = landmarks.map(mark => {
+    const [x, y] = project(mark.at);
+    const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
+    return { at: [x, y], box: [x + x0, y + y0, x + x1, y + y1], reveal: mark.reveal, focus: mark.focus, eras: mark.eras };
+  });
+  for (const entry of landNames) {
+    const pts = entry.points.map(project);
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    // About half the letters' height around the curve.
+    const pad = length * 1.02 * (entry.size ?? 1) / entry.name.length * .6;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      obstacles.push({ at: pts[1], box: [Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad],
+        reveal: entry.reveal, focus: entry.focus, eras: entry.eras });
+    }
+  }
+  return obstacles;
+}
+
 // keepOut: boxes from keepOutBoxes, so no tree covers a landmark or its name.
 // Original: plantForest(forest, project, land, labels), without keepOut.
 function plantForest(forest, project, land, labels, keepOut = []) {

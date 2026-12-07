@@ -124,7 +124,9 @@ export const landNames = [
     ['Maison Le Ber-Le Moyne', [-73.66881,45.43651], 2.6],
     ['Château Ramezay', [-73.56408,45.51], 2.6],
     ['Biosphère', [-73.53662,45.51608], 2.6, ['today'], 'up'],
-    ['Fort de l’Île Sainte-Hélène', [-73.54091,45.51648], 2.6, ['today'], 'up'],
+    // In the channel west of the island, south of the Jacques-Cartier bridge
+    // so it does not cross it. Original: [-73.54091,45.51648] (on the bridge).
+    ['Fort de l’Île Sainte-Hélène', [-73.54093,45.5114], 2.6, ['today'], 'up'],
     ['Stade olympique', [-73.55165,45.5569], 2.6, ['today']],
     ['Habitat 67', [-73.54624,45.48989], 2.6, ['today']],
     ['Tour de l’Horloge', [-73.55932,45.51381], 2.6, ['today']],

@@ -134,8 +134,19 @@ function leaderCrossesIsland(land, skip, a, b) {
 }
 
 let measureContext = null;
+// Fixed spots of names on landmarks (visibleLabels), per era's obstacle list.
+const fixedSpotCache = new WeakMap();
 
-function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots, focusZoom, shown = () => true) {
+// obstacles: map-unit boxes [x0, y0, x1, y1] of the landmark drawings and
+// names showing now (MapOrnamentLayer's ornamentObstacles); eraObstacles:
+// all of this era's, whatever the zoom. A name whose anchor lies on a landmark
+// gets one fixed spot on its island (fixedSpot), the same at every zoom: it
+// sits there once it fits, and beside the island on a leader until then, so
+// it never jumps about while zooming. A name that cannot avoid a landmark is
+// drawn with a wider halo (halo: true). Names beside their island on a leader
+// prefer spots clear of the landmarks too.
+// Original: no obstacles; names sat at the island's anchor whatever was drawn there.
+function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots, focusZoom, shown = () => true, obstacles = [], eraObstacles = []) {
   const { grid } = shoresFor(records);
   const land = landFor(records);
   // Same test as before, but only against edges in the grid cells under the label box.
@@ -156,6 +167,74 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
       }
     }
     return false;
+  };
+  // Does a name box (label units, centred at x, y) cover an obstacle?
+  const blocked = (x, y, half, hh) => obstacles.some(([x0, y0, x1, y1]) =>
+    x0 * zoom < x + half + 2 && x1 * zoom > x - half - 2 && y0 * zoom < y + hh && y1 * zoom > y - hh);
+  // The spot on the island nearest its anchor where the name covers no
+  // obstacle, stays on the island and crosses no coast, in map units; null if
+  // there is none. The island's box is searched on a grid of at most 25 x 25.
+  // Does a name of half-width `half` fit at map point (mx, my) at zoom z: on
+  // its island, across no coast, clear of `boxes`? The same tests as
+  // crossesCoast and the name's own fit, with the zoom as a parameter.
+  const fitsAt = (own, island, boxes, mx, my, half, hh, z) => {
+    const w = (half + 2) / z;
+    if (boxes.some(([x0, y0, x1, y1]) => x0 < mx + w && x1 > mx - w && y0 < my + hh / z && y1 > my - hh / z)) return false;
+    const cw = (half + 3) / z, ch = 10 / z;
+    for (let cx = Math.floor((mx - cw) / GRID_CELL); cx <= Math.floor((mx + cw) / GRID_CELL); cx++) {
+      for (let cy = Math.floor((my - ch) / GRID_CELL); cy <= Math.floor((my + ch) / GRID_CELL); cy++) {
+        for (const [left, top, right, bottom] of grid.get(cellKey(cx, cy)) ?? []) {
+          if (left < mx + cw && right > mx - cw && top < my + ch && bottom > my - ch) return false;
+        }
+      }
+    }
+    return [[0, 0], [-half, 0], [half, 0], [0, -hh * .6], [0, hh * .6]]
+      .every(([dx, dy]) => islandAt(own, mx + dx / z, my + dy / z) === island.id);
+  };
+  // The fixed spot (map units) of a name whose anchor lies on a landmark, or
+  // the anchor itself. Worked out once per island and era, whatever the
+  // current zoom: each point of a 40 x 40 grid over the island gets the first
+  // zoom (on a ladder of zooms) from which the name fits there, clear of this
+  // era's landmarks; the spot is the point where it fits first (nearest the
+  // anchor among equals). Since a name keeps its screen size, once it fits at
+  // a spot it fits there at every closer zoom, so it never moves again.
+  const ZOOM_LADDER = Array.from({ length: 48 }, (_, i) => .5 * 1.12 ** i);
+  const fixedSpot = island => {
+    const cache = fixedSpotCache.get(eraObstacles) ?? new Map();
+    fixedSpotCache.set(eraObstacles, cache);
+    if (cache.has(island.id)) return cache.get(island.id);
+    const { left, right, top, bottom } = island.bounds;
+    const [ax, ay] = island.anchor;
+    const half = context.measureText(island.name).width / 2 * (island.inert ? MINOR_SCALE : 1);
+    const near = eraObstacles.filter(([x0, y0, x1, y1]) => x1 > left && x0 < right && y1 > top && y0 < bottom);
+    let spot = island.anchor;
+    if (near.length) {
+      const own = land.filter(entry => entry.id === island.id);
+      // First rung of the ladder from which the name fits at (x, y); the
+      // test only turns true as the zoom grows, so a binary search will do.
+      const firstFit = (x, y, boxes) => {
+        let lo = 0, hi = ZOOM_LADDER.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (fitsAt(own, island, boxes, x, y, half, 9, ZOOM_LADDER[mid])) hi = mid; else lo = mid + 1;
+        }
+        return lo;
+      };
+      const atAnchor = firstFit(ax, ay, near);
+      // Landmarks that do not delay the name at its anchor change nothing.
+      if (atAnchor > firstFit(ax, ay, [])) {
+        const step = Math.max(right - left, bottom - top) / 40;
+        let best = { rung: atAnchor, d: 0, x: ax, y: ay };
+        for (let x = left + step / 2; x < right; x += step) for (let y = top + step / 2; y < bottom; y += step) {
+          if (islandAt(own, x, y) !== island.id) continue;
+          const rung = firstFit(x, y, near), d = Math.hypot(x - ax, y - ay);
+          if (rung < best.rung || (rung === best.rung && d < best.d)) best = { rung, d, x, y };
+        }
+        if (best.d) spot = [best.x, best.y];
+      }
+    }
+    cache.set(island.id, spot);
+    return spot;
   };
   const priority = ['montreal', 'jesus', 'bizard', 'sainte-helene'];
   const rank = id => priority.includes(id) ? priority.indexOf(id) : priority.length;
@@ -195,16 +274,35 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     const title = island.id === selectedId ? TITLE_SIZE / 15 * titleScale(zoom, focusZoom ?? zoom) * TITLE_ROOM : 1;
     const half = context.measureText(island.name).width / 2 * (island.inert ? MINOR_SCALE : 1) * title;
     const hh = title > 1 ? TITLE_SIZE * titleScale(zoom, focusZoom ?? zoom) * .75 : 10;
-    const fits = island.id === selectedId || !crossesCoast(x * zoom, y * zoom, half) && Math.min(x - left, right - x) * zoom >= half + 2
+    let fits = island.id === selectedId || !crossesCoast(x * zoom, y * zoom, half) && Math.min(x - left, right - x) * zoom >= half + 2
       && Math.min(y - top, bottom - y) * zoom >= 9;
+    // The title's letters are about 0.75 of its box (inkHalf).
+    // A name whose anchor lies on a landmark sits at its fixed spot once it
+    // fits there, and beside its island on a leader until then (the selected
+    // title always sits there, with a wider halo if it covers a landmark).
+    // Original (this afternoon): moved to the nearest free spot at each zoom.
+    const inkHalf = title > 1 ? hh : 9;
+    const at = obstacles.length ? fixedSpot(island) : island.anchor;
+    let halo = false;
+    if (at !== island.anchor && island.id !== selectedId) {
+      fits = fitsAt(land.filter(entry => entry.id === island.id), island, obstacles, at[0], at[1], half, inkHalf, zoom);
+    } else if (fits) {
+      halo = blocked(at[0] * zoom, at[1] * zoom, half, inkHalf);
+    }
     // The selected island's title always shows, even beside a seal.
-    if (fits && island.id !== selectedId && reserved.some(b => Math.abs(b.x - x * zoom) < b.half + half + 6 && Math.abs(b.y - y * zoom) < 25)) continue;
-    if (fits && centered.some(b => Math.abs(b.anchor[0] - x) * zoom < b.half + half + 6
-      && Math.abs(b.anchor[1] - y) * zoom < b.hh + hh + 1)) continue;
-    (fits ? centered : small).push({ ...island, half, hh });
+    if (fits && island.id !== selectedId && reserved.some(b => Math.abs(b.x - at[0] * zoom) < b.half + half + 6 && Math.abs(b.y - at[1] * zoom) < 25)) continue;
+    if (fits && centered.some(b => Math.abs(b.at[0] - at[0]) * zoom < b.half + half + 6
+      && Math.abs(b.at[1] - at[1]) * zoom < b.hh + hh + 1)) continue;
+    if (!fits) { small.push({ ...island, half, hh }); continue; }
+    // Moved: drawn as an offset from the anchor, in the label's own units
+    // (the title's group is scaled by titleScale), with no leader (inside).
+    const scale = title > 1 ? titleScale(zoom, focusZoom ?? zoom) : 1;
+    const moved = at !== island.anchor
+      ? { dx: (at[0] - x) * zoom / scale, dy: (at[1] - y) * zoom / scale, inside: true } : {};
+    centered.push({ ...island, half, hh, at, halo, ...moved });
   }
   // Arrange in the same units as the counter-scaled SVG text.
-  const boxes = centered.map(({ anchor: [x, y], half, hh }) => ({ x: x * zoom, y: y * zoom, half, hh }));
+  const boxes = centered.map(({ at: [x, y], half, hh }) => ({ x: x * zoom, y: y * zoom, half, hh }));
   // Leaders already drawn, as screen-unit segments, so later ones never cross
   // them. The opened group's index leaders are drawn first.
   const placedLeaders = [];
@@ -238,6 +336,13 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     const preferred = priorSlots.get(island.id);
     const order = slots.map((_, index) => index);
     if (preferred != null) order.unshift(...order.splice(preferred, 1));
+    // A name with a fixed spot on its island (fixedSpot) waits on that side
+    // (above or below), so it only slides in when it fits there.
+    const fixed = obstacles.length ? fixedSpot(island) : island.anchor;
+    if (fixed !== island.anchor) {
+      const side = Math.sign(fixed[1] - ay);
+      order.sort((a, b) => Number(Math.sign(slots[a][1]) !== side) - Number(Math.sign(slots[b][1]) !== side));
+    }
     // A name sitting on another island reads as that island's (agreed with Liz),
     // and so does a leader line drawn across another island. In order:
     // 0. water or mainland, leader clear of other islands;
@@ -258,6 +363,10 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
       { land: new Set(), clearLeader: true, far: true },
     ];
     let placed = false;
+    // First only spots clear of the landmarks, then any spot as before (the
+    // name then gets the wider halo). Original: the passes alone.
+    for (const avoid of [true, false]) {
+    if (placed) break;
     for (const pass of passes) {
       if (placed) break;
       for (const slot of order) {
@@ -267,6 +376,7 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
         const [dx, dy] = slots[slot];
         const x = ax * zoom + dx, y = ay * zoom + dy;
         if (crossesCoast(x, y, half)) continue;
+        if (avoid && blocked(x, y, half, 9)) continue;
         if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < (b.hh ?? 10) + 11)) continue;
         if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
         if (pass.land) {
@@ -304,10 +414,11 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
         const routePoints = route.points.map(screen);
         for (let i = 1; i < routePoints.length; i++) placedLeaders.push([routePoints[i - 1], routePoints[i]]);
         boxes.push({ x, y, half });
-        centered.push({ ...island, half, dx, dy, slot, leader });
+        centered.push({ ...island, half, dx, dy, slot, leader, halo: !avoid && blocked(x, y, half, 9) });
         placed = true;
         break;
       }
+    }
     }
   }
   return [...centered, ...regionNames];
@@ -418,7 +529,7 @@ function letterStyle(index, length) {
   };
 }
 
-export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "" }) {
+export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", obstacles = [], era = 'today' }) {
   const layerRef = useRef(null);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => {
@@ -464,8 +575,18 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   const priorSlots = useRef(new Map());
   // Where each name was last drawn, for markJumps.
   const placed = useRef(new Map());
-  const labels = useMemo(() => showLabels ? markJumps(visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current, focusZoom, shown), placed.current) : [],
-    [records, zoom, selectedId, showLabels, fontReady, groups, region, focusZoom, shown]);
+  // obstacles: every landmark drawing and name (StylizedMapPreview); only
+  // those showing now count, by the rule MapOrnamentLayer shows them with.
+  // This era's, at any zoom, decide the fixed spots (same list per era).
+  const eraObstacles = useMemo(() => obstacles.filter(({ eras }) => !eras || eras.includes(era)).map(obstacle => obstacle.box), [obstacles, era]);
+  const labels = useMemo(() => {
+    if (!showLabels) return [];
+    const focus = records.find(island => island.id === selectedId)?.bounds;
+    const showing = obstacles.filter(({ at: [x, y], reveal, focus: byFocus, eras }) => (!eras || eras.includes(era))
+      && (zoom >= reveal || (byFocus !== false && focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4)))
+      .map(obstacle => obstacle.box);
+    return markJumps(visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current, focusZoom, shown, showing, eraObstacles), placed.current);
+  }, [records, zoom, selectedId, showLabels, fontReady, groups, region, focusZoom, shown, obstacles, era, eraObstacles]);
 
   useLayoutEffect(() => {
     priorSlots.current = new Map(labels.filter(i => i.slot != null).map(i => [i.id, i.slot]));
@@ -540,10 +661,11 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
           <path className={'smp-label-leader smp-moving-leader' + (island.inert ? ' smp-label-leader--minor' : '')} aria-hidden="true"
             // Original: a straight line only, d: path("M0 0 L<end>").
             style={{ d: `path("${leaderPath(island)}")`,
-              opacity: island.dx != null ? 1 : 0 }} />
+              // A name moved along its own island has no leader.
+              opacity: island.dx != null && !island.inside ? 1 : 0 }} />
           <g className="smp-label-offset" style={{ transform: `translate(${island.dx ?? 0}px, ${island.dy ?? 0}px)` }}>
           {island.id !== selectedId || arrival !== 'island' ? (
-            <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '') + (island.inert ? ' smp-overview-name--minor' : '') + (quiet(island.id) ? ' smp-overview-name--landmark' : '')} key={island.id}
+            <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '') + (island.inert ? ' smp-overview-name--minor' : '') + (quiet(island.id) ? ' smp-overview-name--landmark' : '') + (island.halo ? ' smp-overview-name--halo' : '')} key={island.id}
               role={region?.members.includes(island.id) && !island.inert ? 'button' : undefined}
               tabIndex={region?.members.includes(island.id) && !island.inert && phase === 'visible' ? 0 : undefined}
               onKeyDown={activateWithKeyboard}
@@ -558,7 +680,7 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
           ) : (
             <foreignObject key={island.id} x="-300"
               y="-45" width="600" height="90">
-              <div className={"smp-island-title" + (island.id === selectedId ? " selected" : " smp-neighbour")}>
+              <div className={"smp-island-title" + (island.id === selectedId ? " selected" : " smp-neighbour") + (island.halo ? " smp-island-title--halo" : "")}>
                 {[...island.name].map((letter, i) => (
                   <span key={i} style={letterStyle(i, island.name.length)}>
                     {letter === ' ' ? '\u00a0' : letter}

@@ -171,7 +171,10 @@ MARKS = [
   {"id": "le-ber-le-moyne", "symbol": "manor", "size": 6.5, "at": [-73.66636, 45.42999], "name": "Maison Le Ber-Le Moyne"},
   {"id": "ramezay", "symbol": "ramezay", "size": 6, "at": [-73.55317, 45.50876], "name": "Château Ramezay"},
   {"id": "biosphere", "symbol": "biosphere", "size": 4.5, "at": [-73.53143, 45.51409], "name": "Biosphère", "name_in_water": True, "max_move": 14, "margin": .6, "vertical_name": "only"},
-  {"id": "fort-sainte-helene", "symbol": "arsenal", "size": 4.5, "at": [-73.53597, 45.51985], "name": "Fort de l’Île Sainte-Hélène", "name_in_water": True, "max_move": 14, "margin": .6, "vertical_name": "only"},
+  {"id": "fort-sainte-helene", "symbol": "arsenal", "size": 4.5, "at": [-73.53597, 45.51985], "name": "Fort de l’Île Sainte-Hélène",
+   # Fixed in the channel south of the Jacques-Cartier bridge: this script does
+   # not know the bridges, and its own spot ran across it. Original: name_in_water.
+   "name_points": [[-73.54093, 45.5023], [-73.54128, 45.5114], [-73.54093, 45.5205]], "max_move": 14, "margin": .6, "vertical_name": "only"},
   {"id": "stade-olympique", "symbol": "stadium", "size": 6.5, "at": [-73.55165, 45.5578], "name": "Stade olympique"},
 ]
 # Added Dec 7 (eras: today only). Present-day landmarks (OpenStreetMap /
