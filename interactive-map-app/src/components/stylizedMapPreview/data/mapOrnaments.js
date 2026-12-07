@@ -55,6 +55,27 @@ export const landmarks = [
   { id: 'biosphere', symbol: 'biosphere', at: [-73.53313,45.5134], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
   { id: 'fort-sainte-helene', symbol: 'arsenal', at: [-73.53499,45.51985], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
   { id: 'stade-olympique', symbol: 'stadium', at: [-73.55165,45.5578], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
+  // Added Dec 7 (today only), placed by placeLandmarks.py like the others.
+  // Present-day landmarks with no tie to colonial history. Habitat 67 stands
+  // on the narrow Cité du Havre, too narrow on this map for the drawing: it
+  // sits about 0.7 km away on the nearest shore wide enough, by the Cité.
+  { id: 'habitat-67', symbol: 'habitat', at: [-73.54624,45.49306], size: 4, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'tour-horloge', symbol: 'clocktower', at: [-73.54973,45.5125], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'aeroport', symbol: 'airport', at: [-73.7408,45.4706], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
+  // Unnamed vignettes that stand for the built-up town of today: downtown
+  // towers, rows of Montréal plexes, suburban houses. Decorative: each marks
+  // a district, not a particular building.
+  { id: 'centre-ville', symbol: 'skyline', at: [-73.569,45.5015], size: 9, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'plateau', symbol: 'rowhouses', at: [-73.58,45.526], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'verdun', symbol: 'rowhouses', at: [-73.57,45.458], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'ahuntsic', symbol: 'rowhouses', at: [-73.66,45.553], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'laval-des-rapides', symbol: 'rowhouses', at: [-73.7,45.555], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'saint-laurent', symbol: 'suburb', at: [-73.695,45.505], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'pointe-claire-town', symbol: 'suburb', at: [-73.8,45.46], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'pierrefonds', symbol: 'suburb', at: [-73.85445,45.48611], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'montreal-nord', symbol: 'suburb', at: [-73.61,45.6], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'chomedey', symbol: 'suburb', at: [-73.75,45.54], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'laval-est', symbol: 'suburb', at: [-73.65,45.625], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
 ];
 
 // Bridges of today's chart, drawn only over the water (the parts over land
@@ -68,6 +89,13 @@ export const bridges = [
   ] },
   { id: 'victoria', name: 'Pont Victoria', reveal: 1.6, eras: ['today'], segments: [
     [[-73.53911, 45.48838], [-73.5367, 45.4892], [-73.5236, 45.4936], [-73.5192, 45.49516]],
+  ] },
+  // Added Dec 7. A straight line between its two ends (Structurae), cut to
+  // the stretches over the water of this map (the gaps are the Seaway dike).
+  { id: 'samuel-de-champlain', name: 'Pont Samuel-De Champlain', reveal: 1.6, eras: ['today'], segments: [
+    [[-73.534, 45.47035], [-73.50548, 45.46798]],
+    [[-73.50476, 45.46792], [-73.50314, 45.46779]],
+    [[-73.50282, 45.46776], [-73.49753, 45.46732]],
   ] },
 ];
 
@@ -98,6 +126,9 @@ export const landNames = [
     ['Biosphère', [-73.53662,45.51608], 2.6, ['today'], 'up'],
     ['Fort de l’Île Sainte-Hélène', [-73.54091,45.51648], 2.6, ['today'], 'up'],
     ['Stade olympique', [-73.55165,45.5569], 2.6, ['today']],
+    ['Habitat 67', [-73.54624,45.48989], 2.6, ['today']],
+    ['Tour de l’Horloge', [-73.55932,45.51381], 2.6, ['today']],
+    ['Aéroport Montréal-Trudeau', [-73.7408,45.46944], 2.6, ['today']],
   ].map(([name, [lon, lat], reveal, eras = ['nf', 'today'], direction]) => {
     // 'up': the name runs up the map, along a narrow north-south island.
     if (direction === 'up') {

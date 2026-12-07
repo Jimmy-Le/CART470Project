@@ -49,6 +49,8 @@ const SYMBOL_EXTENT = {
   fort4: [-5.7, -10.1, 5.7, .1], stonefort: [-6.4, -7.7, 6.4, .1], millruin: [-5.7, -2.5, 5.9, 1.5],
   biosphere: [-5.7, -9.1, 5.7, .1], stadium: [-6.1, -10.3, 6.1, .1], arsenal: [-6.3, -7.5, 6.6, .1],
   ramezay: [-6.3, -7.3, 5.9, .1],
+  habitat: [-6, -5.8, 5.6, .1], clocktower: [-2.4, -10.3, 2.4, .1], airport: [-6.4, -8.8, 6.4, .8],
+  skyline: [-7.1, -12.7, 7.1, .1], rowhouses: [-6.2, -4.4, 6.2, .1], suburb: [-6.2, -5.4, 6.2, .1],
 };
 function keepOutBoxes(project) {
   const boxes = landmarks.map(mark => {
@@ -255,6 +257,31 @@ function Symbols({ prefix }) {
       <path className="smp-ornament-fill" d="M-3.6 0 V-3 L-2.6 -6 H4 L5 -3 V0 Z" />
       <path className="smp-ornament-fill" d="M-5.6 0 V-4 H-3.6 V0 Z M-5.9 -4 L-4.6 -6.6 L-3.3 -4 Z" />
       <path d="M-6.2 0 H5.8 M-3.6 -3 H5 M-2.2 -6 V-7 H-1.5 V-6 M3.4 -6 V-7 H4.1 V-6 M-.4 0 V-1.6 H.6 V0 M-2.6 -2.2 H-1.8 V-1.4 H-2.6 Z M1.6 -2.2 H2.4 V-1.4 H1.6 Z M3.2 -2.2 H4 V-1.4 H3.2 Z M.1 -4.8 H.9 V-4.1 H.1 Z M-4.6 -3.2 V-2.2 M-4.6 -6.6 V-7.2" />
+    </g>
+    {/* Added Dec 7: more of today's chart (eras: today). */}
+    {/* Habitat 67 (Expo 67): stacked concrete boxes. */}
+    <g id={prefix + 'habitat'}>
+      <path className="smp-ornament-fill" d="M-5.2 -1.1 H-3.5 V0 H-5.2 Z" /><path d="M-5.2 -1.1 H-3.5 V0 H-5.2 Z M-4.75 -0.75 h.5" /><path className="smp-ornament-fill" d="M-3.5 -1.1 H-1.8 V0 H-3.5 Z" /><path d="M-3.5 -1.1 H-1.8 V0 H-3.5 Z M-3.05 -0.75 h.5" /><path className="smp-ornament-fill" d="M-1.8 -1.1 H-0.1 V0 H-1.8 Z" /><path d="M-1.8 -1.1 H-0.1 V0 H-1.8 Z M-1.35 -0.75 h.5" /><path className="smp-ornament-fill" d="M-0.1 -1.1 H1.6 V0 H-0.1 Z" /><path d="M-0.1 -1.1 H1.6 V0 H-0.1 Z M0.35 -0.75 h.5" /><path className="smp-ornament-fill" d="M1.6 -1.1 H3.3 V0 H1.6 Z" /><path d="M1.6 -1.1 H3.3 V0 H1.6 Z M2.05 -0.75 h.5" /><path className="smp-ornament-fill" d="M3.3 -1.1 H5 V0 H3.3 Z" /><path d="M3.3 -1.1 H5 V0 H3.3 Z M3.75 -0.75 h.5" /><path className="smp-ornament-fill" d="M-4.4 -2.25 H-2.7 V-1.15 H-4.4 Z" /><path d="M-4.4 -2.25 H-2.7 V-1.15 H-4.4 Z M-3.95 -1.9 h.5" /><path className="smp-ornament-fill" d="M-2.5 -2.25 H-0.8 V-1.15 H-2.5 Z" /><path d="M-2.5 -2.25 H-0.8 V-1.15 H-2.5 Z M-2.05 -1.9 h.5" /><path className="smp-ornament-fill" d="M-0.6 -2.25 H1.1 V-1.15 H-0.6 Z" /><path d="M-0.6 -2.25 H1.1 V-1.15 H-0.6 Z M-0.15 -1.9 h.5" /><path className="smp-ornament-fill" d="M1.6 -2.25 H3.3 V-1.15 H1.6 Z" /><path d="M1.6 -2.25 H3.3 V-1.15 H1.6 Z M2.05 -1.9 h.5" /><path className="smp-ornament-fill" d="M-3.3 -3.4 H-1.6 V-2.3 H-3.3 Z" /><path d="M-3.3 -3.4 H-1.6 V-2.3 H-3.3 Z M-2.85 -3.05 h.5" /><path className="smp-ornament-fill" d="M-1.1 -3.4 H0.6 V-2.3 H-1.1 Z" /><path d="M-1.1 -3.4 H0.6 V-2.3 H-1.1 Z M-0.65 -3.05 h.5" /><path className="smp-ornament-fill" d="M1 -3.4 H2.7 V-2.3 H1 Z" /><path d="M1 -3.4 H2.7 V-2.3 H1 Z M1.45 -3.05 h.5" /><path className="smp-ornament-fill" d="M-2 -4.55 H-0.3 V-3.45 H-2 Z" /><path d="M-2 -4.55 H-0.3 V-3.45 H-2 Z M-1.55 -4.2 h.5" /><path className="smp-ornament-fill" d="M0.2 -4.55 H1.9 V-3.45 H0.2 Z" /><path d="M0.2 -4.55 H1.9 V-3.45 H0.2 Z M0.65 -4.2 h.5" /><path className="smp-ornament-fill" d="M-0.8 -5.7 H0.9 V-4.6 H-0.8 Z" /><path d="M-0.8 -5.7 H0.9 V-4.6 H-0.8 Z M-0.35 -5.35 h.5" /><path d="M-6 0 H5.6" />
+    </g>
+    {/* Tour de l'Horloge, Old Port: a slender clock tower. */}
+    <g id={prefix + 'clocktower'}>
+      <path className="smp-ornament-fill" d="M-1.1 0 V-6.6 H1.1 V0 Z" /><path className="smp-ornament-fill" d="M-1.4 -6.6 V-7.8 H1.4 V-6.6 Z M-1.2 -7.8 L0 -9.6 L1.2 -7.8 Z" /><circle className="smp-ornament-fill" cx="0" cy="-7.2" r=".5" /><path d="M-2.4 0 H2.4 M0 -9.6 V-10.2 M0 -7.2 L0 -7.55 M0 -7.2 L.3 -7.1 M-1.1 -4.6 H1.1 M-1.1 -2.4 H1.1 M-.35 0 V-1.2 H.35 V0 M-.3 -5.8 H.3 V-5.1 H-.3 Z M-.3 -3.6 H.3 V-2.9 H-.3 Z" />
+    </g>
+    {/* Montréal-Trudeau airport: control tower, terminal, a plane taking off. */}
+    <g id={prefix + 'airport'}>
+      <path className="smp-ornament-fill" d="M-1.2 0 V-2.2 H6 V0 Z" /><path className="smp-ornament-fill" d="M-4.6 0 L-4.3 -5.4 H-3.5 L-3.2 0 Z" /><path className="smp-ornament-fill" d="M-5.4 -5.4 L-5 -6.6 H-2.8 L-2.4 -5.4 Z" /><path d="M-6.4 0 H6.4 M-5.2 .7 h1.4 M-2.6 .7 h1.4 M0 .7 h1.4 M2.6 .7 h1.4 M5.2 .7 h1 M-3.9 -6.6 V-7.2 M-4.8 -6 H-3 M.2 -1.4 H1.2 V-.6 H.2 Z M2.2 -1.4 H3.2 V-.6 H2.2 Z M4.2 -1.4 H5.2 V-.6 H4.2 Z M-1.2 -2.2 H6" /><path className="smp-ornament-fill" d="M1.2 -6.2 L5.6 -7.6 Q6.3 -7.8 6.1 -7.2 L1.9 -5.6 Z M3.6 -6.9 L4.6 -8.7 H5.2 L4.6 -6.9 Z M3.2 -6.0 L4.0 -4.7 H4.6 L4.2 -6.3 Z M1.2 -6.2 L.6 -7.2 H1.1 L1.9 -6.4 Z" />
+    </g>
+    {/* Town vignette, downtown: a cluster of towers. */}
+    <g id={prefix + 'skyline'}>
+      <path className="smp-ornament-fill" d="M-4.6 -7.4 H-2.6 V0 H-4.6 Z" /><path d="M-4.6 -5.9 H-2.6 M-4.6 -4.4 H-2.6 M-4.6 -2.9 H-2.6" /><path className="smp-ornament-fill" d="M1 -9 H3.2 V0 H1 Z" /><path d="M1 -7.5 H3.2 M1 -6 H3.2 M1 -4.5 H3.2 M1 -3 H3.2 M1 -1.5 H3.2" /><path className="smp-ornament-fill" d="M-2.4 -11.6 H0 V0 H-2.4 Z" /><path d="M-2.4 -10.1 H0 M-2.4 -8.6 H0 M-2.4 -7.1 H0 M-2.4 -5.6 H0 M-2.4 -4.1 H0 M-2.4 -2.6 H0" /><path className="smp-ornament-fill" d="M3.4 -6.6 H5.4 V0 H3.4 Z" /><path d="M3.4 -5.1 H5.4 M3.4 -3.6 H5.4 M3.4 -2.1 H5.4" /><path className="smp-ornament-fill" d="M-6.2 -4.8 H-4.4 V0 H-6.2 Z" /><path d="M-6.2 -3.3 H-4.4 M-6.2 -1.8 H-4.4" /><path className="smp-ornament-fill" d="M4.8 -4.2 H6.6 V0 H4.8 Z" /><path d="M4.8 -2.7 H6.6" /><path className="smp-ornament-fill" d="M-0.6 -5.8 H1.4 V0 H-0.6 Z" /><path d="M-0.6 -4.3 H1.4 M-0.6 -2.8 H1.4" /><path d="M-1.2 -11.6 V-12.6 M-7 0 H7" />
+    </g>
+    {/* Town vignette: a row of Montréal plexes with their outside stairs. */}
+    <g id={prefix + 'rowhouses'}>
+      <path className="smp-ornament-fill" d="M-5.4 -3.8 H-2.7 V0 H-5.4 Z" /><path d="M-5.55 -3.8 H-2.55 M-5 0 L-4 -1.9 M-3.7 -2.356 H-3.1 V-1.596 H-3.7 Z M-4.9 -3.116 H-4.3 V-2.432 H-4.9 Z M-3.8 -3.116 H-3.2 V-2.432 H-3.8 Z" /><path className="smp-ornament-fill" d="M-2.7 -4.3 H0 V0 H-2.7 Z" /><path d="M-2.85 -4.3 H0.15 M-2.3 0 L-1.3 -2.15 M-1 -2.666 H-0.4 V-1.806 H-1 Z M-2.2 -3.526 H-1.6 V-2.752 H-2.2 Z M-1.1 -3.526 H-0.5 V-2.752 H-1.1 Z" /><path className="smp-ornament-fill" d="M0 -3.8 H2.7 V0 H0 Z" /><path d="M-0.15 -3.8 H2.85 M0.4 0 L1.4 -1.9 M1.7 -2.356 H2.3 V-1.596 H1.7 Z M0.5 -3.116 H1.1 V-2.432 H0.5 Z M1.6 -3.116 H2.2 V-2.432 H1.6 Z" /><path className="smp-ornament-fill" d="M2.7 -4.3 H5.4 V0 H2.7 Z" /><path d="M2.55 -4.3 H5.55 M3.1 0 L4.1 -2.15 M4.4 -2.666 H5 V-1.806 H4.4 Z M3.2 -3.526 H3.8 V-2.752 H3.2 Z M4.3 -3.526 H4.9 V-2.752 H4.3 Z" /><path d="M-6.2 0 H6.2" />
+    </g>
+    {/* Town vignette: suburban houses and a tree. */}
+    <g id={prefix + 'suburb'}>
+      <path className="smp-ornament-fill" d="M-5.6 0 V-2 L-4.2 -3.6 L-2.8 -2 V0 Z" /><path d="M-5.6 0 V-2 L-4.2 -3.6 L-2.8 -2 V0 Z M-3.864 0 V-1 M-5.096 -1.4 H-4.424 V-0.9 H-5.096 Z" /><path className="smp-ornament-fill" d="M-1.2 0 V-1.8 L0.1 -3.3 L1.4 -1.8 V0 Z" /><path d="M-1.2 0 V-1.8 L0.1 -3.3 L1.4 -1.8 V0 Z M0.412 0 V-0.9 M-0.732 -1.26 H-0.108 V-0.81 H-0.732 Z" /><path className="smp-ornament-fill" d="M2.8 0 V-2.1 L4.2 -3.7 L5.6 -2.1 V0 Z" /><path d="M2.8 0 V-2.1 L4.2 -3.7 L5.6 -2.1 V0 Z M4.536 0 V-1.05 M3.304 -1.47 H3.976 V-0.945 H3.304 Z" /><path className="smp-ornament-fill" d="M2.0 -2.9 C1.0 -2.9 1.0 -4.4 2.0 -4.5 C2.2 -5.3 3.3 -5.0 3.0 -4.2 C3.6 -3.6 3.0 -2.8 2.0 -2.9 Z" /><path d="M2.1 -2.9 V0 M-6.2 0 H6.2" />
     </g>
     {/* A long stone house of the French regime: steep roof, a chimney at
         each gable, small windows. Maison Le Ber-Le Moyne, Lachine. */}

@@ -107,6 +107,16 @@ const PARKS_TODAY = [
   [-73.6745, 45.5630, .5], // Centre de la nature (Laval)
   [-73.6230, 45.6420, .6], // Bois Duvernay (Laval)
 ];
+// Smaller city parks, so today's town keeps some green.
+// Original: only the large parks above.
+PARKS_TODAY.push(
+  [-73.5695, 45.5265, .35], // Parc La Fontaine
+  [-73.5545, 45.5590, .6], // Jardin botanique and Parc Maisonneuve
+  [-73.6050, 45.4445, .45], // Parc Angrignon
+  [-73.6290, 45.5345, .3], // Parc Jarry
+  [-73.6600, 45.5705, .35], // Parc-nature de l'Île-de-la-Visitation
+  [-73.5960, 45.4830, .25], // Parc Westmount and Summit Woods
+);
 const parkCircles = PARKS_TODAY.map(([lon, lat, km]) => {
   const [x, y] = project([lon, lat]);
   const [, y2] = project([lon, lat + km / 111]);
@@ -142,6 +152,8 @@ const FOOT = {
   fort4: [-5.7, -10.1, 5.7, .1], stonefort: [-6.4, -7.7, 6.4, .1], millruin: [-5.7, -2.5, 5.9, 1.5],
   biosphere: [-5.7, -9.1, 5.7, .1], stadium: [-6.1, -10.3, 6.1, .1], arsenal: [-6.3, -7.5, 6.6, .1],
   ramezay: [-6.3, -7.3, 5.9, .1],
+  habitat: [-6, -5.8, 5.6, .1], clocktower: [-2.4, -10.3, 2.4, .1], airport: [-6.4, -8.8, 6.4, .8],
+  skyline: [-7.1, -12.7, 7.1, .1], rowhouses: [-6.2, -4.4, 6.2, .1], suburb: [-6.2, -5.4, 6.2, .1],
 };
 const keepOut = [];
 for (const mark of landmarks) {
@@ -216,6 +228,10 @@ for (const feature of islands) {
   const ranked = candidates.map(entry => entry.n).sort((u, v) => v - u);
   const threshold = ranked[Math.max(0, Math.floor(ranked.length * share) - 1)] ?? 1;
   const threshold1535 = ranked[Math.max(0, Math.floor(ranked.length * share1535) - 1)] ?? 1;
+  // Today on Montréal and Jésus: besides the parks, small woods and rows of
+  // street trees here and there (the densest few per cent of the patches).
+  // Original: only the parks' woods.
+  const thresholdTown = ranked[Math.max(0, Math.floor(ranked.length * .045) - 1)] ?? 1;
   const trees = [];
   // Each tree: [x, y, size, conifer (1) or broadleaf (0), shape seed, era
   // mask]. The browser draws the outline from these with treeShapes.js.
@@ -235,6 +251,7 @@ for (const feature of islands) {
     if (n >= threshold1535) mask |= ERA_BITS['1535'];
     if (n >= threshold) mask |= ERA_BITS.nf;
     if (a <= 5000 && n >= threshold) mask |= ERA_BITS.today;
+    if (a > 5000 && n >= thresholdTown) mask |= ERA_BITS.today;
     // The parks' woods (most of their ground) stand in every era: they were
     // woodland before, and are what remains today.
     // Original: today only kept 1535 trees that fell inside a park.
