@@ -170,7 +170,13 @@ MARKS = [
   {"id": "pointe-aux-trembles", "symbol": "windmill", "size": 6, "at": [-73.49235, 45.6345], "name": "Moulin de Pointe-aux-Trembles"},
   {"id": "le-ber-le-moyne", "symbol": "manor", "size": 6.5, "at": [-73.66636, 45.42999], "name": "Maison Le Ber-Le Moyne"},
   {"id": "ramezay", "symbol": "ramezay", "size": 6, "at": [-73.55317, 45.50876], "name": "Château Ramezay"},
-  {"id": "biosphere", "symbol": "biosphere", "size": 4.5, "at": [-73.53143, 45.51409], "name": "Biosphère", "name_in_water": True, "max_move": 14, "margin": .6, "vertical_name": "only"},
+  # Biosphère: placed by hand between the fort and the island's name (the
+  # island name sits at the reference point, see NAME_BESIDE): its drawing at
+  # [-73.53307, 45.51552] and its name, letters closer, at [-73.53643, 45.5173]
+  # in data/mapOrnaments.js. Its fixed name points here keep a rerun in place.
+  # Original: "at": [-73.53143, 45.51409], name placed by the script.
+  {"id": "biosphere", "symbol": "biosphere", "size": 4.5, "at": [-73.53307, 45.51552], "name": "Biosphère",
+   "name_points": [[-73.53643, 45.51512], [-73.53678, 45.5173], [-73.53643, 45.51948]], "max_move": 2, "margin": .5, "vertical_name": "only"},
   {"id": "fort-sainte-helene", "symbol": "arsenal", "size": 4.5, "at": [-73.53597, 45.51985], "name": "Fort de l’Île Sainte-Hélène",
    # Fixed in the channel south of the Jacques-Cartier bridge: this script does
    # not know the bridges, and its own spot ran across it. Original: name_in_water.

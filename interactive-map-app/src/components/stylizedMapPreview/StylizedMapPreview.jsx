@@ -652,6 +652,8 @@ export default function StylizedMapPreview({
             // free spot, get a wider halo). Original: no such props.
             obstacles={labelObstacles}
             era={era}
+            // Names of islands partly in view follow the view. Original: no view.
+            view={view}
           />
         </g>
       </svg>

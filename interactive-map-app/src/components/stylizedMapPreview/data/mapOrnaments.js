@@ -52,7 +52,10 @@ export const landmarks = [
   // present-day landmarks so today's chart is not bare. The two on narrow
   // Île Sainte-Hélène are smaller, with their names running up the island.
   { id: 'ramezay', symbol: 'ramezay', at: [-73.55317,45.50876], size: 6, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
-  { id: 'biosphere', symbol: 'biosphere', at: [-73.53313,45.5134], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
+  // Moved north, between the fort and the island's name (which sits at the
+  // island's reference point), so the name is never drawn over it.
+  // Original: at: [-73.53313,45.5134].
+  { id: 'biosphere', symbol: 'biosphere', at: [-73.53307,45.51552], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
   { id: 'fort-sainte-helene', symbol: 'arsenal', at: [-73.53499,45.51985], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
   { id: 'stade-olympique', symbol: 'stadium', at: [-73.55165,45.5578], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
   // Added Dec 7 (today only), placed by placeLandmarks.py like the others.
@@ -123,7 +126,9 @@ export const landNames = [
     ['Moulin de Pointe-aux-Trembles', [-73.51126,45.63532], 2.6],
     ['Maison Le Ber-Le Moyne', [-73.66881,45.43651], 2.6],
     ['Château Ramezay', [-73.56408,45.51], 2.6],
-    ['Biosphère', [-73.53662,45.51608], 2.6, ['today'], 'up'],
+    // West of the moved drawing, letters set closer (spacing .000242) so it
+    // ends above the island's name. Original: [-73.53662,45.51608], spacing .00035.
+    ['Biosphère', [-73.53643,45.5173], 2.6, ['today'], 'up', .000242],
     // In the channel west of the island, south of the Jacques-Cartier bridge
     // so it does not cross it. Original: [-73.54091,45.51648] (on the bridge).
     ['Fort de l’Île Sainte-Hélène', [-73.54093,45.5114], 2.6, ['today'], 'up'],
@@ -131,10 +136,10 @@ export const landNames = [
     ['Habitat 67', [-73.54624,45.48989], 2.6, ['today']],
     ['Tour de l’Horloge', [-73.55932,45.51381], 2.6, ['today']],
     ['Aéroport Montréal-Trudeau', [-73.7408,45.46944], 2.6, ['today']],
-  ].map(([name, [lon, lat], reveal, eras = ['nf', 'today'], direction]) => {
+  ].map(([name, [lon, lat], reveal, eras = ['nf', 'today'], direction, spacing = .00035]) => {
     // 'up': the name runs up the map, along a narrow north-south island.
     if (direction === 'up') {
-      const halfUp = name.length * .00035;
+      const halfUp = name.length * spacing;
       return { name, tier: 3, reveal, size: .95, focus: false, eras,
         points: [[lon, lat - halfUp], [lon - .00035, lat], [lon, lat + halfUp]] };
     }
