@@ -149,7 +149,7 @@ export default function IslandRow({
       <td>
         <div className="adm-row-actions">
           <button type="button" className="adm-btn adm-btn--small" onClick={() => openLanguagePanel(id)}>
-            Edit texts
+            Edit
           </button>
           <button type="button" className="adm-btn adm-btn--small adm-btn--primary" disabled={!isDirty} onClick={() => onSave(island)}>
             Save
