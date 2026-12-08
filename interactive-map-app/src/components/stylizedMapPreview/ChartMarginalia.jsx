@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './chartMarginalia.css';
-import { ERAS, DEFAULT_ERA } from './eras.js';
+import { ERAS, DEFAULT_ERA, eraLabel } from './eras.js';
 
+// nameEN: the page's name in the English interface (Dec 7).
 const pages = [
-  { name: 'Introduction', path: '/intro' },
-  { name: 'Crédits', path: '/credits' },
+  { name: 'Introduction', nameEN: 'Introduction', path: '/intro' },
+  { name: 'Crédits', nameEN: 'Credits', path: '/credits' },
 ];
+const pageName = (page, lang) => (lang === 'EN' ? page.nameEN : page.name);
+// The dial's words in each interface language. Original: French only.
+const WORDS = {
+  FR: { detail: 'Niveau de détail des noms d’îles', era: 'Époque de la carte', compass: 'Navigation à la boussole',
+    turn: 'Tourner le cadran pour choisir une page', open: 'Ouvrir', language: 'Langue' },
+  EN: { detail: 'Level of detail of island names', era: 'Era of the chart', compass: 'Compass navigation',
+    turn: 'Turn the dial to choose a page', open: 'Open', language: 'Language' },
+};
 
 // Wide enough slots that the selected name fits inside the reading window.
 const SLOTS = pages.length * Math.max(1, Math.round(8 / pages.length));
@@ -106,7 +115,7 @@ function ChartFrame({ dialRef }) {
 
 // Turns the inner ring: drag it, click a numeral, scroll over it, or use the
 // arrow keys once it has focus. Its gestures never reach the page dial.
-function TierRing({ tier, onTier }) {
+function TierRing({ tier, onTier, lang = 'FR' }) {
   const ringRef = useRef(null);
   const gesture = useRef(null);
   const wheel = useRef({ travel: 0, time: 0, rest: 0 });
@@ -170,7 +179,7 @@ function TierRing({ tier, onTier }) {
 
   const rotation = -TIER_PITCH * (tier - 1) + drag;
   return <g ref={ringRef} className={'smp-tier-ring' + (drag ? ' is-turning' : '')}
-    role="slider" tabIndex={0} aria-label="Niveau de détail des noms d'îles"
+    role="slider" tabIndex={0} aria-label={WORDS[lang].detail}
     aria-valuemin={1} aria-valuemax={ROMAN.length} aria-valuenow={tier} aria-valuetext={'Niveau ' + ROMAN[tier - 1]}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
     onKeyDown={event => {
@@ -208,7 +217,7 @@ function TierRing({ tier, onTier }) {
 // Turns the era ring, like the detail ring: drag it, click an era, scroll
 // over it, or use the arrow keys once it has focus. It stops at both ends
 // (the first era and today) and its gestures never reach the page dial.
-function EraRing({ era, onEra }) {
+function EraRing({ era, onEra, lang = 'FR' }) {
   const ringRef = useRef(null);
   const gesture = useRef(null);
   const wheel = useRef({ travel: 0, time: 0, rest: 0 });
@@ -274,9 +283,9 @@ function EraRing({ era, onEra }) {
   }
 
   const rotation = -ERA_PITCH * index + drag;
-  const label = ERAS[index].label;
+  const label = eraLabel(ERAS[index], lang);
   return <g ref={ringRef} className={'smp-era-ring' + (drag ? ' is-turning' : '')}
-    role="slider" tabIndex={0} aria-label="Époque de la carte"
+    role="slider" tabIndex={0} aria-label={WORDS[lang].era}
     aria-valuemin={1} aria-valuemax={ERAS.length} aria-valuenow={index + 1} aria-valuetext={label}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
     onKeyDown={event => {
@@ -304,7 +313,7 @@ function EraRing({ era, onEra }) {
         {slot === ERAS.length - 1 && <path className="smp-dial-divider" transform={'rotate(' + (BEARING + ERA_PITCH / 2) + ')'}
           d={'M' + ERA_RING.inner + ' 0H' + (ERA_RING.outer - 2.2)} />}
         <text className="smp-era-label">
-          <textPath href="#smp-era-label-arc" startOffset="50%">{entry.label}</textPath>
+          <textPath href="#smp-era-label-arc" startOffset="50%">{eraLabel(entry, lang)}</textPath>
         </text>
       </g>)}
     </g>
@@ -313,7 +322,10 @@ function EraRing({ era, onEra }) {
   </g>;
 }
 
-export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, onEra }) {
+// lang / onLang: the interface language ("FR" or "EN") and how to change it;
+// the title-piece on the bottom neatline switches it (Dec 7).
+export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, onEra, lang = 'FR', onLang }) {
+  const words = WORDS[lang] ?? WORDS.FR;
   const navigate = useNavigate();
   const navRef = useRef(null);
   const gesture = useRef(null);
@@ -402,7 +414,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   return <>
   <ChartFrame dialRef={navRef} />
   <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
-    aria-label="Navigation à la boussole" title="Tourner le cadran pour choisir une page"
+    aria-label={words.compass} title={words.turn}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     {/* Only the decorative parts are hidden from assistive tech: the inner ring is a slider. */}
     <svg viewBox={'-' + VIEW + ' -' + VIEW + ' ' + VIEW + ' ' + VIEW}>
@@ -410,7 +422,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
         <path id="smp-dial-label-arc" d={arc(LABEL_RADIUS, BEARING - PITCH, BEARING + PITCH)} />
       </defs>
       {/* Drawn first so the page dial lies on top of it. */}
-      <EraRing era={era} onEra={onEra} />
+      <EraRing era={era} onEra={onEra} lang={lang} />
       {/* Shadow the page dial casts onto the era ring. */}
       <circle r="98.4" className="smp-tier-shadow" aria-hidden="true" />
       <g className="smp-dial-face" aria-hidden="true">
@@ -425,7 +437,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
         {Array.from({ length: 120 }, (_, i) => <path key={i} className="smp-dial-tick"
           transform={'rotate(' + i * 3 + ')'} d={i % 5 ? 'M90 0h4.5' : 'M87 0h7.5'} />)}
         {Array.from({ length: SLOTS }, (_, slot) => {
-          const name = pages[slot % pages.length].name;
+          const name = pageName(pages[slot % pages.length], lang);
           return <g key={slot} data-slot={slot} className={'smp-dial-slot' + (slot === selected ? ' is-selected' : '')}
             transform={'rotate(' + slot * PITCH + ')'}>
             <path d={arc(LABEL_RADIUS + 1, BEARING - PITCH / 2, BEARING + PITCH / 2) + ' L0 0Z'} className="smp-dial-hit" />
@@ -460,12 +472,12 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
         <path className="smp-dial-window-rim smp-dial-window-rim--inner"
           d={sector(WINDOW.inner + 1.6, WINDOW.outer - 1.6, WINDOW.from + 1.4, WINDOW.to - 1.4)} />
       </g>
-      <TierRing tier={detailTier} onTier={onDetailTier} />
+      <TierRing tier={detailTier} onTier={onDetailTier} lang={lang} />
       {/* One pointer at the outer edge for all three rings.
           Original: d="M99 0l5 -3.2v6.4Z", at the page dial's edge. */}
       <path className="smp-dial-pointer" aria-hidden="true" transform={'rotate(' + BEARING + ')'} d={'M' + (ERA_RING.outer + 1) + ' 0l5 -3.2v6.4Z'} />
     </svg>
-    <button type="button" className="smp-dial-open" data-hub aria-label={'Ouvrir : ' + page.name}
+    <button type="button" className="smp-dial-open" data-hub aria-label={words.open + ' : ' + pageName(page, lang)}
       onClick={event => { if (event.detail === 0) open(); }}
       onKeyDown={event => {
         const keys = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
@@ -473,17 +485,20 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
         event.preventDefault();
         setStep(value => value + keys[event.key]);
       }} />
-    {/* Title-piece set into the bottom neatline, level with the map frame. */}
-    <button type="button" tabIndex={-1}
-      className={'smp-dial-cartouche' + (leaving ? ' is-leaving' : '')}
-      aria-label={'Ouvrir : ' + page.name}
-      onPointerDown={event => event.stopPropagation()}
-      onClick={open}>
-      <span key={page.name} className="smp-dial-cartouche-page">{page.name}</span>
-      <span className="smp-dial-cartouche-sep" aria-hidden="true">·</span>
-      <span className="smp-dial-cartouche-open" aria-hidden="true">Ouvrir ›</span>
-    </button>
-    <span className="smp-dial-status" aria-live="polite">{page.name}</span>
+    {/* Title-piece set into the bottom neatline, level with the map frame:
+        it switches the interface between French and English (Dec 7). The
+        dial's centre still opens the chosen page. Original: "<page> · Ouvrir ›",
+        which opened the page. */}
+    <div className="smp-dial-cartouche smp-lang-switch" role="group" aria-label={words.language}
+      onPointerDown={event => event.stopPropagation()}>
+      {[['FR', 'Français'], ['EN', 'English']].map(([code, name], i) => <span key={code} className="smp-lang-item">
+        {i > 0 && <span className="smp-dial-cartouche-sep" aria-hidden="true">·</span>}
+        <button type="button" lang={code.toLowerCase()} aria-pressed={lang === code} onClick={() => onLang?.(code)}>
+          <span className="smp-lang-long">{name}</span><span className="smp-lang-short" aria-hidden="true">{code}</span>
+        </button>
+      </span>)}
+    </div>
+    <span className="smp-dial-status" aria-live="polite">{pageName(page, lang)}</span>
   </nav>
   </>;
 }

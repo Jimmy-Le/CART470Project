@@ -38,7 +38,9 @@ function hasStoryIn(record, lang) {
 
 // First language with something to read, or undefined when the island has
 // no story yet. Used to decide whether "Explorer l'île" is offered, and which
-// language the folio opens in.
-export function storyLanguage(record) {
+// language the folio opens in. preferred: the interface language, chosen
+// when the island has something to read in it (Dec 7).
+export function storyLanguage(record, preferred) {
+  if (preferred && hasStoryIn(record, preferred)) return preferred;
   return STORY_LANGUAGES.find((lang) => hasStoryIn(record, lang));
 }

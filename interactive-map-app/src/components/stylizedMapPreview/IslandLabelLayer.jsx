@@ -467,7 +467,7 @@ function letterStyle(index, length) {
   };
 }
 
-export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", onlyShow = "", obstacles = [], era = 'today', view = null }) {
+export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", onlyShow = "", lang = "FR", obstacles = [], era = 'today', view = null }) {
   const layerRef = useRef(null);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => {
@@ -585,14 +585,14 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
         <g className="smp-region-seal" data-label-scale="" transform={`scale(${1 / zoom})`}
           onPointerEnter={() => showGroup(ids)} onPointerLeave={() => showGroup(null)}
           onFocus={() => showGroup(ids)} onBlur={() => showGroup(null)}
-          role="button" tabIndex={phase === 'visible' ? 0 : -1} aria-label={`Afficher les ${group.members.length} îles`}
+          role="button" tabIndex={phase === 'visible' ? 0 : -1} aria-label={lang === "EN" ? `Show the ${group.members.length} islands` : `Afficher les ${group.members.length} îles`}
           onClick={event => { event.stopPropagation(); showGroup(null); onRegion(group.members.map(i => i.id), group.bounds); }}
           onKeyDown={activateWithKeyboard}>
           <rect x="-37" y="-27" width="152" height="58" fill="transparent" stroke="none" />
           <g aria-hidden="true">
             <path className="smp-detail-rule" d={`M${start[0]},${start[1]} L${edge[0]},${edge[1]}`} />
             <path className="smp-detail-star" d="M0,-7 L1.8,-1.8 6,0 1.8,1.8 0,7 -1.8,1.8 -6,0 -1.8,-1.8 Z" />
-            <text className="smp-overview-name" x="12" y="0" dominantBaseline="central">Détail · {group.members.length} îles</text>
+            <text className="smp-overview-name" x="12" y="0" dominantBaseline="central">{lang === "EN" ? `Detail · ${group.members.length} islands` : `Détail · ${group.members.length} îles`}</text>
           </g>
         </g>
       </g>;

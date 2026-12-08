@@ -11,6 +11,7 @@
 
 import {
   memo,
+  useCallback,
   useId,
   useEffect,
   useLayoutEffect,
@@ -142,9 +143,23 @@ export default function StylizedMapPreview({
 
   // Store connection data returned by findIslandConnections.js
   const [connections, setConnections] = useState([]);
-  // Language of the connections drawn on the map: the folio's language, so
-  // the lines match the links being read. Original: always lang ("FR").
-  const [linkLang, setLinkLang] = useState(lang);
+  // The interface language ("FR" or "EN"): switched by the cartouche on the
+  // dial (ChartMarginalia.jsx) or the folio's FR / EN buttons, and kept in
+  // this browser. The map's words, the folio, the Liens card and the
+  // connections drawn all follow it.
+  // Before Dec 7: linkLang, the folio's language, for the connections only.
+  // Original: always lang ("FR").
+  const [uiLang, setUiLangState] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem("atlas-lang");
+      if (saved === "FR" || saved === "EN") return saved;
+    } catch { /* storage unavailable */ }
+    return lang === "EN" ? "EN" : "FR";
+  });
+  const setUiLang = useCallback((code) => {
+    setUiLangState(code);
+    try { window.localStorage.setItem("atlas-lang", code); } catch { /* storage unavailable */ }
+  }, []);
   // Liens view: the camera shows the selected island with its linked
   // islands, and a card lists the links. activeID: the highlighted link.
   const [linksView, setLinksView] = useState({ open: false, activeID: null });
@@ -166,7 +181,7 @@ export default function StylizedMapPreview({
         const result = await findIslandConnections(
           selectedId,
           databaseIslands,
-          linkLang,
+          uiLang,
         );
 
         if (!cancelled) {
@@ -185,7 +200,7 @@ export default function StylizedMapPreview({
     return () => {
       cancelled = true;
     };
-  }, [selectedId, databaseIslands, loading, linkLang]);
+  }, [selectedId, databaseIslands, loading, uiLang]);
   // Choosing another island (or none) leaves the Liens view.
   useEffect(() => {
     setLinksView({ open: false, activeID: null });
@@ -504,7 +519,7 @@ export default function StylizedMapPreview({
   // ---- Liens view ----
   const islandRecords = map ? [...map.records, ...extraIslands.clickable, ...extraIslands.inert] : [];
   const recordFor = (id) => islandRecords.find((record) => record.id === id);
-  const selectedLinks = linksOf(selectedRecord, linkLang, databaseIslands);
+  const selectedLinks = linksOf(selectedRecord, uiLang, databaseIslands);
   // Links whose line can be drawn: the target island is on this map.
   const drawableLinks = selectedLinks.filter((link) => link.onMap && recordFor(link.targetMapID));
   // Map-unit box around some islands, in the {x, y, width, height} form
@@ -663,6 +678,7 @@ export default function StylizedMapPreview({
             alwaysShow={linksView.open ? drawableLinks.map((link) => link.targetMapID).join("|") : ""}
             // ...and only they (with the island itself) are named there.
             // Original: every other name stayed too.
+            lang={uiLang}
             onlyShow={linksView.open ? [selectedId, ...drawableLinks.map((link) => link.targetMapID)].join("|") : ""}
             // Names move off the landmarks showing in this era (or, with no
             // free spot, get a wider halo). Original: no such props.
@@ -675,8 +691,8 @@ export default function StylizedMapPreview({
       </svg>
 
       {presentationOnly && <MemoChartMargins detailTier={detailTier} onDetailTier={setDetailTier}
-        era={era} onEra={setEra} />}
-      <MapGuide dismissed={guideDismissed} />
+        era={era} onEra={setEra} lang={uiLang} onLang={setUiLang} />}
+      <MapGuide dismissed={guideDismissed} lang={uiLang} />
       {/* One ribbon under the map, in the style of the original "Explorer l'île"
           ribbon: show this island's links. With the folio open it sits in the
           middle of the map's visible part. (The folio now opens by itself.) */}
@@ -685,13 +701,13 @@ export default function StylizedMapPreview({
           type="button"
           ref={linksButtonRef}
           className="smp-explore smp-links-ribbon"
-          aria-label={(linkLang === "EN" ? "Show links" : "Voir les liens") + ` (${drawableLinks.length})`}
+          aria-label={(uiLang === "EN" ? "Show links" : "Voir les liens") + ` (${drawableLinks.length})`}
           onClick={() => showLinks()}
         >
           {/* The count in Roman numerals, set a little smaller (smp-ribbon-count).
               Original: the count in Arabic figures. */}
           {(() => {
-            const words = (linkLang === "EN" ? "Show links" : "Voir les liens") + " · ";
+            const words = (uiLang === "EN" ? "Show links" : "Voir les liens") + " · ";
             return Array.from(words + toRoman(drawableLinks.length), (ch, i) => (
               <span
                 key={i}
@@ -709,7 +725,7 @@ export default function StylizedMapPreview({
         <IslandLinksCard
           islandName={recordFor(selectedId)?.name ?? ""}
           links={selectedLinks}
-          lang={linkLang}
+          lang={uiLang}
           activeID={linksView.activeID}
           onActivate={(id) => setLinksView({ open: true, activeID: id })}
           onVisit={visitLinked}
@@ -727,7 +743,8 @@ export default function StylizedMapPreview({
             closing={folioState === "closing"}
             onClosed={finishClosing}
             onClose={closeFolio}
-            onLanguageChange={setLinkLang}
+            onLanguageChange={setUiLang}
+            uiLang={uiLang}
             onShowLinks={showLinks}
           />
         </IslandDataContext.Provider>

@@ -79,6 +79,7 @@ export default function IslandFolio({
   onClose,
   onLanguageChange,
   onShowLinks,
+  uiLang = "FR",
 }) {
   const panelRef = useRef(null);
   useLayoutEffect(() => {
@@ -111,14 +112,27 @@ export default function IslandFolio({
   );
 
   //---------language--------------
-  // Opens in the first language that has something to read, so an island
-  // written only in English opens in English. Original: always "FR".
-  const [lang, setLang] = useState(() => storyLanguage(databaseIsland) ?? "FR");
+  // Opens in the interface language (uiLang, switched on the map) when the
+  // island has something to read in it, else in the first language that has,
+  // so an island written only in English opens in English.
+  // Original: always "FR"; then (before Dec 7) the first language with a story.
+  const [lang, setLang] = useState(() => storyLanguage(databaseIsland, uiLang) ?? uiLang);
   const labels = LABELS[lang] ?? LABELS.FR;
-  // The map draws the connections of the language being read.
+  // Switching the interface language on the map switches the folio too...
+  const shownUiLang = useRef(uiLang);
   useEffect(() => {
-    onLanguageChange?.(lang);
-  }, [lang, onLanguageChange]);
+    if (shownUiLang.current === uiLang) return;
+    shownUiLang.current = uiLang;
+    setLang(uiLang);
+  }, [uiLang]);
+  // ...and the folio's own FR / EN buttons switch the whole interface.
+  // Original: every change of lang was passed up, so the map drew that
+  // language's connections.
+  function chooseLanguage(code) {
+    setLang(code);
+    shownUiLang.current = code;
+    onLanguageChange?.(code);
+  }
 
   // DISABLED ISLANDS
   let islandEnabled = false;
@@ -146,7 +160,7 @@ export default function IslandFolio({
       >
         {/* -------TOP BAR: atlas name, language, close (stays at the top)------ */}
         <div className="smp-folio-top">
-          <i>Archipel d’Hochelaga</i>
+          <i>{lang === "EN" ? "Hochelaga Archipelago" : "Archipel d’Hochelaga"}</i>
           <div className="smp-folio-actions">
             <div className="smp-folio-lang" role="group" aria-label="Langue / Language">
               {LANGUAGES.map((code) => (
@@ -154,7 +168,7 @@ export default function IslandFolio({
                   key={code}
                   type="button"
                   aria-pressed={lang === code}
-                  onClick={() => setLang(code)}
+                  onClick={() => chooseLanguage(code)}
                 >
                   {code}
                 </button>
@@ -204,7 +218,7 @@ export default function IslandFolio({
                 </figure>
               )}
               <FoldedChart labels={labels} coordinates={content.coordinates} underPhoto={Boolean(content.photo)}>
-                <IslandChart feature={feature} islands={islands} water={water} />
+                <IslandChart feature={feature} islands={islands} water={water} lang={lang} />
               </FoldedChart>
             </div>
             {(content.body.length > 0 || content.vignette) && (

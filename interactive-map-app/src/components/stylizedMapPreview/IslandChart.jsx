@@ -1,7 +1,8 @@
 import { useMemo } from "react";
 import { fitProjection, geometryPath } from "./mapGeometry.js";
 
-export default function IslandChart({ feature, islands, water }) {
+// lang: the folio's language, for the few words on the chart (Dec 7).
+export default function IslandChart({ feature, islands, water, lang = "FR" }) {
   const plate = useMemo(() => {
     if (!feature) return null;
     const project = fitProjection([feature], 340, 220, 77);
@@ -186,7 +187,7 @@ export default function IslandChart({ feature, islands, water }) {
       <svg
         viewBox="0 0 340 220"
         role="img"
-        aria-label={`Carte de ${feature.properties.projectName}`}
+        aria-label={lang === "EN" ? `Map of ${feature.properties.projectName}` : `Carte de ${feature.properties.projectName}`}
       >
         <rect
           x="2"
@@ -318,7 +319,7 @@ export default function IslandChart({ feature, islands, water }) {
               y="4"
               textAnchor={plate.bearing.x > 170 ? "end" : "start"}
             >
-              Vers {plate.neighbour.name}
+              {lang === "EN" ? "Toward" : "Vers"} {plate.neighbour.name}
             </text>
           </g>
         )}

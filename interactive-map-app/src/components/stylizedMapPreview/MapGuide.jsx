@@ -14,19 +14,33 @@
 import { useState } from 'react';
 import './mapGuide.css';
 
-const KICKER = 'Carte des îles';
-const TITLE = 'Archipel d’Hochelaga';
-const HINT = 'Choisissez une île à explorer';
-// Key to the compass dial (ChartMarginalia.jsx), outer ring to inner, set
-// like the "explication" table of an old chart: term, dot leaders, meaning.
-const LEGEND_TITLE = 'Explication du cadran';
-const LEGEND = [
-  { term: 'Couronne', meaning: 'l’époque' },
-  { term: 'Cercle', meaning: 'les pages' },
-  { term: 'Chiffres I – V', meaning: 'le détail des noms' },
-];
+// The cartouche's words in each interface language (Dec 7; original: French
+// only). The legend is the key to the compass dial (ChartMarginalia.jsx),
+// outer ring to inner, set like the "explication" table of an old chart:
+// term, dot leaders, meaning.
+const TEXT = {
+  FR: {
+    kicker: 'Carte des îles', title: 'Archipel d’Hochelaga', hint: 'Choisissez une île à explorer',
+    legendTitle: 'Explication du cadran',
+    legend: [
+      { term: 'Couronne', meaning: 'l’époque' },
+      { term: 'Cercle', meaning: 'les pages' },
+      { term: 'Chiffres I – V', meaning: 'le détail des noms' },
+    ],
+  },
+  EN: {
+    kicker: 'Chart of the islands', title: 'Hochelaga Archipelago', hint: 'Choose an island to explore',
+    legendTitle: 'Key to the dial',
+    legend: [
+      { term: 'Crown', meaning: 'the era' },
+      { term: 'Ring', meaning: 'the pages' },
+      { term: 'Numerals I – V', meaning: 'detail of the names' },
+    ],
+  },
+};
 
-export default function MapGuide({ dismissed = false }) {
+export default function MapGuide({ dismissed = false, lang = 'FR' }) {
+  const { kicker: KICKER, title: TITLE, hint: HINT, legendTitle: LEGEND_TITLE, legend: LEGEND } = TEXT[lang] ?? TEXT.FR;
   // Stays mounted while it fades out; unmounted once hidden so the ink
   // reveal plays again from the start the next time it returns.
   const [mounted, setMounted] = useState(!dismissed);

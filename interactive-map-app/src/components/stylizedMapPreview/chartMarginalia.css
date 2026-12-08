@@ -89,9 +89,9 @@
 .smp-dial-window-rim--inner { stroke-width: .3; stroke-opacity: .6; }
 .smp-dial-window-paper { transition: fill 200ms ease; }
 .smp-chart-menu:has(.smp-dial-window:hover) .smp-dial-window-paper,
-.smp-chart-menu:has(.smp-dial-cartouche:hover) .smp-dial-window-paper { fill: #e8e0cb; }
+.smp-chart-menu:has(.smp-dial-cartouche:not(.smp-lang-switch):hover) .smp-dial-window-paper { fill: #e8e0cb; }
 .smp-chart-menu:has(.smp-dial-window:hover) .smp-dial-slot.is-selected .smp-dial-label,
-.smp-chart-menu:has(.smp-dial-cartouche:hover) .smp-dial-slot.is-selected .smp-dial-label { fill: #824d38; }
+.smp-chart-menu:has(.smp-dial-cartouche:not(.smp-lang-switch):hover) .smp-dial-slot.is-selected .smp-dial-label { fill: #824d38; }
 .smp-dial-slot.is-selected .smp-dial-label { fill: #3b3127; }
 
 /* Cartouche on the bottom neatline (double rule at 8px / 12px from the edge),
@@ -127,8 +127,32 @@
   .smp-dial-cartouche.is-leaving { transition: opacity 380ms ease-in; opacity: 0; }
 }
 
+/* The cartouche as the French / English switch (Dec 7): the language in use
+   in ink, the other one lighter until hovered. */
+.smp-lang-switch { cursor: default; }
+.smp-lang-switch:hover { color: #3b3127; background: #cbc5b4; }
+.smp-lang-item { display: inline-flex; align-items: baseline; gap: .45em; }
+.smp-lang-switch button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8a8070;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+.smp-lang-switch button:hover { color: #824d38; }
+.smp-lang-switch button[aria-pressed=true] { color: #3b3127; cursor: default; }
+.smp-lang-switch button:focus-visible { outline: 2px dotted #704e37; outline-offset: 2px; }
+.smp-lang-short { display: none; }
+
 @media (max-width: 600px) {
   .smp-chart-menu { width: calc(196px * 1.08 * 1.22); }
+  .smp-lang-switch .smp-lang-long { display: none; }
+  .smp-lang-switch .smp-lang-short { display: inline; }
+  .smp-lang-switch .smp-dial-cartouche-sep { display: inline; }
   .smp-dial-cartouche { font-size: 13px; padding: 3px 9px 4px; }
   .smp-dial-cartouche-page, .smp-dial-cartouche-sep { display: none; }
 }
