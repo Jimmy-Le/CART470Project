@@ -52,12 +52,45 @@ const SYMBOL_EXTENT = {
   habitat: [-6, -5.8, 5.6, .1], clocktower: [-2.4, -10.3, 2.4, .1], airport: [-6.4, -8.8, 6.4, .8],
   skyline: [-7.1, -12.7, 7.1, .1], rowhouses: [-6.2, -4.4, 6.2, .1], suburb: [-6.2, -5.4, 6.2, .1],
 };
+// A landmark drawn away from its real place (a shore building whose drawing
+// would reach into the water there) marks that place with a small circle,
+// joined to the drawing by a thin leader line, as old charts do. site: the
+// real [lon, lat] in data/mapOrnaments.js. Map units. (Dec 7)
+const SITE_RADIUS = .5;
+function siteLeader(mark, project) {
+  if (!mark.site) return null;
+  const at = project(mark.at);
+  const site = project(mark.site);
+  const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
+  const box = [at[0] + x0, at[1] + y0, at[0] + x1, at[1] + y1];
+  // Aim at the middle of the drawing; stop a little short of its box.
+  const target = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  const dx = target[0] - site[0], dy = target[1] - site[1];
+  const length = Math.hypot(dx, dy);
+  if (!length) return null;
+  const ux = dx / length, uy = dy / length;
+  // Where the line enters the box (slab method), from the site's side.
+  let enter = 0;
+  for (const [p, d, lo, hi] of [[site[0], ux, box[0], box[2]], [site[1], uy, box[1], box[3]]]) {
+    if (Math.abs(d) < 1e-9) continue;
+    enter = Math.max(enter, Math.min((lo - p) / d, (hi - p) / d));
+  }
+  const start = SITE_RADIUS + .35, end = enter - .6;
+  const line = end > start
+    ? `M${site[0] + ux * start} ${site[1] + uy * start}L${site[0] + ux * end} ${site[1] + uy * end}` : '';
+  return { site, line };
+}
 function keepOutBoxes(project) {
   const boxes = landmarks.map(mark => {
     const [x, y] = project(mark.at);
     const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
     return [x + x0 - 1.5, y + y0 - 1.5, x + x1 + 1.5, y + y1 + 1.5];
   });
+  for (const mark of landmarks) {
+    if (!mark.site) continue;
+    const [x, y] = project(mark.site);
+    boxes.push([x - SITE_RADIUS - 1, y - SITE_RADIUS - 1, x + SITE_RADIUS + 1, y + SITE_RADIUS + 1]);
+  }
   for (const entry of landNames) {
     const pts = entry.points.map(project);
     let length = 0;
@@ -82,6 +115,13 @@ export function ornamentObstacles(project) {
     const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
     return { at: [x, y], box: [x + x0, y + y0, x + x1, y + y1], reveal: mark.reveal, focus: mark.focus, eras: mark.eras };
   });
+  // The circle on a landmark's real place (siteLeader), when it has one.
+  for (const mark of landmarks) {
+    if (!mark.site) continue;
+    const [x, y] = project(mark.site);
+    obstacles.push({ at: [x, y], box: [x - SITE_RADIUS, y - SITE_RADIUS, x + SITE_RADIUS, y + SITE_RADIUS],
+      reveal: mark.reveal, focus: mark.focus, eras: mark.eras });
+  }
   for (const entry of landNames) {
     const pts = entry.points.map(project);
     let length = 0;
@@ -357,7 +397,7 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
         const at = project(hill.at);
         return { id: hill.id, at, ...drawHill(hill, at, 97 + i) };
       }).sort((a, b) => a.at[1] - b.at[1]),
-      landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at) })),
+      landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at), leader: siteLeader(mark, project) })),
       names: landNames.map(entry => ({ ...entry, at: project(entry.points[1]) })),
       bridges: bridges.map(bridge => drawBridge(bridge, project)),
     };
@@ -422,10 +462,21 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
       <path className="smp-ornament-fill" d={tree.fill} />
       <path d={tree.lines} />
     </g>)}
-    {art.landmarks.map(({ id, symbol, at, size }, i) => <use key={id} href={'#' + prefix + symbol}
-      className="smp-ornament smp-landmark" data-reveal={treeCount + i}
-      data-visible={visibility[treeCount + i]} strokeWidth={INK * 10 / size}
-      transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />)}
+    {/* A landmark with a site (siteLeader) is a group: the drawing, the leader
+        line and the circle on its real place ink in and fade together.
+        Original: each landmark was the <use> alone, with these classes. */}
+    {art.landmarks.map(({ id, symbol, at, size, leader }, i) => {
+      const drawing = <use href={'#' + prefix + symbol} strokeWidth={INK * 10 / size}
+        transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />;
+      const flags = { className: 'smp-ornament smp-landmark', 'data-reveal': treeCount + i, 'data-visible': visibility[treeCount + i] };
+      if (!leader) return <use key={id} {...flags} {...drawing.props} />;
+      return <g key={id} {...flags}>
+        {leader.line && <path className="smp-site-leader" d={leader.line} strokeWidth={INK * .45} />}
+        <circle className="smp-site" cx={leader.site[0]} cy={leader.site[1]} r={SITE_RADIUS} strokeWidth={INK * .8} />
+        <circle className="smp-site-dot" cx={leader.site[0]} cy={leader.site[1]} r={SITE_RADIUS * .3} />
+        {drawing}
+      </g>;
+    })}
     {art.names.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry}
       index={nameStart + i} visible={visibility[nameStart + i]} project={project} />)}
   </g>, [art, prefix, project, treeCount, nameStart, bridgeStart]); // eslint-disable-line react-hooks/exhaustive-deps

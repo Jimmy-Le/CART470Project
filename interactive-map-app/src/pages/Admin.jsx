@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import App from "../App.jsx";
 import IslandRow from "../components/admin/IslandRow.jsx";
 import LanguagePanel from "../components/admin/LanguagePanel.jsx";
+import AdminLogin from "../components/admin/AdminLogin.jsx";
 import { islandMapName } from "../components/stylizedMapPreview/islandCatalog.js";
 import { rowId } from "../components/admin/rowId.js";
 import "../components/admin/admin.css";
@@ -88,6 +89,37 @@ export default function Admin() {
   const [savedIslands, setSavedIslands] = useState([]);
 
   const [loading, setLoading] = useState(true);
+  // Sign-in (server/auth.mjs): "checking" while asking the server, "out"
+  // (the sign-in card), or "in". expired: the session ended while editing;
+  // the page keeps its unsaved changes behind the sign-in card (Dec 7).
+  const [auth, setAuth] = useState("checking");
+  const [adminName, setAdminName] = useState("");
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me")
+      .then(async (response) => {
+        if (!active) return;
+        if (response.ok) {
+          setAdminName((await response.json()).username);
+          setAuth("in");
+        } else {
+          setAuth("out");
+        }
+      })
+      .catch(() => { if (active) setAuth("out"); });
+    return () => { active = false; };
+  }, []);
+  // A write answered 401: the session ended (or the account was reset).
+  function sessionEnded() {
+    setExpired(true);
+    setAuth("out");
+  }
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    setExpired(false);
+    setAuth("out");
+  }
   const [openIslandId, setOpenIslandId] = useState(null);
   const [panelLanguage, setPanelLanguage] = useState("EN");
   // One file input each: they used to share one ref, so the image button
@@ -129,6 +161,7 @@ export default function Admin() {
       body: formData,
     });
 
+    if (response.status === 401) return sessionEnded();
     if (!response.ok) {
       alert("Could not upload image.");
       return;
@@ -155,6 +188,7 @@ export default function Admin() {
       body: formData,
     });
 
+    if (response.status === 401) return sessionEnded();
     if (!response.ok) {
       alert("Could not upload audio.");
       return;
@@ -218,6 +252,17 @@ export default function Admin() {
       },
     );
 
+    // Checked first: an error answer used to be read as the saved island and
+    // replaced the row. Original: the check came after updating the list.
+    if (response.status === 401) {
+      sessionEnded();
+      return null;
+    }
+    if (!response.ok) {
+      alert("Could not save island.");
+      return false;
+    }
+
     const savedIsland = normalizeIsland(await response.json());
     // A new row's text editor stays open on it under its new ID.
     if (isNew && island._localId) {
@@ -246,14 +291,8 @@ export default function Admin() {
       return [...prev, savedIsland];
     });
 
-    // Send an alert based on response
-    if (!response.ok) {
-      alert("Could not save island.");
-      return false;
-    } else {
-      if (showAlert) {
-        alert("Save Successful!");
-      }
+    if (showAlert) {
+      alert("Save Successful!");
     }
 
     return true;
@@ -264,6 +303,8 @@ export default function Admin() {
 
     for (const island of islands) {
       let status = await saveIsland(island, false);
+      // The session ended: stop here; the sign-in card is shown.
+      if (status === null) return;
       if (!status) {
         success = false;
       }
@@ -322,7 +363,9 @@ export default function Admin() {
       method: "DELETE",
     });
 
-    if (response.ok) {
+    if (response.status === 401) {
+      sessionEnded();
+    } else if (response.ok) {
       setIslands((prev) => prev.filter((row) => row._id !== island._id));
     } else {
       alert("Could not delete island.");
@@ -373,6 +416,21 @@ export default function Admin() {
   const byText = (pick) => (a, b) => (pick(a.island) || "\uffff").localeCompare(pick(b.island) || "\uffff", "fr", { sensitivity: "base" });
   if (sort === "name") rows.sort(byText((island) => island.identifier));
   if (sort === "map") rows.sort(byText((island) => islandMapName(island.mapID)));
+
+  // Not signed in: only the sign-in card (the islands state stays, so
+  // nothing unsaved is lost when a session ends).
+  if (auth !== "in") {
+    return (
+      <div className="flex flex-col">
+        <App />
+        <div className="adm">
+          {auth === "checking"
+            ? <p className="adm-empty">Checking sign-in…</p>
+            : <AdminLogin expired={expired} onSignedIn={(name) => { setAdminName(name); setExpired(false); setAuth("in"); }} />}
+        </div>
+      </div>
+    );
+  }
 
   // If the tables are still loading, return a placeholder
   if (loading) {
@@ -503,6 +561,8 @@ export default function Admin() {
         <div className="adm-head-actions">
           {/* Back to the main (stylized) map. */}
           <Link to="/real-map" className="adm-back">Back to the map</Link>
+          <span className="adm-user">Signed in as <b>{adminName}</b></span>
+          <button type="button" className="adm-btn" onClick={signOut}>Sign out</button>
           <input ref={imageInputRef} type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
           <input ref={audioInputRef} type="file" accept="audio/*" onChange={handleAudioFileChange} className="hidden" />
           <button type="button" className="adm-btn" onClick={handleImageClick}>Upload image</button>

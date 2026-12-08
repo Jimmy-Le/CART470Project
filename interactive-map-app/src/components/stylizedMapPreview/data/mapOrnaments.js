@@ -29,6 +29,14 @@ export const landmarks = [
   // each drawing and its name sit fully on land, at least one map unit from
   // any coast, clear of island, village and river names and of each other.
   // A landmark moved only as far as needed from its OpenStreetMap point.
+  // site: [lon, lat] of the real place, for a shore landmark whose drawing
+  // would reach into the water there: the drawing stands on the nearest land
+  // wide enough, and a small circle on the real place is joined to it by a
+  // thin line (MapOrnamentLayer.jsx, siteLeader). Added Dec 7 for Habitat 67,
+  // the Tour de l'Horloge, the two watermills, the Pointe-Claire windmill and
+  // the Maison Le Ber-Le Moyne, each 0.3 to 0.8 km from its place before.
+  // Fort Senneville instead moved onto its real place (the drawing now covers
+  // it, touching the shore). Original Senneville at: [-73.97049,45.42657].
   // Hochelaga's real site is unknown: the mark stands at its commemorative
   // stone by McGill's gates, where it is usually placed.
   // focus: false: shown by zoom only, not when Montréal is selected.
@@ -36,18 +44,18 @@ export const landmarks = [
   { id: 'pointe-du-moulin', symbol: 'windmill', at: [-73.85996,45.36562], size: 6, reveal: 2.5, eras: ['nf', 'today'] },
   { id: 'hochelaga', symbol: 'village', at: [-73.577,45.5045], size: 7, reveal: 1.6, focus: false, eras: ['1535'] },
   { id: 'fort-montagne', symbol: 'towers', at: [-73.58573,45.49392], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
-  { id: 'senneville', symbol: 'ruin', at: [-73.97049,45.42657], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
-  { id: 'sault-au-recollet', symbol: 'watermill', at: [-73.65767,45.57071], size: 6.5, reveal: 1.6, focus: false, eras: ['nf'] },
-  { id: 'pointe-claire', symbol: 'windmill', at: [-73.82559,45.42921], size: 6, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
-  { id: 'ile-des-moulins', symbol: 'watermill', at: [-73.63985,45.69919], size: 6.5, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
+  { id: 'senneville', symbol: 'ruin', at: [-73.9715,45.42569], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'sault-au-recollet', symbol: 'watermill', at: [-73.65767,45.57071], site: [-73.66111,45.57488], size: 6.5, reveal: 1.6, focus: false, eras: ['nf'] },
+  { id: 'pointe-claire', symbol: 'windmill', at: [-73.82559,45.42921], site: [-73.82559,45.42509], size: 6, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
+  { id: 'ile-des-moulins', symbol: 'watermill', at: [-73.63985,45.69919], site: [-73.63985,45.69369], size: 6.5, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
   { id: 'pointe-aux-trembles', symbol: 'windmill', at: [-73.4949,45.63347], size: 6, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
-  { id: 'le-ber-le-moyne', symbol: 'manor', at: [-73.66881,45.43297], size: 6.5, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
+  { id: 'le-ber-le-moyne', symbol: 'manor', at: [-73.66881,45.43297], site: [-73.66636,45.42999], size: 6.5, reveal: 1.6, focus: false, eras: ['nf', 'today'] },
   // The same places as they stood in New France (eras: in which eras each
   // drawing exists; a place can have one drawing per era). Same positions as
   // their present-day drawings, checked to sit on land just the same.
   { id: 'fort-montagne-nf', symbol: 'fort4', at: [-73.58573,45.49392], size: 6.5, reveal: 1.6, focus: false, eras: ['nf'] },
-  { id: 'senneville-nf', symbol: 'stonefort', at: [-73.97049,45.42657], size: 6, reveal: 1.6, focus: false, eras: ['nf'] },
-  { id: 'sault-au-recollet-today', symbol: 'millruin', at: [-73.65767,45.57071], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'senneville-nf', symbol: 'stonefort', at: [-73.9715,45.42569], size: 6, reveal: 1.6, focus: false, eras: ['nf'] },
+  { id: 'sault-au-recollet-today', symbol: 'millruin', at: [-73.65767,45.57071], site: [-73.66111,45.57488], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
   // Added Dec 5: Château Ramezay (1705, New France and today), and four
   // present-day landmarks so today's chart is not bare. The two on narrow
   // Île Sainte-Hélène are smaller, with their names running up the island.
@@ -61,9 +69,10 @@ export const landmarks = [
   // Added Dec 7 (today only), placed by placeLandmarks.py like the others.
   // Present-day landmarks with no tie to colonial history. Habitat 67 stands
   // on the narrow Cité du Havre, too narrow on this map for the drawing: it
-  // sits about 0.7 km away on the nearest shore wide enough, by the Cité.
-  { id: 'habitat-67', symbol: 'habitat', at: [-73.54624,45.49306], size: 4, reveal: 1.6, focus: false, eras: ['today'] },
-  { id: 'tour-horloge', symbol: 'clocktower', at: [-73.54973,45.5125], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
+  // sits about 0.7 km away on the nearest shore wide enough, by the Cité;
+  // its site circle marks the real place (Dec 7).
+  { id: 'habitat-67', symbol: 'habitat', at: [-73.54624,45.49306], site: [-73.5437,45.4997], size: 4, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'tour-horloge', symbol: 'clocktower', at: [-73.54973,45.5125], site: [-73.5458,45.5125], size: 4.5, reveal: 1.6, focus: false, eras: ['today'] },
   { id: 'aeroport', symbol: 'airport', at: [-73.7408,45.4706], size: 6.5, reveal: 1.6, focus: false, eras: ['today'] },
   // Unnamed vignettes that stand for the built-up town of today: downtown
   // towers, rows of Montréal plexes, suburban houses. Decorative: each marks
