@@ -6,7 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "concurrently \"npm run dev --prefix interactive-map-app\" \"npm run dev --prefix server\"",
-    "setup": "npm install && npm install --prefix interactive-map-app && npm install --prefix server"
+    "setup": "npm install && npm install --prefix interactive-map-app && npm install --prefix server",
+    "build": "npm run setup && npm run build --prefix interactive-map-app",
+    "start": "node server/server.mjs"
   },
   "repository": {
     "type": "git",
