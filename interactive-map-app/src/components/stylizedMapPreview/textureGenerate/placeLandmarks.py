@@ -163,6 +163,12 @@ MARKS = [
   {"id": "pointe-du-moulin", "symbol": "windmill", "size": 6, "at": [-73.85826, 45.36631], "name": "Pointe-du-Moulin", "name_points": [[-73.84886, 45.36373], [-73.84068, 45.36316], [-73.8325, 45.36373]]},
   {"id": "hochelaga", "symbol": "village", "size": 7, "at": [-73.577, 45.5045], "name": "Hochelaga"},
   {"id": "fort-montagne", "symbol": "towers", "size": 6.5, "at": [-73.58573, 45.49392], "name": "Fort de la Montagne"},
+  # Fort Senneville: placed by hand on its real point (Dec 7). The drawing (and
+  # the New France stonefort) covers the point and may touch the shore, so the
+  # usual one-unit margin is dropped: base at [-73.9715, 45.42569] in
+  # data/mapOrnaments.js. A rerun puts it 0.3 km inland again; keep the hand spot.
+  # Landmarks still drawn away from their point (the other shore buildings)
+  # carry a "site" in data/mapOrnaments.js: a circle on the real point.
   {"id": "senneville", "symbol": "ruin", "size": 6.5, "at": [-73.97428, 45.42586], "name": "Fort Senneville"},
   {"id": "sault-au-recollet", "symbol": "watermill", "size": 6.5, "at": [-73.66111, 45.57488], "name": "Sault-au-Récollet"},
   {"id": "pointe-claire", "symbol": "windmill", "size": 6, "at": [-73.82559, 45.42509], "name": "Moulin de Pointe-Claire"},

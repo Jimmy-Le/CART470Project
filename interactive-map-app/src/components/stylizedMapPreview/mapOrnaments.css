@@ -8,6 +8,10 @@
    in the transitions below. */
 .smp-ornament { --smp-ink-length: 8; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; stroke-opacity: 0; }
 .smp-landmark { --smp-ink-length: 40; }
+/* A landmark drawn beside its real place (MapOrnamentLayer.jsx, siteLeader):
+   a small circle with a dot on the place, a thin line to the drawing. */
+.smp-site { fill: #e4dac1; }
+.smp-site-dot { fill: #4b4338; stroke: none; }
 /* Bridges (MapOrnamentLayer.jsx, drawBridge): a double line on piers, in
    map units, drawn over the water only. */
 .smp-bridge { --smp-ink-length: 80; }
