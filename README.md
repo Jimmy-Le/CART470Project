@@ -26,14 +26,14 @@ Requirements: [Node.js](https://nodejs.org/) (LTS) and access to the project's M
 
 2. Create `server/.env`. It is **not** in git (it holds passwords), so ask a teammate for the values. The server reads:
 
-   | Variable | Used for |
-   |---|---|
-   | `MONGODB_URI` | MongoDB connection string (required, the server will not start without it) |
-   | `PORT` | Optional, defaults to `3001` |
-   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Google Drive access for images and audio |
-   | `ISLAND_PICTURES_FOLDER_ID`, `ISLAND_AUDIO_FOLDER_ID` | Drive folders for island pictures and audio |
-   | `SESSION_SECRET` | Signs admin sign-in sessions: a random string of at least 32 characters (see *Admin accounts* below). Without it, everyone is signed out whenever the server restarts |
-   | `COOKIE_SECURE` | Optional: `true` to send the sign-in cookie over HTTPS only (automatic when `NODE_ENV=production`) |
+   | Variable                                                           | Used for                                                                                                                                                              |
+   | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | `MONGODB_URI`                                                      | MongoDB connection string (required, the server will not start without it)                                                                                            |
+   | `PORT`                                                             | Optional, defaults to `3001`                                                                                                                                          |
+   | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Google Drive access for images and audio                                                                                                                              |
+   | `ISLAND_PICTURES_FOLDER_ID`, `ISLAND_AUDIO_FOLDER_ID`              | Drive folders for island pictures and audio                                                                                                                           |
+   | `SESSION_SECRET`                                                   | Signs admin sign-in sessions: a random string of at least 32 characters (see _Admin accounts_ below). Without it, everyone is signed out whenever the server restarts |
+   | `COOKIE_SECURE`                                                    | Optional: `true` to send the sign-in cookie over HTTPS only (automatic when `NODE_ENV=production`)                                                                    |
 
    Never commit `.env`.
 
@@ -49,7 +49,7 @@ npm run dev
 
 This starts both parts:
 
-- Front end (Vite): http://localhost:5173 (the map is at http://localhost:5173/real-map, the admin page at `/admin`)
+- Front end (Vite): http://localhost:5173 (the map is at http://localhost:5173/map, the admin page at `/admin`)
 - Back end (Express + MongoDB): http://localhost:3001
 
 The front end forwards `/api/...` requests to the back end. If every island says "Île non-disponible", the back end is not running or could not connect to MongoDB: check the terminal for `Connected to MongoDB`. The most common cause is a missing or empty `server/.env`.
@@ -89,7 +89,7 @@ npm run build
 npm run preview
 ```
 
-Then open http://localhost:4173/real-map (keep the back end running).
+Then open http://localhost:4173/map (keep the back end running).
 
 ---
 
@@ -97,20 +97,20 @@ Then open http://localhost:4173/real-map (keep the back end running).
 
 `interactive-map-app/src/components/stylizedMapPreview/`
 
-| Path | What it is |
-|---|---|
-| `StylizedMapPreview.jsx` | Main map component: layers, camera, island selection, folio |
-| `mapGeometry.js` | Projection (`MAP_BOUNDS`, `mapProjection`) and path simplification |
-| `baseMapCoastlines.js`, `coastlinePlan.js` | Keeps island and water coastlines aligned at every level of detail |
-| `StylizedWaterLayer.jsx` | Water with the watercolor texture |
-| `WatercolorShorelines.jsx` | Engraved waterlines around the coasts |
-| `LandOrnamentLayer.jsx` | Woods, fields, hills, roads and villages on the mainland |
-| `MapPaperLayer.jsx` | Paper grain |
-| `IslandLabelLayer.jsx`, `islandGroups.js` | Island names and the "Détail" groups of small islands |
-| `IslandFolio.jsx` | The island page that slides in |
-| `data/` | Geography (GeoJSON from OpenStreetMap) and generated decoration data |
-| `textures/` | Generated texture images used by the map |
-| `textureGenerate/` | Offline Python generators (see below) |
+| Path                                       | What it is                                                           |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| `StylizedMapPreview.jsx`                   | Main map component: layers, camera, island selection, folio          |
+| `mapGeometry.js`                           | Projection (`MAP_BOUNDS`, `mapProjection`) and path simplification   |
+| `baseMapCoastlines.js`, `coastlinePlan.js` | Keeps island and water coastlines aligned at every level of detail   |
+| `StylizedWaterLayer.jsx`                   | Water with the watercolor texture                                    |
+| `WatercolorShorelines.jsx`                 | Engraved waterlines around the coasts                                |
+| `LandOrnamentLayer.jsx`                    | Woods, fields, hills, roads and villages on the mainland             |
+| `MapPaperLayer.jsx`                        | Paper grain                                                          |
+| `IslandLabelLayer.jsx`, `islandGroups.js`  | Island names and the "Détail" groups of small islands                |
+| `IslandFolio.jsx`                          | The island page that slides in                                       |
+| `data/`                                    | Geography (GeoJSON from OpenStreetMap) and generated decoration data |
+| `textures/`                                | Generated texture images used by the map                             |
+| `textureGenerate/`                         | Offline Python generators (see below)                                |
 
 ---
 
@@ -122,13 +122,13 @@ Run them **only when the geography changes** (islands or water added or edited) 
 
 All of them use the same fixed projection, `mapProjection()` in `mapGeometry.js`, so their output lines up exactly with the map.
 
-| Script | Generates | Read by | Needs |
-|---|---|---|---|
-| `generateCoastlinePlan.mjs` | `coastlinePlan.js` | `baseMapCoastlines.js` | Node |
-| `textureGenerate/generateEngravedShorelines.py` | `data/engravedShorelines.js` | `WatercolorShorelines.jsx` | Node, Python, NumPy, Shapely |
-| `textureGenerate/generateLandOrnaments.py` | `data/landOrnaments.js` | `LandOrnamentLayer.jsx` | Node, Python, NumPy, SciPy, scikit-image, Shapely |
-| `textureGenerate/generateWatercolorTexture.py` (uses `watercolorEdges.py`) | `textures/watercolor-wash.webp`, `textures/water-wash-metadata.json` | `StylizedWaterLayer.jsx` | Node, Python, NumPy, Pillow |
-| `textureGenerate/generatePaperTexture.py` | `textures/paper-grain.webp`, `textures/paper-grain-metadata.json` | `MapPaperLayer.jsx` | Python, NumPy, Pillow |
+| Script                                                                     | Generates                                                            | Read by                    | Needs                                             |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------- | -------------------------- | ------------------------------------------------- |
+| `generateCoastlinePlan.mjs`                                                | `coastlinePlan.js`                                                   | `baseMapCoastlines.js`     | Node                                              |
+| `textureGenerate/generateEngravedShorelines.py`                            | `data/engravedShorelines.js`                                         | `WatercolorShorelines.jsx` | Node, Python, NumPy, Shapely                      |
+| `textureGenerate/generateLandOrnaments.py`                                 | `data/landOrnaments.js`                                              | `LandOrnamentLayer.jsx`    | Node, Python, NumPy, SciPy, scikit-image, Shapely |
+| `textureGenerate/generateWatercolorTexture.py` (uses `watercolorEdges.py`) | `textures/watercolor-wash.webp`, `textures/water-wash-metadata.json` | `StylizedWaterLayer.jsx`   | Node, Python, NumPy, Pillow                       |
+| `textureGenerate/generatePaperTexture.py`                                  | `textures/paper-grain.webp`, `textures/paper-grain-metadata.json`    | `MapPaperLayer.jsx`        | Python, NumPy, Pillow                             |
 
 Install the Python packages once:
 

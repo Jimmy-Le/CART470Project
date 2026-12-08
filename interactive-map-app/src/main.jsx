@@ -35,7 +35,7 @@ createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
       <Routes>
-        <Route path="/real-map" element={<StylizedMapPage />} />
+        <Route path="/map" element={<StylizedMapPage />} />
         <Route
           path="/credits/edit"
           element={
