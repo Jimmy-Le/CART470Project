@@ -568,7 +568,10 @@ export default function StylizedMapPreview({
           closeFolio();
         }
       }}
-      className={`smp-map ${folioOpen ? "smp-reading" : ""} ${linksView.open ? "smp-linking" : ""} ${presentationOnly ? "smp-map--presentation" : ""} ${className}`}
+      // smp-moving: the camera is leaving or flying to an island; the island
+      // woods fade out for it (mapOrnaments.css), as redrawing ~1,600 trees
+      // every frame made switching islands stutter (Dec 7).
+      className={`smp-map ${phase === "sinking" || phase === "hidden" ? "smp-moving" : ""} ${folioOpen ? "smp-reading" : ""} ${linksView.open ? "smp-linking" : ""} ${presentationOnly ? "smp-map--presentation" : ""} ${className}`}
     >
       <svg
         ref={svgRef}

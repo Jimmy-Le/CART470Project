@@ -200,7 +200,13 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     const l = Math.max(left, x0), r = Math.min(right, x1), t = Math.max(top, y0), b = Math.min(bottom, y1);
     if (l >= r || t >= b) return island;
     const own = land.filter(entry => entry.id === island.id);
-    const step = Math.max(r - l, b - t) / 24;
+    // The anchor pulled into the view is usually on the island (a large
+    // island such as Montréal): then no search is needed. Otherwise the
+    // visible part is searched on a 14 x 14 grid (was 24 x 24, Dec 7: this
+    // ran at every layout and slowed switching islands).
+    const cx = Math.min(r, Math.max(l, ax)), cy = Math.min(b, Math.max(t, ay));
+    if (islandAt(own, cx, cy) === island.id) return { ...island, anchor: [cx, cy], tracked: true };
+    const step = Math.max(r - l, b - t) / 14;
     let best = null;
     for (let x = l + step / 2; x < r; x += step) for (let y = t + step / 2; y < b; y += step) {
       if (islandAt(own, x, y) !== island.id) continue;
