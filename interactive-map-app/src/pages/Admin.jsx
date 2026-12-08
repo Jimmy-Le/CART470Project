@@ -4,9 +4,8 @@ import App from "../App.jsx";
 import IslandRow from "../components/admin/IslandRow.jsx";
 import LanguagePanel from "../components/admin/LanguagePanel.jsx";
 import AdminLogin from "../components/admin/AdminLogin.jsx";
-import AdminCredits, {
-  useCreditsEditor,
-} from "../components/admin/AdminCredits.jsx";
+import AdminCredits from "../components/admin/AdminCredits.jsx";
+import { useCreditsEditor } from "../components/admin/useCreditsEditor.js";
 import { islandMapName } from "../components/stylizedMapPreview/islandCatalog.js";
 import { rowId } from "../components/admin/rowId.js";
 import "../components/admin/admin.css";
@@ -131,7 +130,7 @@ export default function Admin() {
   const [view, setView] = useState("islands");
   const credits = useCreditsEditor({ onSessionEnded: sessionEnded });
   async function signOut() {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => { });
     setExpired(false);
     setAuth("out");
   }
