@@ -22,6 +22,7 @@
   --mg-ink: #4B4338;
   --mg-accent: #A25940;
   --mg-enter: 950ms;
+  --mg-return: 200ms;
   --mg-leave: 420ms;
   position: absolute;
   top: clamp(16px, 5vh, 56px);
@@ -97,15 +98,16 @@
 .mg-legend-leader::before { content: '. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .'; }
 
 @media (prefers-reduced-motion: no-preference) {
-  .mg-legend { animation: mg-ink 700ms ease-out 1500ms backwards; }
+  .mg-cartouche--intro .mg-legend { animation: mg-ink 700ms ease-out 1500ms backwards; }
   /* Frame inks in first, then the lettering surfaces letter by letter. */
-  .mg-frame { animation: mg-ink 700ms ease-out 150ms backwards; }
-  .mg-rule, .mg-kicker-rule { animation: mg-ink 500ms ease-out 700ms backwards; }
-  .mg-letter {
+  .mg-cartouche--intro .mg-frame { animation: mg-ink 700ms ease-out 150ms backwards; }
+  .mg-cartouche--intro :is(.mg-rule, .mg-kicker-rule) { animation: mg-ink 500ms ease-out 700ms backwards; }
+  .mg-cartouche--intro .mg-letter {
     animation: mg-surface var(--mg-enter) ease-out calc(350ms + var(--mg-delay)) backwards;
     mask-image: radial-gradient(ellipse, black max(0%, calc(var(--mg-opening) - 22%)), transparent max(.1%, var(--mg-opening)));
   }
-  .mg-hint .mg-letter { animation-delay: calc(900ms + var(--mg-delay)); }
+  .mg-cartouche--intro .mg-hint .mg-letter { animation-delay: calc(900ms + var(--mg-delay)); }
+  .mg-cartouche.is-returning { animation: mg-ink var(--mg-return) ease-out; }
   .mg-cartouche.is-leaving { animation: mg-leave var(--mg-leave) ease-in forwards; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -118,4 +120,10 @@
 }
 @keyframes mg-leave {
   to { opacity: 0; filter: blur(2px); transform: translateY(-4px); }
+}
+
+.smp-map--hybrid .mg-cartouche {
+  top: var(--smp-atlas-guide-top);
+  left: var(--smp-atlas-guide-left);
+  width: var(--smp-atlas-guide-width);
 }

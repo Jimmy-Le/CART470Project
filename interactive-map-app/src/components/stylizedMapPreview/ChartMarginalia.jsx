@@ -324,7 +324,89 @@ function EraRing({ era, onEra, lang = 'FR' }) {
 
 // lang / onLang: the interface language ("FR" or "EN") and how to change it;
 // the title-piece on the bottom neatline switches it (Dec 7).
-export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, onEra, lang = 'FR', onLang }) {
+function ExplorationRing({ tier, onTier, lang }) {
+  const gesture = useRef(null);
+  const [drag, setDrag] = useState(0);
+  const english = lang === 'EN';
+  const names = english ? ['Large islands', 'Island groups', 'Tiny island groups']
+    : ['Grandes îles', 'Groupes d’îles', 'Groupes de très petites îles'];
+  function down(event) {
+    event.stopPropagation();
+    if (!event.isPrimary || event.button !== 0) return;
+    gesture.current = {
+      angle: angleAt(event.currentTarget.ownerSVGElement, event),
+      turned: 0,
+      x: event.clientX, y: event.clientY,
+      moved: false,
+      target: Number(event.target.closest('[data-atlas-tier]')?.dataset.atlasTier),
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function move(event) {
+    const state = gesture.current;
+    if (!event.isPrimary || !state) return;
+    const angle = angleAt(event.currentTarget.ownerSVGElement, event);
+    state.turned += mod(angle - state.angle + 180, 360) - 180;
+    state.angle = angle;
+    if (Math.hypot(event.clientX - state.x, event.clientY - state.y) > 6) state.moved = true;
+    if (state.moved) setDrag(Math.max(-14, Math.min(14, state.turned)));
+  }
+
+  function up(event) {
+    event.stopPropagation();
+    const state = gesture.current;
+    if (!event.isPrimary || !state) return;
+    gesture.current = null;
+    setDrag(0);
+    if (event.type !== 'pointerup') return;
+    if (state.moved) onTier(Math.max(1, Math.min(3, tier + Math.round(-state.turned / 18))));
+    else if (state.target) onTier(state.target);
+  }
+
+  const rotation = (2 - tier) * 7 + drag;
+  return <g className={'smp-tier-ring smp-exploration-ring' + (drag ? ' is-turning' : '')} data-exploration-ring=""
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
+    aria-label={english ? 'Exploration levels' : 'Niveaux d’exploration'}>
+    <g aria-hidden="true">
+      <path className="smp-tier-paper" d={sector(TIER_RING.inner, TIER_RING.outer, 180, 270)} />
+      <path className="smp-dial-line"
+        d={arc(TIER_RING.inner, 180, 270) + ' ' + arc(TIER_RING.outer, 180, 270)} />
+      <path className="smp-dial-line smp-dial-line--fine" d={arc(TIER_RING.outer - 2, 180, 270)} />
+      {Array.from({ length: 19 }, (_, index) => (
+        <path key={index} className="smp-dial-tick" transform={`rotate(${180 + index * 5})`}
+          d={`M${TIER_RING.outer - 2} 0h${index % 3 === 0 ? -2.2 : -1.1}`} />
+      ))}
+    </g>
+    <g className="smp-tier-band" style={{ transform: `rotate(${rotation}deg)` }}>
+    <path className="smp-tier-window smp-exploration-current"
+      style={{ transform: `rotate(${200 + (tier - 1) * 25}deg)` }}
+      d={sector(TIER_RING.inner + 1.2, TIER_RING.outer - 4, -7, 7)} />
+    {ROMAN.slice(0, 3).map((numeral, index) => {
+      const angle = 200 + index * 25;
+      const current = index === tier - 1;
+      return <g key={numeral} className={'smp-tier-slot' + (current ? ' is-selected' : '')}
+        transform={`rotate(${angle})`}
+        role="button" tabIndex={0} data-atlas-tier={index + 1}
+        aria-pressed={current}
+        aria-label={`${numeral} · ${names[index]}`}
+        onClick={event => { if (event.detail === 0) onTier(index + 1); }}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onTier(index + 1);
+          }
+        }}>
+        <path className="smp-dial-hit"
+          d={sector(TIER_RING.inner + 1.2, TIER_RING.outer - 4, -7, 7)} />
+        <text className="smp-tier-label" transform={`translate(${TIER_LABEL_RADIUS} 0) rotate(${-angle})`}>{numeral}</text>
+      </g>;
+    })}
+    </g>
+  </g>;
+}
+
+export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, onEra, lang = 'FR', onLang, exploration, folioOpen }) {
   const words = WORDS[lang] ?? WORDS.FR;
   const navigate = useNavigate();
   const navRef = useRef(null);
@@ -355,6 +437,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
     const nav = navRef.current;
     function onWheel(event) {
       event.preventDefault();
+      if (event.target.closest('[data-exploration-ring]')) return;
       const now = performance.now();
       const state = wheel.current;
       if (now - state.time > 260) state.travel = 0;
@@ -373,7 +456,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   }, []);
 
   function down(event) {
-    if (!event.isPrimary || event.button !== 0 || leaving) return;
+    if (!event.isPrimary || event.button !== 0 || leaving || event.target.closest('[data-exploration-ring]')) return;
     const angle = angleAt(navRef.current, event);
     gesture.current = { last: angle, turned: 0, x: event.clientX, y: event.clientY, moved: false, target: event.target };
     event.target.setPointerCapture(event.pointerId);
@@ -414,7 +497,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   return <>
   <ChartFrame dialRef={navRef} />
   <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
-    aria-label={words.compass} title={words.turn}
+    aria-label={words.compass} title={words.turn} inert={folioOpen || undefined}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     {/* Only the decorative parts are hidden from assistive tech: the inner ring is a slider. */}
     <svg viewBox={'-' + VIEW + ' -' + VIEW + ' ' + VIEW + ' ' + VIEW}>
@@ -472,7 +555,8 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
         <path className="smp-dial-window-rim smp-dial-window-rim--inner"
           d={sector(WINDOW.inner + 1.6, WINDOW.outer - 1.6, WINDOW.from + 1.4, WINDOW.to - 1.4)} />
       </g>
-      <TierRing tier={detailTier} onTier={onDetailTier} lang={lang} />
+      {exploration ? <ExplorationRing {...exploration} lang={lang} />
+        : <TierRing tier={detailTier} onTier={onDetailTier} lang={lang} />}
       {/* One pointer at the outer edge for all three rings.
           Original: d="M99 0l5 -3.2v6.4Z", at the page dial's edge. */}
       <path className="smp-dial-pointer" aria-hidden="true" transform={'rotate(' + BEARING + ')'} d={'M' + (ERA_RING.outer + 1) + ' 0l5 -3.2v6.4Z'} />

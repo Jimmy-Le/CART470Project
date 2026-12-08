@@ -48,7 +48,7 @@ export function inkAt(screenDistance, zoom) {
 }
 
 let linesRequest = null;
-function loadLines() {
+export function loadLines() {
   // Loaded after the first paint; the data is only decoration.
   linesRequest ??= import('./data/engravedShorelines.js').then(module => module.default);
   return linesRequest;

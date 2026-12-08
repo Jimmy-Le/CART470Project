@@ -119,6 +119,11 @@
   stroke-width: var(--smp-coast-hover-width, 1.25);
 }
 
+.smp-map .smp-islands > .smp-land:is(:hover, .smp-land--label-hover) {
+  stroke: var(--smp-zone-outline-color, #95573e);
+  stroke-width: var(--smp-coast-hover-width, 1.5);
+}
+
 /* Let the mouse reach the island even when a label is above it. */
 .smp-water,
 .smp-map .smp-context,
@@ -482,12 +487,8 @@
 .smp-region-seal:active .smp-overview-name,
 .smp-region-seal:focus-visible .smp-overview-name { text-decoration: underline; }
 .smp-labels .smp-overview-name { stroke-width: 2.2; stroke-opacity: .88; }
-/* A name that found no spot clear of a landmark (IslandLabelLayer: halo)
-   keeps its place with a wider paper halo, so the drawing's lines stop short
-   of its letters and the drawing still shows around it. */
 .smp-labels .smp-overview-name.smp-overview-name--halo { stroke-width: 6; stroke-opacity: .95; }
 .smp-island-title.smp-island-title--halo {
-  /* Stacked so the halo is nearly opaque close to the letters. */
   text-shadow: 0 0 2px var(--smp-island), 0 0 2px var(--smp-island), 0 0 4px var(--smp-island),
     0 0 4px var(--smp-island), 0 0 7px var(--smp-island), 0 0 11px var(--smp-island);
 }
@@ -508,10 +509,10 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.smp-land-woods { stroke-opacity: .45; }
-.smp-land-fields { stroke-opacity: .4; }
-.smp-land-hills { stroke-opacity: .55; }
-.smp-land-roads { stroke-opacity: .5; }
+.smp-land-woods { stroke-opacity: .23; }
+.smp-land-fields { stroke-opacity: .19; }
+.smp-land-hills { stroke-opacity: .42; }
+.smp-land-roads { stroke-opacity: .24; }
 .smp-land-roads path { stroke-dasharray: 2.4 2.2; }
 .smp-land-village {
   /* Same paper as the land, so the mark reads as ink, not a pale patch. */

@@ -1,0 +1,34 @@
+.smp-zones { pointer-events: none; }
+.smp-map {
+  --smp-zone-outline-color: #95573e;
+}
+.smp-zone-outline {
+  --smp-zone-outline-width: 1.5px;
+  --smp-zone-outline-opacity: .86;
+  fill: none;
+  stroke: var(--smp-zone-outline-color);
+  stroke-width: var(--smp-zone-outline-width);
+  stroke-opacity: var(--smp-zone-outline-opacity);
+  stroke-linejoin: round;
+}
+.smp-label-leader--extended { stroke-dasharray: 2 2; }
+.smp-zone-outline--water { fill: #925c43; fill-opacity: .08; }
+.smp-zone-members { fill: #824d38; fill-opacity: .13; pointer-events: none; }
+.smp-labels--visible:not(.smp-departing) .smp-zone-button { pointer-events: auto; cursor: pointer; }
+.smp-labels.smp-departing .smp-zone-button { pointer-events: none; }
+.smp-zone-button:focus-visible { outline: none; }
+.smp-zone-art { pointer-events: none; }
+.smp-zone-button:hover .smp-overview-name { text-decoration: underline; }
+
+.smp-exploration-ring [role="button"] { pointer-events: visiblePainted; cursor: pointer; }
+.smp-exploration-ring .smp-tier-label { font-size: 8px; fill-opacity: .82; }
+.smp-exploration-ring .smp-tier-slot.is-selected .smp-tier-label { fill: #824d38; }
+.smp-exploration-ring .smp-exploration-current {
+  fill: #e4dcc5;
+  stroke: #824d38;
+  stroke-width: .45;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .smp-exploration-ring .smp-exploration-current { transition: transform 420ms cubic-bezier(.3, 1.15, .5, 1); }
+}
+.smp-exploration-ring [role="button"]:is(:hover, :focus-visible) .smp-tier-label { text-decoration: underline; }

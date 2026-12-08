@@ -191,3 +191,5 @@
 .smp-era-window { fill: none; stroke: #4b4338; stroke-width: .6; pointer-events: none; }
 .smp-era-ring:focus-visible .smp-era-window { stroke: #824d38; stroke-width: 1; }
 @media (prefers-reduced-motion: reduce) { .smp-era-band { transition: none; } }
+
+.smp-map--hybrid .smp-chart-menu { width: var(--smp-atlas-dial-width); }

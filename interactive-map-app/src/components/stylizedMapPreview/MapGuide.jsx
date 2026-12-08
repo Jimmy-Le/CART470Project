@@ -39,19 +39,36 @@ const TEXT = {
   },
 };
 
-export default function MapGuide({ dismissed = false, lang = 'FR' }) {
-  const { kicker: KICKER, title: TITLE, hint: HINT, legendTitle: LEGEND_TITLE, legend: LEGEND } = TEXT[lang] ?? TEXT.FR;
-  // Stays mounted while it fades out; unmounted once hidden so the ink
-  // reveal plays again from the start the next time it returns.
-  const [mounted, setMounted] = useState(!dismissed);
-  if (!dismissed && !mounted) setMounted(true);
-  if (!mounted) return null;
+export default function MapGuide({ dismissed = false, lang = 'FR', exploration = false, replayIntro = false }) {
+  const { kicker: KICKER, title: TITLE, hint, legendTitle: LEGEND_TITLE, legend } = TEXT[lang] ?? TEXT.FR;
+  const HINT = exploration ? (lang === 'EN' ? 'Choose an island or a star' : 'Choisissez une île ou une étoile') : hint;
+  const LEGEND = exploration ? [...legend.slice(0, 2), {
+    term: lang === 'EN' ? 'Numerals' : 'Chiffres',
+    meaning: lang === 'EN' ? 'large islands, groups, tiny groups' : 'grandes îles, groupes, petits groupes',
+  }] : legend;
+  // Keep the initial lettering animation until the first return, even if
+  // navigation starts before the opening has finished.
+  const [display, setDisplay] = useState({ dismissed, mounted: !dismissed, hasReturned: false });
+  if (display.dismissed !== dismissed) {
+    setDisplay({
+      dismissed,
+      mounted: !dismissed || display.mounted,
+      hasReturned: display.hasReturned || !dismissed,
+    });
+  }
+  if (!display.mounted) return null;
+
+  const introductory = replayIntro || !display.hasReturned;
+  const revealClass = introductory ? ' mg-cartouche--intro' : '';
+  const motionClass = dismissed ? ' is-leaving' : introductory ? '' : ' is-returning';
   return (
-    <aside className={'mg-cartouche' + (dismissed ? ' is-leaving' : '')}
+    <aside className={'mg-cartouche' + revealClass + motionClass}
       aria-label={`${TITLE}. ${HINT}. ${LEGEND_TITLE} : ` + LEGEND.map(entry => entry.term + ', ' + entry.meaning).join(' ; ') + '.'}
       aria-hidden={dismissed || undefined}
       onAnimationEnd={event => {
-        if (dismissed && event.target === event.currentTarget) setMounted(false);
+        if (dismissed && event.target === event.currentTarget && event.animationName === 'mg-leave') {
+          setDisplay(current => ({ ...current, mounted: false }));
+        }
       }}>
       <CartoucheFrame />
       <div className="mg-text" aria-hidden="true">

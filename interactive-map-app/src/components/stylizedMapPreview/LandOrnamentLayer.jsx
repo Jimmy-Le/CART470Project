@@ -41,13 +41,34 @@ const HOUSE = 'M-3.1 1.5V-.4M3.1 1.5V-.4'
 const LONGHOUSE = 'M-5 1.5V-.3C-5 -2.3 -3.7 -3 -2.3 -3H2.3C3.7 -3 5 -2.3 5 -.3V1.5'
   + 'M-5 -.5H5M-.65 1.5v-1.6h1.3v1.6M-2 -3v-.7M2 -3v-.7';
 // Village names sit to the right of their mark unless moved here (screen px).
-const LABEL_OFFSETS = { 'La Prairie': [-2, 15] };
+const LABEL_OFFSETS = { 'La Prairie': [-2, 15], Varennes: [4, 23] };
+const ZOOMED_PLACE_NAMES = new Set(['Vaudreuil', 'Longueuil', 'Boucherville', 'Varennes', 'Repentigny', 'Saint-Eustache']);
+const PLACE_NAME_MIN_ZOOM = 2;
+
+function showPlaceName(name, zoom) {
+  return !ZOOMED_PLACE_NAMES.has(name) || zoom >= PLACE_NAME_MIN_ZOOM;
+}
 
 let request = null;
-function loadOrnaments() {
+export function loadOrnaments() {
   // Loaded after the first paint; the data is only decoration.
   request ??= import('./data/landOrnaments.js').then(module => module.default);
   return request;
+}
+
+// Use the same anchors as the artwork and allow room for the place name.
+export function placeLabelBoxes(data, zoom) {
+  return [
+    ...data.villages.filter(({ name }) => showPlaceName(name, zoom)).map(({ name, at: [x, y], kind }) => {
+      const [dx, dy] = LABEL_OFFSETS[name] ?? [4, 0];
+      const width = name.length * 6.5;
+      return { x: (x + HOUSE_SCALE * (kind === 'community' ? 5.4 : 4.3)) * zoom + dx + width / 2,
+        y: y * zoom + dy, half: width / 2 + 5, hh: 9 };
+    }),
+    ...(data.hillNames ?? []).map(({ name, at: [x, y] }) => ({
+      x: x * zoom, y: y * zoom, half: name.length * 3.8, hh: 8,
+    })),
+  ];
 }
 
 function fadeAt(zoom) {
@@ -112,12 +133,15 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
 
   // Woods, fields, hills and roads never change: build them once rather than
   // on every settled zoom. Original: built inline in the return below.
+  const showRoads = zoom >= PLACE_NAME_MIN_ZOOM;
   const landMarks = useMemo(() => data && <>
     <g className="smp-land-woods">{data.trees.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
     <g className="smp-land-fields">{data.fields.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
     <g className="smp-land-hills">{data.hills.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
-    <g className="smp-land-roads">{data.roads.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}</g>
-  </>, [data]);
+    {showRoads && <g className="smp-land-roads">
+      {data.roads.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}
+    </g>}
+  </>, [data, showRoads]);
 
   if (part === 'places') {
     return <g ref={layerRef} className="smp-land-places" aria-hidden="true" pointerEvents="none">
@@ -132,11 +156,11 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
             d={kind === 'community' ? LONGHOUSE : HOUSE}
             vectorEffect="non-scaling-stroke" />
           {/* The name keeps a fixed screen size beside the mark. */}
-          <g transform={`translate(${HOUSE_SCALE * (kind === 'community' ? 5.4 : 4.3)} 0)`}>
+          {showPlaceName(name, zoom) && <g transform={`translate(${HOUSE_SCALE * (kind === 'community' ? 5.4 : 4.3)} 0)`}>
             <g data-place-scale="" transform={`scale(${1 / zoom})`}>
               <text x={dx} y={dy} dominantBaseline="central">{name}</text>
             </g>
-          </g>
+          </g>}
         </g>;
       })}
       {/* Names of the best-known hills, centred under them. */}
