@@ -34,6 +34,15 @@ import MapOrnamentLayer, { ornamentObstacles } from "./MapOrnamentLayer.jsx";
 // Landmark drawings and names that island names keep clear of, built once
 // per projection (the same list each render, so the labels' memo holds).
 const obstacleCache = new WeakMap();
+// A count in Roman numerals, as on the dial (I to V) and the plates (Pl. I).
+function toRoman(n) {
+  let out = "";
+  for (const [value, letters] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"],
+    [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]) {
+    while (n >= value) { out += letters; n -= value; }
+  }
+  return out;
+}
 const NO_OBSTACLES = [];
 function obstaclesFor(project) {
   if (!obstacleCache.has(project)) obstacleCache.set(project, ornamentObstacles(project));
@@ -612,9 +621,13 @@ export default function StylizedMapPreview({
           )}
           {/* Original: islands={map.records}, which left out the extra islands, so
               a connection to one of them was never drawn. */}
+          {/* Drawn in the Liens view only: while an island is previewed, the
+              "Voir les liens" ribbon leads to them. Original: always drawn. */}
+          {linksView.open && (
           <IslandConnectionLayer connections={connections} islands={clickableIslands}
-            activeConnectionID={linksView.open ? linksView.activeID : null}
-            onSelect={linksView.open ? (id) => setLinksView({ open: true, activeID: id }) : null} />
+            activeConnectionID={linksView.activeID}
+            onSelect={(id) => setLinksView({ open: true, activeID: id })} />
+          )}
 
           {/* Decorative woods and reeds on every island (generateIslandDecor.mjs). */}
           {texturedWater && <IslandDecorLayer zoom={ornamentZoom} view={view} era={era} titleBox={titleBox} />}
@@ -648,6 +661,9 @@ export default function StylizedMapPreview({
             detailTier={presentationOnly ? detailTier : 5}
             // In the Liens view, the linked islands are named whatever the level.
             alwaysShow={linksView.open ? drawableLinks.map((link) => link.targetMapID).join("|") : ""}
+            // ...and only they (with the island itself) are named there.
+            // Original: every other name stayed too.
+            onlyShow={linksView.open ? [selectedId, ...drawableLinks.map((link) => link.targetMapID)].join("|") : ""}
             // Names move off the landmarks showing in this era (or, with no
             // free spot, get a wider halo). Original: no such props.
             obstacles={labelObstacles}
@@ -672,15 +688,21 @@ export default function StylizedMapPreview({
           aria-label={(linkLang === "EN" ? "Show links" : "Voir les liens") + ` (${drawableLinks.length})`}
           onClick={() => showLinks()}
         >
-          {Array.from((linkLang === "EN" ? "Show links" : "Voir les liens") + ` · ${drawableLinks.length}`, (ch, i) => (
-            <span
-              key={i}
-              aria-hidden="true"
-              style={{ "--delay": Math.round(200 * Math.abs(Math.sin(i * 17.91))) + "ms" }}
-            >
-              {ch}
-            </span>
-          ))}
+          {/* The count in Roman numerals, set a little smaller (smp-ribbon-count).
+              Original: the count in Arabic figures. */}
+          {(() => {
+            const words = (linkLang === "EN" ? "Show links" : "Voir les liens") + " · ";
+            return Array.from(words + toRoman(drawableLinks.length), (ch, i) => (
+              <span
+                key={i}
+                aria-hidden="true"
+                className={i >= words.length ? "smp-ribbon-count" : undefined}
+                style={{ "--delay": Math.round(200 * Math.abs(Math.sin(i * 17.91))) + "ms" }}
+              >
+                {ch}
+              </span>
+            ));
+          })()}
         </button>
       )}
       {linksView.open && phase === "visible" && selectedRecord && (

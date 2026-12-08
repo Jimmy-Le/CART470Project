@@ -467,7 +467,7 @@ function letterStyle(index, length) {
   };
 }
 
-export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", obstacles = [], era = 'today', view = null }) {
+export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", onlyShow = "", obstacles = [], era = 'today', view = null }) {
   const layerRef = useRef(null);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => {
@@ -484,11 +484,15 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   // alwaysShow: map IDs joined by "|" (a string, so it stays equal between
   // renders), e.g. the islands linked to the selected one in the Liens view.
   // Original: no such list.
+  // onlyShow: map IDs joined by "|"; when given, no other island is named
+  // (the Liens view names only the island and its linked islands).
   const shown = useMemo(() => {
+    const only = new Set(onlyShow.split("|").filter(Boolean));
+    if (only.size) return id => only.has(id);
     const extra = new Set(alwaysShow.split("|").filter(Boolean));
     return id => !!region || id === selectedId || detailTier >= DETAIL_TIERS
       || LANDMARKS.includes(id) || tiers.get(id) === detailTier || extra.has(id);
-  }, [tiers, region, selectedId, detailTier, alwaysShow]);
+  }, [tiers, region, selectedId, detailTier, alwaysShow, onlyShow]);
   // Landmarks keep the normal style at every level (four islands only).
   // Original: a lighter ink outside their own band.
   const quiet = () => false;

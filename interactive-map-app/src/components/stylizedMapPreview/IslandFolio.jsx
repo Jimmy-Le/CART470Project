@@ -45,14 +45,14 @@ const LABELS = {
   },
 };
 
-// One page, read from top to bottom like a field notebook:
-//   Récit   title, alias, lead, the story
-//   Images  the photograph pasted in, lying on the folded island chart
-//           (the chart is secondary: it opens when clicked)
-//   Liens   linked islands, each able to show its line on the map
-// Bookmarks on the folio's left edge jump to each part and show where the
-// reader is. Original: one long page (title, coordinates, chart, lead,
-// story, photo, links), no bookmarks.
+// One page, read from top to bottom like a field notebook: title, alias,
+// lead; the photograph pasted in, lying on the folded island chart (which
+// opens when clicked); the story; the linked islands.
+// Before Dec 7 the photograph and chart came after the story, and bookmarks
+// on the folio's left edge (Récit, Images, Liens) jumped to each part; the
+// map's "Voir les liens" ribbon now leads to the links.
+// Original: one long page (title, coordinates, chart, lead, story, photo,
+// links), no bookmarks.
 
 // The island chart, folded under the photograph; a click opens it.
 function FoldedChart({ labels, coordinates, underPhoto, children }) {
@@ -134,56 +134,9 @@ export default function IslandFolio({
   });
   const linksOnMap = content.links.filter((link) => link.onMap);
 
-  // Bookmarks: the parts of the page, each one scrolled to on click; the
-  // one being read is marked.
-  const sectionRefs = useRef({});
-  const parts = ["story", content.photo ? "images" : "chart", content.links.length > 0 && "links"].filter(Boolean);
-  const [currentPart, setCurrentPart] = useState("story");
-  useEffect(() => {
-    const panel = panelRef.current;
-    if (!panel) return;
-    function track() {
-      let current = parts[0];
-      for (const name of parts) {
-        const section = sectionRefs.current[name];
-        if (section && section.offsetTop - panel.scrollTop < panel.clientHeight * .4) current = name;
-      }
-      // At the very bottom, the last part counts as read.
-      if (panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 4) current = parts[parts.length - 1];
-      setCurrentPart(current);
-    }
-    track();
-    panel.addEventListener("scroll", track, { passive: true });
-    return () => panel.removeEventListener("scroll", track);
-  }, [parts.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
-  function jumpTo(name) {
-    const section = sectionRefs.current[name];
-    const panel = panelRef.current;
-    if (!section || !panel) return;
-    const top = name === parts[0] ? 0 : section.offsetTop - 80;
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    panel.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
-  }
 
   return (
     <>
-      {/* Bookmarks, outside the folio so they can stick out over the map.
-          Placed before it: InkScroll reads the element just before itself. */}
-      {islandEnabled && parts.length > 1 && (
-        <nav className="smp-folio-tabs" data-closing={closing || undefined} aria-label={content.title}>
-          {parts.map((name) => (
-            <button
-              key={name}
-              type="button"
-              className="smp-folio-tab"
-              aria-current={currentPart === name ? "location" : undefined}
-              onClick={() => jumpTo(name)}
-            >
-              {labels.tabs[name]}
-            </button>
-          ))}
-        </nav>
-      )}
       <aside
         ref={panelRef}
         data-closing={closing || undefined}
@@ -224,9 +177,10 @@ export default function IslandFolio({
           </>
         )}
 
-        {/* -------RÉCIT------ */}
+        {/* -------RÉCIT: title, lead, then the photo lying on the folded
+            chart, then the story------ */}
         {islandEnabled && (
-          <section className="smp-folio-part" ref={(node) => { sectionRefs.current.story = node; }}>
+          <section className="smp-folio-part">
             <header className="smp-folio-head">
               <h2 id="smp-folio-title">{content.title}</h2>
               {content.alias && (
@@ -236,6 +190,23 @@ export default function IslandFolio({
               )}
             </header>
             {content.lead && <p className="smp-folio-lead">{content.lead}</p>}
+            <div className="smp-folio-plates">
+              {content.photo && (
+                <figure className="smp-photo-print">
+                  <span className="smp-photo-tape smp-photo-tape--left" aria-hidden="true" />
+                  <span className="smp-photo-tape smp-photo-tape--right" aria-hidden="true" />
+                  <span className="smp-photo-mount">
+                    <img src={content.photo.src} alt={content.photo.caption || labels.photo} />
+                  </span>
+                  <figcaption>
+                    <span>Pl. I</span> {content.photo.caption || labels.photo}
+                  </figcaption>
+                </figure>
+              )}
+              <FoldedChart labels={labels} coordinates={content.coordinates} underPhoto={Boolean(content.photo)}>
+                <IslandChart feature={feature} islands={islands} water={water} />
+              </FoldedChart>
+            </div>
             {(content.body.length > 0 || content.vignette) && (
               <div className="smp-folio-copy">
                 {content.vignette && (
@@ -249,37 +220,9 @@ export default function IslandFolio({
           </section>
         )}
 
-        {/* -------IMAGES: the photo, lying on the folded chart------ */}
-        {islandEnabled && (
-          <section
-            className="smp-folio-part smp-folio-plates"
-            ref={(node) => { sectionRefs.current[content.photo ? "images" : "chart"] = node; }}
-          >
-            {content.photo && (
-              <figure className="smp-photo-print">
-                <span className="smp-photo-tape smp-photo-tape--left" aria-hidden="true" />
-                <span className="smp-photo-tape smp-photo-tape--right" aria-hidden="true" />
-                <span className="smp-photo-mount">
-                  <img src={content.photo.src} alt={content.photo.caption || labels.photo} />
-                </span>
-                <figcaption>
-                  <span>Pl. I</span> {content.photo.caption || labels.photo}
-                </figcaption>
-              </figure>
-            )}
-            <FoldedChart labels={labels} coordinates={content.coordinates} underPhoto={Boolean(content.photo)}>
-              <IslandChart feature={feature} islands={islands} water={water} />
-            </FoldedChart>
-          </section>
-        )}
-
         {/* -------LIENS------ */}
         {islandEnabled && content.links.length > 0 && (
-          <section
-            className="smp-folio-part smp-folio-links"
-            aria-labelledby="smp-folio-links-title"
-            ref={(node) => { sectionRefs.current.links = node; }}
-          >
+          <section className="smp-folio-part smp-folio-links" aria-labelledby="smp-folio-links-title">
             <h3 id="smp-folio-links-title">{labels.links}</h3>
             <ul>
               {content.links.map((link) => (
