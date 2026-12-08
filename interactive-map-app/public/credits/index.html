@@ -1,91 +1,91 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       name="description"
-      content="An experimental credits journey for Documentary Encounters in the Hochelaga Archipelago."
+      content="Credits of the Hochelaga Archipelago: a paper boat sails down the St. Lawrence past the people who made the map."
     />
-    <title>People behind the Archipelago</title>
+    <title>Générique · Archipel d’Hochelaga</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon-gull.svg" />
+    <link rel="preload" as="image" href="chart.webp" imagesrcset="chart-small.webp 2100w, chart.webp 4200w" imagesizes="300vw" />
     <link rel="stylesheet" href="style.css" />
     <script src="boat.js" defer></script>
     <script src="content.js" defer></script>
+    <script src="route.js" defer></script>
     <script src="script.js" defer></script>
   </head>
+  <!-- Credits as a voyage (Dec 8): the main map is the background and the
+       paper boat sails down the real St. Lawrence while the credits come up
+       in cartouches like the map's own. The first version (drawn river) is
+       kept in public/archive/credits-v1/. -->
   <body>
-    <a class="skip" href="#credits">Skip to credits</a>
-    <header class="topbar">
-      <a class="back-to-map" href="../map" target="_top">← Back to map</a
-      ><button id="motion" aria-pressed="false">Pause water</button>
-    </header>
-    <div class="progress" aria-hidden="true"><span id="progress"></span></div>
-    <main id="top">
-      <div class="river-world" aria-hidden="true">
-        <svg id="river" viewBox="0 0 1000 4000" preserveAspectRatio="none">
-          <defs>
-            <filter id="wash" x="-40%" y="-5%" width="180%" height="110%">
-              <feTurbulence
-                type="fractalNoise"
-                baseFrequency=".018"
-                numOctaves="3"
-                seed="12"
-              />
-              <feDisplacementMap in="SourceGraphic" scale="26" />
-              <feGaussianBlur stdDeviation="2" />
-            </filter>
-            <path
-              id="route"
-              d="M740,-100 C850,220 350,360 530,740 S830,1120 570,1470 S330,1760 540,2110 S800,2450 560,2800 S300,3110 500,3450 S720,3830 470,4100"
-            />
-          </defs>
-          <use href="#route" class="river-halo" />
-          <use href="#route" class="river-body" />
-          <use href="#route" class="river-inner" />
-          <use href="#route" class="current one" />
-          <use href="#route" class="current two" />
+    <a class="skip" href="#credits">Aller au générique</a>
+
+    <div class="stage" aria-hidden="true">
+      <div class="world">
+        <img
+          class="chart"
+          src="chart.webp"
+          srcset="chart-small.webp 2100w, chart.webp 4200w"
+          sizes="300vw"
+          alt=""
+          decoding="async"
+        />
+        <svg class="course" viewBox="0 0 1400 900" preserveAspectRatio="none">
+          <path id="course-done" />
         </svg>
-        <div id="boat">
-          <canvas id="paper-boat" width="96" height="96"></canvas>
-        </div>
-        <div class="island island-a"></div>
-        <div class="island island-b"></div>
-        <div class="island island-c"></div>
+        <div class="wakes"></div>
       </div>
-      <section class="hero">
-        <p class="eyebrow">Documentary encounters in the archipelago</p>
-        <h1>Hochelaga<br />Archipelago</h1>
-        <p class="intro">
-          Meet the people behind<br />this journey through the islands.
-        </p>
-        <a class="scroll-link" href="#credits"
-          ><span>↓</span> <span class="follow-text">Follow the current</span></a
-        >
+      <div id="boat"><canvas id="paper-boat" width="96" height="96"></canvas></div>
+      <div class="vignette"></div>
+    </div>
+
+    <header class="topbar">
+      <a class="label back-to-map" href="../map" target="_top">← Retour à la carte</a>
+      <div class="label lang-switch" role="group" aria-label="Langue / Language">
+        <button type="button" data-lang="fr" data-short="FR" lang="fr">Français</button>
+        <span aria-hidden="true">·</span>
+        <button type="button" data-lang="en" data-short="EN" lang="en">English</button>
+      </div>
+      <button id="motion" class="label" type="button" aria-pressed="false">Arrêter l’eau</button>
+    </header>
+
+    <main id="top">
+      <section class="stop hero" data-side="left">
+        <div class="frame frame--hero">
+          <p class="kicker"><span class="kicker-rule"></span><span data-field="eyebrow"></span><span class="kicker-rule"></span></p>
+          <h1 data-field="title"></h1>
+          <span class="rule"></span>
+          <p class="intro" data-field="intro"></p>
+          <a class="follow" href="#credits"><span class="follow-arrow" aria-hidden="true">↓</span> <span data-field="follow"></span></a>
+        </div>
       </section>
+
       <div id="credits"></div>
-      <section class="ending reveal">
-        <p class="eyebrow">The river carries on</p>
-        <h2><span>And you,</span><br /><em>for exploring.</em></h2>
-        <p>Thank you for being part of the journey.</p>
-        <a id="return-link" class="return" href="#top"
-          >Back to the beginning ↗</a
-        >
-        <p>
-          Map and island outlines ©
-          <a href="https://www.openstreetmap.org/copyright"
-            >OpenStreetMap contributors</a
-          >, licensed under the Open Database License (ODbL).
-        </p>
-        <footer>
-          <span>CART 470 · Concordia University</span
-          ><span>Credits prototype / Fictional supporting names</span>
-        </footer>
+
+      <section class="stop ending" data-side="left">
+        <div class="frame frame--ending">
+          <p class="kicker"><span class="kicker-rule"></span><span data-field="endingLabel"></span><span class="kicker-rule"></span></p>
+          <h2><span data-field="endingTitle"></span><br /><em data-field="endingEm"></em></h2>
+          <span class="rule"></span>
+          <p class="thanks" data-field="thanks"></p>
+          <a id="return-link" class="return" href="#top" data-field="back"></a>
+          <p class="attribution">
+            Carte et contours des îles / Map and island outlines ©
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, ODbL.
+          </p>
+          <footer><span data-field="footerLeft"></span><span data-field="footerRight"></span></footer>
+        </div>
       </section>
     </main>
-    <noscript
-      ><p class="no-js">
-        Enable JavaScript to view the credits and interactive river.
-      </p></noscript
-    >
+
+    <div class="scale" aria-hidden="true">
+      <div class="scale-bar"><span class="scale-fill" id="progress"></span></div>
+      <div class="scale-text"><span id="km">0</span> km</div>
+    </div>
+
+    <noscript><p class="no-js">Enable JavaScript to view the credits. / Activez JavaScript pour voir le générique.</p></noscript>
   </body>
 </html>
