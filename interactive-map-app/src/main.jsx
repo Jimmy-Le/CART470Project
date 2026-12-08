@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./index.css";
 import App from "./App.jsx";
 
@@ -36,22 +36,8 @@ createRoot(document.getElementById("root")).render(
     <BrowserRouter>
       <Routes>
         <Route path="/map" element={<StylizedMapPage />} />
-        <Route
-          path="/credits/edit"
-          element={
-            <iframe
-              title="Credits editor"
-              src={import.meta.env.BASE_URL + "credits/editor.html"}
-              style={{
-                position: "fixed",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: 0,
-              }}
-            />
-          }
-        />
+        {/* The credits are edited on the admin page now (Credits tab, Dec 8). */}
+        <Route path="/credits/edit" element={<Navigate to="/admin" replace />} />
         <Route
           path="/credits"
           element={

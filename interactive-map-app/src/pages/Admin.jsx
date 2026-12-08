@@ -4,6 +4,9 @@ import App from "../App.jsx";
 import IslandRow from "../components/admin/IslandRow.jsx";
 import LanguagePanel from "../components/admin/LanguagePanel.jsx";
 import AdminLogin from "../components/admin/AdminLogin.jsx";
+import AdminCredits, {
+  useCreditsEditor,
+} from "../components/admin/AdminCredits.jsx";
 import { islandMapName } from "../components/stylizedMapPreview/islandCatalog.js";
 import { rowId } from "../components/admin/rowId.js";
 import "../components/admin/admin.css";
@@ -122,6 +125,11 @@ export default function Admin() {
     setExpired(true);
     setAuth("out");
   }
+  // Two views (Dec 8): the island records, and the credits page's text
+  // (components/admin/AdminCredits.jsx). The credits draft lives here so it
+  // survives the sign-in card.
+  const [view, setView] = useState("islands");
+  const credits = useCreditsEditor({ onSessionEnded: sessionEnded });
   async function signOut() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setExpired(false);
@@ -599,7 +607,29 @@ export default function Admin() {
         <header className="adm-head">
           <div>
             <p className="adm-kicker">Archipel d’Hochelaga</p>
-            <h1 className="adm-title">Island records</h1>
+            <h1 className="adm-title">
+              {view === "credits" ? "Credits" : "Island records"}
+            </h1>
+            <div className="adm-views" role="group" aria-label="Edit">
+              <button
+                type="button"
+                className="adm-chip"
+                aria-pressed={view === "islands"}
+                onClick={() => setView("islands")}
+              >
+                Islands
+                {counts.unsaved > 0 && <span>{counts.unsaved} unsaved</span>}
+              </button>
+              <button
+                type="button"
+                className="adm-chip"
+                aria-pressed={view === "credits"}
+                onClick={() => setView("credits")}
+              >
+                Credits
+                {credits.dirty && <span>unsaved</span>}
+              </button>
+            </div>
           </div>
           <div className="adm-head-actions">
             {/* Back to the main (stylized) map. */}
@@ -612,171 +642,185 @@ export default function Admin() {
             <button type="button" className="adm-btn" onClick={signOut}>
               Sign out
             </button>
-            <input
-              ref={imageInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <input
-              ref={audioInputRef}
-              type="file"
-              accept="audio/*"
-              onChange={handleAudioFileChange}
-              className="hidden"
-            />
-            <button
-              type="button"
-              className="adm-btn"
-              onClick={handleImageClick}
-            >
-              Upload image
-            </button>
-            <button
-              type="button"
-              className="adm-btn"
-              onClick={handleAudioClick}
-            >
-              Upload audio
-            </button>
-            <button type="button" className="adm-btn" onClick={addRow}>
-              Add island
-            </button>
-            <button
-              type="button"
-              className="adm-btn adm-btn--primary"
-              onClick={saveAllIslands}
-              disabled={counts.unsaved === 0}
-            >
-              Save all{counts.unsaved > 0 ? ` (${counts.unsaved})` : ""}
-            </button>
+            {view === "islands" && (
+              <>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                <input
+                  ref={audioInputRef}
+                  type="file"
+                  accept="audio/*"
+                  onChange={handleAudioFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  className="adm-btn"
+                  onClick={handleImageClick}
+                >
+                  Upload image
+                </button>
+                <button
+                  type="button"
+                  className="adm-btn"
+                  onClick={handleAudioClick}
+                >
+                  Upload audio
+                </button>
+                <button type="button" className="adm-btn" onClick={addRow}>
+                  Add island
+                </button>
+                <button
+                  type="button"
+                  className="adm-btn adm-btn--primary"
+                  onClick={saveAllIslands}
+                  disabled={counts.unsaved === 0}
+                >
+                  Save all{counts.unsaved > 0 ? ` (${counts.unsaved})` : ""}
+                </button>
+              </>
+            )}
           </div>
         </header>
 
-        <div className="adm-toolbar">
-          <label className="adm-search">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="10.5" cy="10.5" r="6.5" />
-              <path d="M15.5 15.5 21 21" />
-            </svg>
-            <span className="sr-only">Search islands</span>
-            <input
-              ref={searchRef}
-              type="search"
-              value={query}
-              placeholder="Search by name, map island or ID"
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setQuery("");
-              }}
-            />
-            {query ? (
-              <button
-                type="button"
-                className="adm-clear"
-                onClick={() => setQuery("")}
-              >
-                Clear
-              </button>
-            ) : (
-              <kbd aria-hidden="true">/</kbd>
-            )}
-          </label>
-          <div className="adm-filters" role="group" aria-label="Show">
-            {FILTERS.map(({ id, label }) => (
-              <button
-                key={id}
-                type="button"
-                className="adm-chip"
-                aria-pressed={filter === id}
-                onClick={() => setFilter(id)}
-              >
-                {label}
-                <span>{counts[id]}</span>
-              </button>
-            ))}
-          </div>
-          <label className="adm-sort">
-            Sort by
-            <select
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-            >
-              <option value="added">Order added</option>
-              <option value="name">Record name</option>
-              <option value="map">Map island</option>
-            </select>
-          </label>
-        </div>
-        <p className="adm-count" aria-live="polite">
-          {rows.length === islands.length
-            ? `${islands.length} islands`
-            : `${rows.length} of ${islands.length} islands`}
-        </p>
-
-        <div className="adm-sheet">
-          {rows.length > 0 ? (
-            <table>
-              <thead>
-                <tr>
-                  <th>Shown</th>
-                  <th>Record</th>
-                  <th>Map island</th>
-                  <th>Image</th>
-                  <th>Audio</th>
-                  <th>State</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ island, index }) => (
-                  <IslandRow
-                    key={rowId(island) ?? `new-island-${index}`}
-                    island={island}
-                    onUpdate={updateIsland}
-                    onUpdateNested={updateLanguage}
-                    openLanguagePanel={openLanguagePanel}
-                    onSave={saveIsland}
-                    onDelete={deleteIsland}
-                    isDirty={isIslandUnsaved(island)}
-                    usedBy={
-                      new Map(
-                        [...usedMapIDs].filter(
-                          ([mapID]) => mapID !== island.mapID,
-                        ),
-                      )
-                    }
-                  />
-                ))}
-              </tbody>
-            </table>
-          ) : (
-            <div className="adm-empty">
-              {islands.length === 0
-                ? "No island records yet."
-                : "No island matches this search."}
-              <div>
-                {islands.length === 0 ? (
-                  <button type="button" className="adm-btn" onClick={addRow}>
-                    Add island
-                  </button>
-                ) : (
+        {view === "credits" ? (
+          <AdminCredits editor={credits} />
+        ) : (
+          <>
+            <div className="adm-toolbar">
+              <label className="adm-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="10.5" cy="10.5" r="6.5" />
+                  <path d="M15.5 15.5 21 21" />
+                </svg>
+                <span className="sr-only">Search islands</span>
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  placeholder="Search by name, map island or ID"
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setQuery("");
+                  }}
+                />
+                {query ? (
                   <button
                     type="button"
-                    className="adm-btn"
-                    onClick={() => {
-                      setQuery("");
-                      setFilter("all");
-                    }}
+                    className="adm-clear"
+                    onClick={() => setQuery("")}
                   >
-                    Show all islands
+                    Clear
                   </button>
+                ) : (
+                  <kbd aria-hidden="true">/</kbd>
                 )}
+              </label>
+              <div className="adm-filters" role="group" aria-label="Show">
+                {FILTERS.map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="adm-chip"
+                    aria-pressed={filter === id}
+                    onClick={() => setFilter(id)}
+                  >
+                    {label}
+                    <span>{counts[id]}</span>
+                  </button>
+                ))}
               </div>
+              <label className="adm-sort">
+                Sort by
+                <select
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value)}
+                >
+                  <option value="added">Order added</option>
+                  <option value="name">Record name</option>
+                  <option value="map">Map island</option>
+                </select>
+              </label>
             </div>
-          )}
-        </div>
+            <p className="adm-count" aria-live="polite">
+              {rows.length === islands.length
+                ? `${islands.length} islands`
+                : `${rows.length} of ${islands.length} islands`}
+            </p>
+
+            <div className="adm-sheet">
+              {rows.length > 0 ? (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Shown</th>
+                      <th>Record</th>
+                      <th>Map island</th>
+                      <th>Image</th>
+                      <th>Audio</th>
+                      <th>State</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(({ island, index }) => (
+                      <IslandRow
+                        key={rowId(island) ?? `new-island-${index}`}
+                        island={island}
+                        onUpdate={updateIsland}
+                        onUpdateNested={updateLanguage}
+                        openLanguagePanel={openLanguagePanel}
+                        onSave={saveIsland}
+                        onDelete={deleteIsland}
+                        isDirty={isIslandUnsaved(island)}
+                        usedBy={
+                          new Map(
+                            [...usedMapIDs].filter(
+                              ([mapID]) => mapID !== island.mapID,
+                            ),
+                          )
+                        }
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="adm-empty">
+                  {islands.length === 0
+                    ? "No island records yet."
+                    : "No island matches this search."}
+                  <div>
+                    {islands.length === 0 ? (
+                      <button
+                        type="button"
+                        className="adm-btn"
+                        onClick={addRow}
+                      >
+                        Add island
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="adm-btn"
+                        onClick={() => {
+                          setQuery("");
+                          setFilter("all");
+                        }}
+                      >
+                        Show all islands
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

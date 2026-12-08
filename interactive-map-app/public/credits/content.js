@@ -1,37 +1,64 @@
 'use strict';
+// The credits come only from the server (GET /api/credits, edited on the
+// admin page, Credits tab). There is no file to fall back on: if the server
+// cannot answer, the page says so plainly, so an old list is never shown as
+// if it were current (Dec 8). Before Dec 8: credits.json, edited with
+// editor.html and saved in the browser.
+//
+// The language follows the map ("atlas-lang" in this browser, FR or EN), or
+// ?lang=fr / ?lang=en. An empty text falls back to the other language.
 const Credits = (() => {
-  const key = 'cart470.credits.v1:' + new URL('.', location.href).pathname;
-  const pageKeys = 'pageTitle skip pause resume reduced eyebrow title intro follow endingLabel endingTitle endingEm thanks back footerLeft footerRight'.split(' ');
-  function field(value) {
-    return value && typeof value.text === 'string' &&
-      (value.size == null || Number.isFinite(value.size) && value.size > 0) &&
-      ['bold','italic'].every(k => value[k] == null || typeof value[k] === 'boolean');
+  const UI = {
+    fr: {pageTitle: 'Générique · Archipel d’Hochelaga', skip: 'Aller au générique', backToMap: '← Retour à la carte',
+      pause: 'Arrêter l’eau', resume: 'Relancer l’eau', reduced: 'Mouvement réduit', gull: 'Dire bonjour à Steven Gull',
+      failTitle: 'Le générique ne peut pas être chargé pour le moment.',
+      failBody: 'Le serveur ne répond pas. Réessayez dans quelques minutes.', retry: 'Réessayer'},
+    en: {pageTitle: 'Credits · Hochelaga Archipelago', skip: 'Skip to credits', backToMap: '← Back to map',
+      pause: 'Pause water', resume: 'Resume water', reduced: 'Reduced motion', gull: 'Say hello to Steven Gull',
+      failTitle: 'The credits cannot be loaded right now.',
+      failBody: 'The server is not answering. Please try again in a few minutes.', retry: 'Try again'}
+  };
+
+  function language() {
+    const asked = new URLSearchParams(location.search).get('lang');
+    if (asked === 'fr' || asked === 'en') return asked;
+    try {
+      const saved = localStorage.getItem('atlas-lang');
+      if (saved === 'EN') return 'en';
+      if (saved === 'FR') return 'fr';
+    } catch { /* storage unavailable */ }
+    return 'fr';
   }
-  function validate(data) {
-    if (data?.version !== 1 || !pageKeys.every(k => field(data.page?.[k])) ||
-        !Array.isArray(data.gullLines) || !data.gullLines.length || !data.gullLines.every(field) ||
-        !Array.isArray(data.sections) || !data.sections.length || !data.sections.every(s =>
-          ['title','label','note'].every(k => field(s?.[k])) && Array.isArray(s.people) &&
-          s.people.every(p => field(p?.role) && field(p?.name)))) {
-      throw new Error('Choose a credits.json exported by this editor.');
-    }
-    return data;
+
+  async function load(lang) {
+    const response = await fetch('/api/credits', {cache: 'no-store'});
+    if (!response.ok) throw new Error('The server answered ' + response.status + '.');
+    const data = await response.json();
+    if (!data || !data.page || !Array.isArray(data.sections)) throw new Error('The server sent no credits.');
+    const other = lang === 'fr' ? 'en' : 'fr';
+    const pick = value => ({text: (value && (value[lang] || value[other])) || ''});
+    const page = Object.fromEntries(Object.entries(data.page).map(([key, value]) => [key, pick(value)]));
+    for (const [key, text] of Object.entries(UI[lang])) page[key] = {text};
+    return {
+      lang,
+      page,
+      gullLines: (data.gullLines || []).map(pick).filter(line => line.text),
+      sections: data.sections.map((section, index) => {
+        const label = pick(section.label).text;
+        return {
+          label: {text: String(index + 1).padStart(2, '0') + (label ? ' / ' + label : '')},
+          title: pick(section.title),
+          note: pick(section.note),
+          people: (section.people || []).filter(p => p.name).map(p => ({role: pick(p.role), name: {text: p.name}}))
+        };
+      })
+    };
   }
-  async function load(draft) {
-    if (draft) {
-      const saved = localStorage.getItem(key);
-      if (saved) return validate(JSON.parse(saved));
-    }
-    const response = await fetch('credits.json', {cache:'no-cache'});
-    if (!response.ok) throw new Error('credits.json is unavailable.');
-    return validate(await response.json());
-  }
+
   function paint(el, field) {
     el.textContent = field.text;
     el.style.whiteSpace = 'pre-line';
-    el.style.fontSize = field.size ? field.size + 'px' : '';
-    el.style.fontStyle = field.italic == null ? '' : field.italic ? 'italic' : 'normal';
-    el.style.fontWeight = field.bold == null ? '' : field.bold ? '700' : '400';
   }
-  return {key, validate, load, paint};
+
+  return {UI, language, load, paint};
 })();

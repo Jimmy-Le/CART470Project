@@ -79,6 +79,10 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 
 The password only travels encrypted if the site is served over HTTPS: make sure the deployed site uses HTTPS.
 
+### Credits
+
+The credits page (`/credits`) reads its text from the database (`GET /api/credits`). Edit it on the admin page, **Credits** tab: sections, people, the opening and ending lines, each in French and English. Saving needs a signed-in admin. The first time the server finds no credits in the database, it writes the starting content from `server/creditsDefault.mjs`. If the server cannot answer, the credits page says so instead of showing an old list.
+
 ### Production build
 
 To check the real (deployed) speed, which is much faster than the dev server:
