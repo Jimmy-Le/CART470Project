@@ -22,7 +22,8 @@ export default function ImageCell({island, onUpdate, fieldName, label = "Choose 
         <ImagePickerModal
           selectedImageId={selectedImageId}
           onSelect={(imageId) => {
-            onUpdate(island._id, fieldName, imageId);
+            // Saved rows by their _id, new ones by their temporary ID (Admin.jsx).
+            onUpdate(island._id ?? island._localId, fieldName, imageId);
             setIsPickerOpen(false);
           }}
           onClose={() => setIsPickerOpen(false)}

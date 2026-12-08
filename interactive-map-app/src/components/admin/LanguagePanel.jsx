@@ -1,21 +1,20 @@
 import ConnectionTable from "./ConnectionTable";
-import NameInput from "./NameInput";
-import DescriptionInput from "./DescriptionInput";
-import Categories from "./Categories";
-import ActionButton from "./ActionButton";
+import { rowId } from "./rowId.js";
 
-const categories = [ 
+const categories = [
 	{label: "Threat", value: "Threat"},
 	{label: "Paths", value: "Paths"},
 	{label: "Communities", value: "Communities"},
 ];
 
-const saveButtonColor = "bg-[#587D32]";
-
-
+// The texts of one island in one language, with its connections.
+// Dec 7: set in the admin page's paper style (admin.css); the title names the
+// island (its database ID underneath) and the fields have clear labels.
+// Original: a white box titled with the database ID, blue language buttons.
+// (The unused imports NameInput, DescriptionInput, Categories and
+// ActionButton were removed.)
 export default function LanguagePanel({island, language, onLanguageChange, onUpdateLanguage, onClose, onAddConnection, onUpdateConnection, onRemoveConnection, islands, onSave}){
 	const availableLanguages = ["EN", "FR", "IN"];
-
 
 	const languageData = island[language] ?? {
 		name: "",
@@ -23,59 +22,58 @@ export default function LanguagePanel({island, language, onLanguageChange, onUpd
 		connections: [],
 		enabled: true,
 	};
+	// Saved rows by their _id, new ones by their temporary ID (Admin.jsx).
+	const id = rowId(island);
+	const title = island.FR?.name || island.EN?.name || island.identifier || "Island";
 
 	return (
-		<div className = "fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-			<div className ="flex flex-col space-y-2 w-full rounded-lg bg-white p-6 max-w-6xl max-h-[90vh] ">
-				<div className="flex items-center justify-between">
-					<h2 className="text-xl font-bold">
-						{island._id} - {language}
-					</h2>
-					<div className="flex flex-row space-x-5">
-						{/* Save */}
-						<ActionButton color={saveButtonColor} text="Save" action={onSave} data={island} />
-
-
-						<button type="button" onClick={onClose}>
-							Close
-						</button>
+		<div className="adm-panel-backdrop" onClick={onClose}>
+			<div className="adm-panel" role="dialog" aria-modal="true" aria-labelledby="adm-panel-title" onClick={(event) => event.stopPropagation()}>
+				<div className="adm-panel-head">
+					<div>
+						<p className="adm-kicker">Texts · {language}</p>
+						<h2 id="adm-panel-title">{title}</h2>
+						{island._id && <p>{island._id}</p>}
+					</div>
+					<div className="adm-row-actions">
+						<button type="button" className="adm-btn adm-btn--primary" onClick={() => onSave(island)}>Save</button>
+						<button type="button" className="adm-btn" onClick={onClose}>Close</button>
 					</div>
 				</div>
-				<div className="mt-4 flex gap-2">
+
+				<div className="adm-tabs" role="group" aria-label="Language">
 					{availableLanguages.map((lang) => (
-						<button key={lang} type="button" onClick={() => onLanguageChange(lang)} 
-							className={`rounded border px-3 py-1 ${language === lang ? "bg-blue-600 text-white" : "bg-white"}`}>
-								{lang}
-							</button>
+						<button key={lang} type="button" className="adm-chip" aria-pressed={language === lang} onClick={() => onLanguageChange(lang)}>
+							{lang}
+						</button>
 					))}
 				</div>
 
-				<label className="mt-4 flex flex-col">
-					<label className="text-left p-1">Enabled</label>
-					<input type="checkbox" checked={languageData.enabled} onChange={(event) => onUpdateLanguage(island._id, language, "enabled", event.target.checked)}/>
-				</label>
-				
-
-				<label className="mt-4 flex flex-col">
-					<label className="text-left p-1">Island Name</label>
-					<input className="rounded-lg border border-gray-300 px-3 py-2 text-left w-50" value={languageData.name} onChange={(event) => onUpdateLanguage(island._id, language, "name", event.target.value)}/>
+				<label className="adm-switch">
+					<input type="checkbox" checked={languageData.enabled} onChange={(event) => onUpdateLanguage(id, language, "enabled", event.target.checked)}/>
+					<span className="adm-switch-track" aria-hidden="true" />
+					Show this language on the map
 				</label>
 
-				<label className="mt-4 flex flex-col">
-					<label className="text-left p-1">Description</label>
-					<textarea className="rounded-lg border border-gray-300 p-3" value={languageData.description} onChange={(event) => onUpdateLanguage(island._id, language, "description", event.target.value)}/>
+				<label className="adm-field">
+					<span>Island name</span>
+					<input value={languageData.name} onChange={(event) => onUpdateLanguage(id, language, "name", event.target.value)}/>
 				</label>
 
-				<div className="flex-1 overflow-y-auto p-6">
-					<ConnectionTable connections={languageData.connections} islandId={island._id} language={language} categories={categories} onAddConnection={onAddConnection} onUpdateConnection={onUpdateConnection} onRemoveConnection={onRemoveConnection} islands={islands}/>				
+				<label className="adm-field">
+					<span>Description</span>
+					<textarea value={languageData.description} onChange={(event) => onUpdateLanguage(id, language, "description", event.target.value)}/>
+				</label>
+
+				<h3>Connections</h3>
+				<div>
+					<ConnectionTable connections={languageData.connections} islandId={id} language={language} categories={categories} onAddConnection={onAddConnection} onUpdateConnection={onUpdateConnection} onRemoveConnection={onRemoveConnection} islands={islands}/>
 				</div>
-				<button type="button" onClick={onClose} className="w-50 mt-6 rounded bg-blue-600 px-4 py-2 text-white self-end">
-					Done
-				</button>
 
+				<div className="adm-panel-foot">
+					<button type="button" className="adm-btn" onClick={onClose}>Done</button>
+				</div>
 			</div>
 		</div>
 	);
-
-
 }

@@ -1,14 +1,24 @@
-import ImagePicker from "./ImagePicker";
-import ImageCell from "./ImageCell";
 import AudioCell from "./AudioCell";
-import ActionsMenu from "./ActionsMenu";
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import ImageHub from "./ImageHub";
 // Original: island-ids.json, which only listed the first 23 islands.
 // The catalog lists every island on the map (85), from the same GeoJSON.
 import { ISLAND_CATALOG } from "../stylizedMapPreview/islandCatalog.js";
+import { rowId } from "./rowId.js";
 
+// Map islands in alphabetical order (accents ignored), for the dropdown.
+const SORTED_CATALOG = [...ISLAND_CATALOG].sort((a, b) =>
+  a.name.localeCompare(b.name, "fr", { sensitivity: "base" }),
+);
+
+// One island record as a row of the admin list (pages/Admin.jsx, styled in
+// admin.css).
+// usedBy: Map of mapID -> identifier of the other records, so a map island
+// that already has a record cannot be chosen again (Dec 7).
+// Before Dec 7: a plain checkbox, a bare identifier input, an unsorted
+// dropdown of all map islands, and the actions behind a "..." menu
+// (ActionsMenu.jsx, now unused here).
 export default function IslandRow({
   island,
   onUpdate,
@@ -17,64 +27,88 @@ export default function IslandRow({
   onSave,
   onDelete,
   isDirty,
+  usedBy,
 }) {
   const [isImageSetterOpen, setIsImageSetterOpen] = useState(false);
-  const islandMapIDs = ISLAND_CATALOG;
+  // Saved rows by their _id, new ones by their temporary ID (Admin.jsx).
+  const id = rowId(island);
+  const available = SORTED_CATALOG.filter((isl) => !usedBy.has(isl.mapID) || isl.mapID === island.mapID);
+  const taken = SORTED_CATALOG.filter((isl) => usedBy.has(isl.mapID) && isl.mapID !== island.mapID);
+  const names = ["FR", "EN", "IN"]
+    .map((lang) => [lang, island[lang]?.name?.trim()])
+    .filter(([, name]) => name);
 
   return (
-    // Table Row
-    <tr className={isDirty ? "bg-yellow-50" : ""}>
-      {/* Enabled  */}
-      <td className="border p-2 text-center">
-        <input
-          type="checkbox"
-          checked={island.enabled}
-          onChange={(event) =>
-            onUpdate(island._id, "enabled", event.target.checked)
-          }
-        />
+    <tr data-dirty={isDirty || undefined} data-hidden={!island.enabled || undefined}>
+      {/* Shown on the map */}
+      <td>
+        <label className="adm-switch" title={island.enabled ? "Shown on the map" : "Hidden from the map"}>
+          <input
+            type="checkbox"
+            checked={island.enabled}
+            onChange={(event) => onUpdate(id, "enabled", event.target.checked)}
+          />
+          <span className="adm-switch-track" aria-hidden="true" />
+          <span className="sr-only">Shown on the map</span>
+        </label>
       </td>
 
-      {/* Island Identifier */}
-      <td className="border p-2">
+      {/* Record name, with the island's name in each language under it */}
+      <td>
         <input
+          className="adm-ident"
+          aria-label="Record name"
           value={island.identifier}
-          onChange={(event) =>
-            onUpdate(island._id, "identifier", event.target.value)
-          }
+          onChange={(event) => onUpdate(id, "identifier", event.target.value)}
         />
+        <p className="adm-names">
+          {names.length > 0
+            ? names.map(([lang, name]) => (
+                <span key={lang} className="adm-name"><b>{lang}</b>{name}</span>
+              ))
+            : <span className="adm-name adm-name--none">No name yet</span>}
+        </p>
       </td>
 
-      {/* Map ID Dropdown */}
-      <td className="border p-2">
+      {/* Map island: islands that already have a record are listed apart and
+          cannot be chosen. */}
+      <td>
         <select
-          className="w-full border border-gray-300 rounded p-1.5 bg-white text-black"
+          className="adm-map-select"
+          aria-label="Map island"
           value={island.mapID || ""}
-          onChange={(event) =>
-            onUpdate(island._id, "mapID", event.target.value)
-          }
+          onChange={(event) => onUpdate(id, "mapID", event.target.value)}
         >
-          <option value="">Select an island...</option>
-          {islandMapIDs.map((isl) => (
-            <option key={isl.mapID} value={isl.mapID}>
-              {isl.name}
-            </option>
-          ))}
+          <option value="">Choose a map island…</option>
+          <optgroup label="Available">
+            {available.map((isl) => (
+              <option key={isl.mapID} value={isl.mapID}>{isl.name}</option>
+            ))}
+          </optgroup>
+          {taken.length > 0 && (
+            <optgroup label="Already has a record">
+              {taken.map((isl) => (
+                <option key={isl.mapID} value={isl.mapID} disabled>
+                  {isl.name} — {usedBy.get(isl.mapID)}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
+        {island.mapID && <p className="adm-mapid">{island.mapID}</p>}
       </td>
 
-      {/* Image Stuff */}
+      {/* Image */}
       <td>
         <button
-          className="cursor-pointer rounded-lg overflow-hidden hover:ring-2 hover:ring-[#7AA389] transition"
+          className="adm-thumb"
           type="button"
+          title="Choose the images"
           onClick={() => setIsImageSetterOpen(true)}
         >
-          <img
-            className="w-24 h-14 object-cover"
-            src={`/api/images/${island.islandImageID}`}
-            alt={island.identifier}
-          />
+          {island.islandImageID
+            ? <img src={`/api/images/${island.islandImageID}`} alt={island.identifier} />
+            : <span>No image</span>}
         </button>
 
         {/* Images Popup */}
@@ -99,17 +133,37 @@ export default function IslandRow({
         island={island}
         onUpdate={onUpdateNested}
         fieldName="audio"
-        label="Choose Island Audio"
+        label="Add audio"
       />
 
-      {/*Actions Button */}
-      <td className="border p-2">
-        <ActionsMenu
-          onSave={onSave}
-          onDelete={onDelete}
-          onEdit={openLanguagePanel}
-          island={island}
-        />
+      {/* State of the record */}
+      <td>
+        {!island._id
+          ? <span className="adm-status adm-status--new">New · not saved</span>
+          : isDirty
+            ? <span className="adm-status adm-status--dirty">Unsaved changes</span>
+            : <span className="adm-status adm-status--saved">Saved</span>}
+      </td>
+
+      {/* Actions, all in view */}
+      <td>
+        <div className="adm-row-actions">
+          <button type="button" className="adm-btn adm-btn--small" onClick={() => openLanguagePanel(id)}>
+            Edit texts
+          </button>
+          <button type="button" className="adm-btn adm-btn--small adm-btn--primary" disabled={!isDirty} onClick={() => onSave(island)}>
+            Save
+          </button>
+          <button
+            type="button"
+            className="adm-btn adm-btn--small adm-btn--danger"
+            onClick={() => {
+              if (window.confirm("Are you sure you want to delete this island? This cannot be undone.")) onDelete(island);
+            }}
+          >
+            Delete
+          </button>
+        </div>
       </td>
     </tr>
   );
