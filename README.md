@@ -32,6 +32,8 @@ Requirements: [Node.js](https://nodejs.org/) (LTS) and access to the project's M
    | `PORT` | Optional, defaults to `3001` |
    | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Google Drive access for images and audio |
    | `ISLAND_PICTURES_FOLDER_ID`, `ISLAND_AUDIO_FOLDER_ID` | Drive folders for island pictures and audio |
+   | `SESSION_SECRET` | Signs admin sign-in sessions: a random string of at least 32 characters (see *Admin accounts* below). Without it, everyone is signed out whenever the server restarts |
+   | `COOKIE_SECURE` | Optional: `true` to send the sign-in cookie over HTTPS only (automatic when `NODE_ENV=production`) |
 
    Never commit `.env`.
 
@@ -51,6 +53,31 @@ This starts both parts:
 - Back end (Express + MongoDB): http://localhost:3001
 
 The front end forwards `/api/...` requests to the back end. If every island says "Île non-disponible", the back end is not running or could not connect to MongoDB: check the terminal for `Connected to MongoDB`. The most common cause is a missing or empty `server/.env`.
+
+### Admin accounts
+
+The admin page (`/admin`) asks for a username and password. Anyone can read the islands (the map needs them), but adding, changing, deleting or uploading needs a signed-in admin; the server checks this on every request (`server/auth.mjs`).
+
+- Passwords are never stored, only a salted scrypt hash, in MongoDB (`AdminUser`).
+- Signing in sets an HttpOnly cookie, signed with `SESSION_SECRET`, valid for 8 hours.
+- After 20 wrong attempts from one address, sign-in is locked for 15 minutes; the sign-in page shows how many attempts are left.
+
+Accounts are managed from a terminal, in the `server` folder (never through the website):
+
+```
+npm run create-admin -- <username>              # type a password (hidden, at least 12 characters)
+npm run create-admin -- <username> --generate   # a random six-word passphrase, shown once
+npm run create-admin -- <username> --delete
+npm run create-admin -- --list
+```
+
+Running it again for an existing username resets that password, which also signs that account out everywhere. To make a `SESSION_SECRET`:
+
+```
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+The password only travels encrypted if the site is served over HTTPS: make sure the deployed site uses HTTPS.
 
 ### Production build
 
