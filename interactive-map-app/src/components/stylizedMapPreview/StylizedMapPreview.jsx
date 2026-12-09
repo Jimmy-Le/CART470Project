@@ -105,7 +105,10 @@ export default function StylizedMapPreview({
 }) {
   const hybrid = presentationOnly && ENABLE_HYBRID_EXPLORATION;
   const mapOptions = new URLSearchParams(window.location.search);
-  const exhibitMode = presentationOnly && mapOptions.get("mapMode") === "exhibit";
+  const shorelines = mapOptions.get("shorelines");
+  // The team SVG renderer is the default. Canvas and WebGL are opt-in.
+  const exhibitMode = presentationOnly && mapOptions.get("mapMode") === "exhibit" && shorelines !== "svg";
+  const useCanvasShorelines = exhibitMode || shorelines === "canvas";
   const replayGuideIntro = mapOptions.get("guideReturn") !== "quick";
   const [folioState, setFolioState] = useState("closed");
   const folioOpen = folioState !== "closed";
@@ -635,10 +638,10 @@ export default function StylizedMapPreview({
           {texturedWater && <LandOrnamentLayer controllerRef={landRef} zoom={zoom} part="land" />}
           <StylizedWaterLayer paths={map.waterPaths} textured={texturedWater} />
           {/* Fixed engraved waterlines; they zoom with the map and are never hidden. */}
-          {texturedWater && (mapOptions.get("shorelines") === "svg"
-            ? <WatercolorShorelines controllerRef={shoreRef} zoom={zoom} />
-            : <CanvasShorelines controllerRef={shoreRef} zoom={zoom} dx={camera?.dx ?? 0} dy={camera?.dy ?? 0}
-                preferWebGL={exhibitMode && mapOptions.get("shorelines") !== "canvas"} />)}
+          {texturedWater && (useCanvasShorelines
+            ? <CanvasShorelines controllerRef={shoreRef} zoom={zoom} dx={camera?.dx ?? 0} dy={camera?.dy ?? 0}
+                preferWebGL={exhibitMode && shorelines !== "canvas"} />
+            : <WatercolorShorelines controllerRef={shoreRef} zoom={zoom} />)}
 
 
           {/* Original: islands={map.records}. Extra islands with a backend record join them. */}
