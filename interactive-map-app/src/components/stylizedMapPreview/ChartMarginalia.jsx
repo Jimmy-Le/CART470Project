@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { FOLD_URLS, coverBoxes, loadFoldImages } from '../credits/foldMap.js';
 import './chartMarginalia.css';
 import { ERAS, DEFAULT_ERA, eraLabel } from './eras.js';
 
@@ -336,9 +338,41 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   const selected = mod(step, SLOTS);
   const page = pages[mod(step, pages.length)];
 
+  // The fold to and from the credits page (Dec 8). Going: the frame and
+  // the compass fade, the map returns to its opening view, and the picture of
+  // that view (foldMap.js) fades in over it; the credits page starts from
+  // that same picture and folds it into its paper boat. Coming back, the
+  // picture is here first and fades into the live map, the frame and compass
+  // fading back in.
+  const location = useLocation();
+  const [cover, setCover] = useState(() => (location.state?.unfold ? 'shown' : null));
+  useEffect(() => {
+    loadFoldImages().catch(() => {}); // ready for the Crédits link
+    if (!location.state?.unfold) return undefined;
+    // A reload should not unfold again.
+    if (window.history.state?.usr) window.history.replaceState({ ...window.history.state, usr: null }, '');
+    const timers = [
+      setTimeout(() => { fadeChrome(1); setCover('out'); }, 450),
+      setTimeout(() => setCover(null), 1000),
+    ];
+    return () => timers.forEach(clearTimeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function open() {
     if (leaving) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (page.path === '/credits' && !reduce) {
+      setLeaving(true);
+      fadeChrome(0);
+      window.dispatchEvent(new Event('smp:home')); // back to the opening view
+      loadFoldImages().then(() => {
+        setCover('in');
+        setTimeout(() => navigate(page.path, { state: { fold: true } }), 900);
+      }).catch(() => navigate(page.path));
+      return;
+    }
+    if (reduce) {
       navigate(page.path);
       return;
     }
@@ -411,7 +445,13 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   }
 
   const rotation = -PITCH * step + drag;
+  const boxes = cover ? coverBoxes(window.innerWidth, window.innerHeight) : null;
   return <>
+  {cover && createPortal(
+    <div className={'smp-fold-cover is-' + cover} aria-hidden="true">
+      <img src={FOLD_URLS.wide} alt="" style={boxes.wide} />
+      <img src={FOLD_URLS.center} alt="" style={boxes.center} />
+    </div>, document.body)}
   <ChartFrame dialRef={navRef} />
   <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
     aria-label={words.compass} title={words.turn}
@@ -501,4 +541,12 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
     <span className="smp-dial-status" aria-live="polite">{pageName(page, lang)}</span>
   </nav>
   </>;
+}
+
+// Fade everything on the map page but the map itself (frame, compass, guide,
+// ribbons): to 0 when leaving for the credits, back to 1 on the way back.
+// Web Animations, so the parts' own CSS transitions are left alone.
+function fadeChrome(to) {
+  const parts = document.querySelectorAll('.smp-map > :not(svg[role="group"])');
+  parts.forEach((el) => el.animate([{ opacity: 1 - to }, { opacity: to }], { duration: 380, easing: 'ease', fill: to ? 'none' : 'forwards' }));
 }

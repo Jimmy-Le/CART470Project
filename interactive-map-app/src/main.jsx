@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import "./index.css";
 import App from "./App.jsx";
 
@@ -17,6 +17,7 @@ import IslandsPage from "./pages/IslandsPage.jsx";
 import IslandsPageBase from "./pages/IslandsPageBase.jsx";
 import Admin from "./pages/Admin.jsx";
 import Opening from "./pages/Opening.jsx";
+import Credits from "./pages/Credits.jsx";
 import ExperimentMap from "./components/click_experiment/ExperimentMap.jsx";
 import StylizedMapPage from "./components/stylizedMapPreview/page/StylizedMapPage.jsx";
 
@@ -36,38 +37,11 @@ createRoot(document.getElementById("root")).render(
     <BrowserRouter>
       <Routes>
         <Route path="/map" element={<StylizedMapPage />} />
-        <Route
-          path="/credits/edit"
-          element={
-            <iframe
-              title="Credits editor"
-              src={import.meta.env.BASE_URL + "credits/editor.html"}
-              style={{
-                position: "fixed",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: 0,
-              }}
-            />
-          }
-        />
-        <Route
-          path="/credits"
-          element={
-            <iframe
-              title="Hochelaga Archipelago credits"
-              src={import.meta.env.BASE_URL + "credits/index.html"}
-              style={{
-                position: "fixed",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: 0,
-              }}
-            />
-          }
-        />
+        {/* The credits are edited on the admin page now (Credits tab, Dec 8). */}
+        <Route path="/credits/edit" element={<Navigate to="/admin" replace />} />
+        {/* The credits voyage on the map itself (Dec 8). Before: an iframe of
+            public/credits/index.html, kept in public/archive/. */}
+        <Route path="/credits" element={<Credits />} />
         <Route path="/intro" element={<Opening />} />
         <Route path="/" element={<Opening />} />
         <Route path="/islands" element={<IslandsPageBase />} />

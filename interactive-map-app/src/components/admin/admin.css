@@ -414,3 +414,41 @@
 #root:has([data-page=admin]) .adm-login-message { margin: 0; padding: 8px 10px; border-radius: 6px; background: #f7e7e0; color: #7a3420; font-size: 14px; }
 #root:has([data-page=admin]) .adm-login-message--locked { background: #f3dfa8; color: #5f440c; }
 #root:has([data-page=admin]) .adm .adm-login .adm-btn { min-height: 40px; font-size: 15px; }
+
+/* ---------- Islands / Credits switch and the Credits tab (AdminCredits.jsx, Dec 8) ---------- */
+#root:has([data-page=admin]) .adm-views { display: flex; gap: 6px; margin-top: 10px; }
+#root:has([data-page=admin]) .adm-cr { max-width: 1080px; }
+#root:has([data-page=admin]) .adm-cr-bar { position: sticky; top: 0; z-index: 3; justify-content: space-between; margin: 0 0 12px; padding: 10px 0; background: var(--adm-paper); border-bottom: 1px solid var(--adm-rule); }
+#root:has([data-page=admin]) .adm-cr-bar .adm-count { margin: 0; }
+#root:has([data-page=admin]) .adm-cr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#root:has([data-page=admin]) .adm .adm-cr-actions a.adm-btn { text-decoration: none; }
+#root:has([data-page=admin]) .adm-cr-message { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--adm-green); background: var(--adm-sheet); font-size: 14px; }
+#root:has([data-page=admin]) .adm-cr-conflict { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--adm-amber); border-radius: 8px; background: #fbf3df; font-size: 14px; }
+#root:has([data-page=admin]) .adm-cr-conflict p { margin: 0 0 10px; }
+#root:has([data-page=admin]) .adm-cr-conflict div { display: flex; gap: 8px; flex-wrap: wrap; }
+#root:has([data-page=admin]) .adm-cr-hint { margin: 0 0 14px; color: var(--adm-soft); font-size: 13px; max-width: 70ch; }
+#root:has([data-page=admin]) .adm-cr-card { margin: 0 0 14px; padding: 14px 16px 16px; background: var(--adm-sheet); border: 1px solid var(--adm-rule-strong); border-radius: 8px; }
+#root:has([data-page=admin]) .adm-cr-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--adm-rule); }
+#root:has([data-page=admin]) .adm .adm-cr-card-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+#root:has([data-page=admin]) .adm-cr-num { display: inline-block; min-width: 2.2em; color: var(--adm-red); font-variant-numeric: tabular-nums; }
+#root:has([data-page=admin]) .adm-cr-pair { display: grid; grid-template-columns: 180px 1fr 1fr; gap: 6px 12px; align-items: start; margin: 0 0 10px; }
+#root:has([data-page=admin]) .adm-cr-label { padding-top: 7px; color: var(--adm-soft); font-size: 13px; font-weight: 600; }
+#root:has([data-page=admin]) .adm-cr-box { position: relative; display: block; }
+#root:has([data-page=admin]) .adm .adm-cr-box > span { position: absolute; top: 8px; left: 9px; color: var(--adm-faint); font-size: 11px; font-weight: 700; letter-spacing: .05em; pointer-events: none; }
+#root:has([data-page=admin]) .adm .adm-cr :is(input, textarea) { box-sizing: border-box; width: 100%; max-width: none; min-height: 34px; margin: 0; padding: 6px 9px; border: 1px solid var(--adm-rule-strong); border-radius: 6px; background: #fff; color: var(--adm-ink); font: inherit; font-size: 14px; }
+#root:has([data-page=admin]) .adm .adm-cr .adm-cr-box > :is(input, textarea) { padding-left: 34px !important; }
+#root:has([data-page=admin]) .adm .adm-cr textarea { resize: vertical; }
+#root:has([data-page=admin]) .adm .adm-cr table.adm-cr-people { min-width: 0; margin: 4px 0 8px; }
+#root:has([data-page=admin]) .adm .adm-cr-people th { padding: 4px 6px; color: var(--adm-soft); font-size: 12px; font-weight: 600; text-align: left; border: 0; background: none; }
+#root:has([data-page=admin]) .adm .adm-cr-people td { padding: 3px 6px 3px 0; border: 0; background: none; }
+#root:has([data-page=admin]) .adm .adm-cr-people td:nth-child(3) input { font-weight: 600; }
+#root:has([data-page=admin]) .adm-cr-row-actions { white-space: nowrap; width: 1%; }
+#root:has([data-page=admin]) .adm-cr-row-actions .adm-btn + .adm-btn { margin-left: 4px; }
+#root:has([data-page=admin]) .adm-cr-card > .adm-btn { margin-bottom: 12px; }
+#root:has([data-page=admin]) .adm-cr > .adm-btn { margin: 0 0 18px; }
+#root:has([data-page=admin]) .adm-cr-gull { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; }
+#root:has([data-page=admin]) .adm-cr-gull .adm-btn { margin-top: 2px; }
+@media (max-width: 760px) {
+  #root:has([data-page=admin]) .adm-cr-pair { grid-template-columns: 1fr; }
+  #root:has([data-page=admin]) .adm-cr-label { padding-top: 0; }
+}

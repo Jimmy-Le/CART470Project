@@ -10,6 +10,7 @@ import imageRoutes from "./routes/imageRoutes.mjs";
 import islandsRoutes from "./routes/islandsRoutes.mjs";
 import audioRoutes from "./routes/audioRoutes.mjs";
 import authRoutes from "./routes/authRoutes.mjs";
+import creditsRoutes from "./routes/creditsRoutes.mjs";
 import { protectWrites } from "./auth.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -36,6 +37,8 @@ app.use("/api/images", protectWrites, imageRoutes);
 app.use("/api/image", protectWrites, imageRoutes);
 app.use("/api/islands", protectWrites, islandsRoutes);
 app.use("/api/audio", protectWrites, audioRoutes);
+// Credits page text (Dec 8): read by everyone, saved from the admin page.
+app.use("/api/credits", protectWrites, creditsRoutes);
 
 const distPath = path.resolve(__dirname, "../interactive-map-app/dist");
 app.use(express.static(distPath));

@@ -262,6 +262,21 @@ export default function StylizedMapPreview({
       labelLayerRef.current?.updateCameraScale(zoom, navigation.focusZoom);
     },
   });
+  // The compass's Crédits link asks for the opening view before the map
+  // folds into the credits page's boat (ChartMarginalia.jsx, Dec 8).
+  const homeRef = useRef(null);
+  useEffect(() => {
+    homeRef.current = () => {
+      setFolioState("closed");
+      setLinksView({ open: false, activeID: null });
+      navigation.resetCamera();
+    };
+  });
+  useEffect(() => {
+    const home = () => homeRef.current?.();
+    window.addEventListener("smp:home", home);
+    return () => window.removeEventListener("smp:home", home);
+  }, []);
   const { camera, svgRef, cameraRef, phase, arrival, focusZoom } = navigation;
   // A null camera only follows a return to the overview (click on open
   // water) or the first load, so bring the cartouche back once it settles.

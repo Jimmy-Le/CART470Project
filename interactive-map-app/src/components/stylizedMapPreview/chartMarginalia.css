@@ -191,3 +191,13 @@
 .smp-era-window { fill: none; stroke: #4b4338; stroke-width: .6; pointer-events: none; }
 .smp-era-ring:focus-visible .smp-era-window { stroke: #824d38; stroke-width: 1; }
 @media (prefers-reduced-motion: reduce) { .smp-era-band { transition: none; } }
+
+/* ---------- The fold to and from the credits page (Dec 8) ---------- */
+/* The picture of the map's opening view, laid exactly over the live map
+   (foldMap.js coverBoxes): fading in before leaving for the credits, and
+   shown at once, then fading out, on the way back. */
+.smp-fold-cover { position: fixed; inset: 0; z-index: 1000; overflow: hidden; pointer-events: none; opacity: 0; }
+.smp-fold-cover img { position: absolute; max-width: none; }
+.smp-fold-cover.is-in { opacity: 1; transition: opacity .35s ease .5s; }
+.smp-fold-cover.is-shown { opacity: 1; }
+.smp-fold-cover.is-out { opacity: 0; transition: opacity .5s ease; }
