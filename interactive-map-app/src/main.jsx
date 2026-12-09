@@ -17,6 +17,7 @@ import IslandsPage from "./pages/IslandsPage.jsx";
 import IslandsPageBase from "./pages/IslandsPageBase.jsx";
 import Admin from "./pages/Admin.jsx";
 import Opening from "./pages/Opening.jsx";
+import Credits from "./pages/Credits.jsx";
 import ExperimentMap from "./components/click_experiment/ExperimentMap.jsx";
 import StylizedMapPage from "./components/stylizedMapPreview/page/StylizedMapPage.jsx";
 
@@ -38,22 +39,9 @@ createRoot(document.getElementById("root")).render(
         <Route path="/map" element={<StylizedMapPage />} />
         {/* The credits are edited on the admin page now (Credits tab, Dec 8). */}
         <Route path="/credits/edit" element={<Navigate to="/admin" replace />} />
-        <Route
-          path="/credits"
-          element={
-            <iframe
-              title="Hochelaga Archipelago credits"
-              src={import.meta.env.BASE_URL + "credits/index.html"}
-              style={{
-                position: "fixed",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: 0,
-              }}
-            />
-          }
-        />
+        {/* The credits voyage on the map itself (Dec 8). Before: an iframe of
+            public/credits/index.html, kept in public/archive/. */}
+        <Route path="/credits" element={<Credits />} />
         <Route path="/intro" element={<Opening />} />
         <Route path="/" element={<Opening />} />
         <Route path="/islands" element={<IslandsPageBase />} />
