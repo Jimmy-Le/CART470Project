@@ -106,9 +106,14 @@ export default function StylizedMapPreview({
   const hybrid = presentationOnly && ENABLE_HYBRID_EXPLORATION;
   const mapOptions = new URLSearchParams(window.location.search);
   const shorelines = mapOptions.get("shorelines");
+  const cameraCache = mapOptions.get("cameraCache");
   // The team SVG renderer is the default. Canvas and WebGL are opt-in.
-  const exhibitMode = presentationOnly && mapOptions.get("mapMode") === "exhibit" && shorelines !== "svg";
-  const useCanvasShorelines = exhibitMode || shorelines === "canvas";
+  const exhibitMode = presentationOnly && mapOptions.get("mapMode") === "exhibit";
+  const useWebGLShorelines = exhibitMode && shorelines !== "svg" && shorelines !== "canvas";
+  const useCanvasShorelines = useWebGLShorelines || shorelines === "canvas";
+  // An explicit choice takes priority over the existing exhibit defaults.
+  const cacheWheelCoordinates = cameraCache === "on" ||
+    (cameraCache !== "off" && exhibitMode && shorelines !== "svg");
   const replayGuideIntro = mapOptions.get("guideReturn") !== "quick";
   const [folioState, setFolioState] = useState("closed");
   const folioOpen = folioState !== "closed";
@@ -211,7 +216,7 @@ export default function StylizedMapPreview({
     width: WIDTH,
     height: HEIGHT,
     hasMap: Boolean(islands.features.length),
-    cacheWheelCoordinates: exhibitMode,
+    cacheWheelCoordinates,
     onSelectionChange: setSelectedId,
     onNavigationStart(targetZoom, gesture) {
       hoveredLabelCoast.current?.classList.remove("smp-land--label-hover");
@@ -640,7 +645,7 @@ export default function StylizedMapPreview({
           {/* Fixed engraved waterlines; they zoom with the map and are never hidden. */}
           {texturedWater && (useCanvasShorelines
             ? <CanvasShorelines controllerRef={shoreRef} zoom={zoom} dx={camera?.dx ?? 0} dy={camera?.dy ?? 0}
-                preferWebGL={exhibitMode && shorelines !== "canvas"} />
+                preferWebGL={useWebGLShorelines} />
             : <WatercolorShorelines controllerRef={shoreRef} zoom={zoom} />)}
 
 
