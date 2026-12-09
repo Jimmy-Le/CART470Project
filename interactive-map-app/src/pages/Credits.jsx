@@ -1,29 +1,20 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { UI, savedLanguage, fetchCredits, creditsIn } from '../components/credits/creditsData.js';
-import { EXIT, KM_PER_UNIT, pathBetween, pointAt } from '../components/credits/course.js';
-import { buildRiver, TYPE } from '../components/credits/creditsRiver.js';
-import PaperBoat from '../components/credits/paperBoat.js';
-import { Gull, FlyingGull, Banderole } from '../components/credits/CreditsArt.jsx';
-import insetChart from '../components/credits/inset-chart.webp';
-import grainTexture from '../components/stylizedMapPreview/textures/paper-grain.webp';
+import PaperCity from '../components/credits/paperCity.js';
+import { FOLD_SECONDS } from '../components/credits/foldIntro.js';
+import { FOLD_URLS, coverBoxes, foldSheet, loadFoldImages } from '../components/credits/foldMap.js';
 import '../components/credits/credits.css';
 
-// The credits (Dec 8, fourth version): the paper boat sails down one river
-// that winds through the whole page, drawn like the water on the map. Each
-// screen is a stop; at each credits section the names are written on the
-// banks, like place names on the map. At the last section Steven Gull flies
-// down and lands on the boat. At the end the river runs off the page, and a
-// small inset shows the boat's real course on the archipelago.
+// The credits (Dec 8, fifth version): a paper-cut Montréal street seen from
+// the side, in three.js (components/credits/paperCity.js). The paper boat
+// sails along the water in front; each credits section is a street with a
+// blue street sign, and its names hang on clotheslines. Scroll, use the
+// arrow keys, or on a touch screen swipe along the boat's way (to the
+// right, or up) to sail on.
 //
-// Earlier versions, kept: public/archive/credits-v1 (first river),
-// public/archive/credits-v2 (map picture and cartouches),
-// src/archive/credits-v3 (names on the live map).
-
-const smooth = (t) => t * t * (3 - 2 * t);
-const clamp01 = (t) => Math.max(0, Math.min(1, t));
-const TOTAL_KM = EXIT * KM_PER_UNIT;
-const START_D = Math.min(70, EXIT * 0.05);
+// Earlier versions, kept: public/archive/credits-v1 and credits-v2,
+// src/archive/credits-v3 (names on the live map) and credits-v4 (river).
 
 function notched(w, h, inset) {
   // Cartouche frame at the box's real size (MapGuide.jsx, notched()).
@@ -36,7 +27,7 @@ function notched(w, h, inset) {
     ` V${Y0 + reach} A${radius} ${radius} 0 0 0 ${X0 + reach} ${top}`;
 }
 
-function Framed({ className, children, as: Tag = 'section', ...rest }) {
+function Framed({ className, children }) {
   const ref = useRef(null);
   const [size, setSize] = useState([0, 0]);
   useLayoutEffect(() => {
@@ -50,7 +41,7 @@ function Framed({ className, children, as: Tag = 'section', ...rest }) {
   }, []);
   const [w, h] = size;
   return (
-    <Tag ref={ref} className={className} {...rest}>
+    <section ref={ref} className={className}>
       {w > 0 && (
         <svg className="cr-frame" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
           <path className="cr-frame-paper" d={notched(w, h, 0) + 'Z'} />
@@ -59,7 +50,7 @@ function Framed({ className, children, as: Tag = 'section', ...rest }) {
         </svg>
       )}
       {children}
-    </Tag>
+    </section>
   );
 }
 
@@ -67,60 +58,40 @@ function Kicker({ children }) {
   return <p className="cr-kicker"><span className="cr-kicker-rule" />{children}<span className="cr-kicker-rule" /></p>;
 }
 
-// What the gull says, on a ribbon sized to the words once they are drawn.
-function GullSays({ text }) {
-  const ref = useRef(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => { setWidth(ref.current?.getComputedTextLength() ?? 0); }, [text]);
-  return (
-    <g className="cr-gull-say" style={{ visibility: width ? 'visible' : 'hidden' }}>
-      <Banderole width={width + 7}>
-        <text ref={ref} className="cr-gull-text" x="0" y="1.4" textAnchor="middle">{text}</text>
-      </Banderole>
-    </g>
-  );
-}
-
-function useViewport() {
-  const [size, setSize] = useState(() => [innerWidth, innerHeight]);
-  useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        // Phones change the height as the address bar hides: keep the layout
-        // unless the width changes or the height changes a lot.
-        setSize((old) => (old[0] !== innerWidth || Math.abs(old[1] - innerHeight) > 140 ? [innerWidth, innerHeight] : old));
-      });
-    };
-    addEventListener('resize', update);
-    return () => { removeEventListener('resize', update); cancelAnimationFrame(frame); };
-  }, []);
-  return size;
-}
-
 export default function Credits() {
   const [lang, setLang] = useState(savedLanguage);
   const [raw, setRaw] = useState(null);
   const [failed, setFailed] = useState(false);
   const [stop, setStop] = useState(0);
-  const [paused, setPaused] = useState(false);
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [fontsReady, setFontsReady] = useState(false);
   const [gullLine, setGullLine] = useState(-1);
-  const [gullLanded, setGullLanded] = useState(false);
-  const [W, H] = useViewport();
+  const [phone, setPhone] = useState(() => innerWidth / innerHeight < 0.9);
+  const [webglFailed, setWebglFailed] = useState(false);
+  // Coming from the map (its Crédits link passes { fold: true }), the map
+  // folds into the boat first; going back, it unfolds. Not with reduced motion.
+  const location = useLocation();
+  const [folding] = useState(() => !!location.state?.fold && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [chart, setChart] = useState(undefined); // the map pictures { center, wide }, or null if they failed
+  // The fold's own clock (seconds), moved on by frame time, at most 1/30 s a
+  // frame: a slow frame pauses the fold instead of making it jump ahead.
+  const fold = useRef({ clock: null, skip: false, done: false, leave: null, left: false });
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  useEffect(() => { navigateRef.current = navigate; }, [navigate]);
+  const pageRef = useRef(null);
+  const coverRef = useRef(null);
   const ui = UI[lang];
   const credits = useMemo(() => (raw ? creditsIn(raw, lang) : null), [raw, lang]);
 
   const canvasRef = useRef(null);
-  const boatRef = useRef(null);
-  const boatDrawer = useRef(null);
-  const riverRef = useRef(null);
-  const flyerRef = useRef(null);
-  const perchRef = useRef(null);
+  const cityRef = useRef(null);
+  const sayRef = useRef(null);
   const progressRef = useRef(null);
-  const kmRef = useRef(null);
+  const motion = useRef({ target: 0, shown: 0, max: 1, velocity: 0 });
+  // The water and the boat always move, unless the system asks for reduced motion.
+  const live = useRef({ reduce });
+  useLayoutEffect(() => { live.current = { reduce }; }, [reduce]);
 
   useEffect(() => {
     let alive = true;
@@ -129,25 +100,35 @@ export default function Credits() {
       if (alive) setFailed(true);
     });
     Promise.all([
-      document.fonts.load(`22px 'IM Fell English'`),
-      document.fonts.load(`italic 500 15px 'Atlas Water Italic'`),
+      document.fonts.load(`48px 'IM Fell English'`),
+      document.fonts.load(`italic 500 32px 'Atlas Water Italic'`),
     ]).catch(() => {}).then(() => alive && setFontsReady(true));
-    return () => { alive = false; };
-  }, []);
-  useEffect(() => {
-    document.documentElement.classList.add('cr-no-scrollbar');
-    return () => document.documentElement.classList.remove('cr-no-scrollbar');
+    loadFoldImages().then((images) => alive && setChart(images)).catch(() => alive && setChart(null));
+    // A reload should not fold again: forget the router state.
+    if (window.history.state?.usr) window.history.replaceState({ ...window.history.state, usr: null }, '');
+    document.documentElement.classList.add('cr-street');
+    return () => { alive = false; document.documentElement.classList.remove('cr-street'); };
   }, []);
   useEffect(() => { document.title = ui.pageTitle; }, [ui]);
   useEffect(() => {
     const query = matchMedia('(prefers-reduced-motion: reduce)');
     const change = () => setReduce(query.matches);
     query.addEventListener('change', change);
-    return () => query.removeEventListener('change', change);
+    const turn = () => setPhone(innerWidth / innerHeight < 0.9);
+    addEventListener('resize', turn);
+    return () => { query.removeEventListener('change', change); removeEventListener('resize', turn); };
   }, []);
-  useEffect(() => {
-    if (canvasRef.current && !boatDrawer.current) boatDrawer.current = new PaperBoat(canvasRef.current);
-  }, []);
+
+  // Back to the map: fold the boat back into the map, then go.
+  function leave(event) {
+    const city = cityRef.current, f = fold.current;
+    if (reduce || !city || !chart || event.metaKey || event.ctrlKey || event.shiftKey) return; // plain link
+    event.preventDefault();
+    if (f.leave) { f.skip = true; return; }
+    f.done = true; f.skip = false;
+    f.leave = { clock: 0 };
+    city.startLeaving(foldSheet(chart, innerWidth, innerHeight));
+  }
 
   function chooseLanguage(next) {
     if (next === lang) return;
@@ -155,136 +136,208 @@ export default function Credits() {
     setLang(next);
   }
 
-  // Names are measured to place them, so wait for the fonts.
-  const sections = useMemo(() => (fontsReady ? credits?.sections ?? [] : []), [credits, fontsReady]);
-  const river = useMemo(() => buildRiver({ width: W, height: H, sections }), [W, H, sections]);
-  const lastStation = river.stations[river.stations.length - 1];
-
-  // ------------------------------------------------------------ Animation
-  const state = useRef({ shownY: 0, time: 0, last: 0, running: false, frame: 0, stop: -1, heading: 180, gull: 'away', flight: 0, landed: false });
-  const settings = useRef({});
-  const gullAt = credits?.gullLines.length && lastStation ? lastStation.y - H * 0.18 : Infinity;
-  useLayoutEffect(() => {
-    settings.current = { paused, reduce, river, gullAt, W, H };
-  }, [paused, reduce, river, gullAt, W, H]);
-  const tickRef = useRef(null);
-
-  const tick = useCallback((now) => {
-    const s = state.current;
-    const { paused: still, reduce: calm, river: r, gullAt, W: w, H: h } = settings.current;
-    const dt = s.last ? Math.min((now - s.last) / 1000, 0.05) : 0;
-    s.last = now;
-    const target = scrollY;
-    s.shownY = calm || !dt ? target : s.shownY + (target - s.shownY) * (1 - Math.exp(-dt * 8));
-    if (Math.abs(target - s.shownY) < 0.3) s.shownY = target;
-    const maxScroll = Math.max(1, r.pageHeight - h);
-    // The boat sits mid-screen, and sails off the bottom at the very end.
-    const leave = clamp01((s.shownY - (maxScroll - h * 0.45)) / (h * 0.45));
-    const screenY = h * 0.5 + smooth(leave) * h * 0.66;
-    const pageY = s.shownY + screenY;
-    const x = r.centreX(pageY);
-    // Heading: 180 is straight down the screen.
-    const dx = r.centreX(pageY + 14) - r.centreX(pageY - 14);
-    const angle = 180 - (Math.atan2(dx, 28) * 180) / Math.PI;
-    const turn = ((angle - s.heading + 540) % 360) - 180;
-    s.heading = calm ? angle : s.heading + turn * (dt ? 1 - Math.exp(-dt * 6) : 1);
-    const moving = !still && !calm;
-    if (moving) s.time += dt;
-    const roll = moving ? Math.sin(s.time * 1.45) * 2.2 + Math.max(-2, Math.min(2, turn * 0.15)) : 0;
-    const pitch = moving ? Math.sin(s.time * 1.1 + 0.7) * 1.1 : 0;
-    const boat = boatDrawer.current;
-    boat?.draw(s.heading, roll, pitch, moving ? Math.sin(s.time * 1.9) * 0.55 : 0);
-    const scale = w <= 700 ? 0.82 : 1;
-    if (boatRef.current) boatRef.current.style.transform = `translate(${x - 48}px, ${screenY - 48}px) scale(${scale})`;
-
-    // Names come up as the boat nears them, and stay.
-    riverRef.current?.querySelectorAll('[data-reveal]').forEach((el) => {
-      const y = Number(el.dataset.reveal);
-      el.style.opacity = String(smooth(clamp01((pageY - (y - h * 0.4)) / (h * 0.14))));
-    });
-    const done = clamp01(s.shownY / maxScroll);
-    if (progressRef.current) progressRef.current.style.transform = `scaleX(${done})`;
-    if (kmRef.current) kmRef.current.textContent = String(Math.round(done * TOTAL_KM));
-    const nearest = Math.round(s.shownY / h);
-    if (nearest !== s.stop) { s.stop = nearest; setStop(nearest); }
-
-    // Steven Gull: flies down to the boat at the last section, and stays.
-    const apex = boat ? boat.apex() : { x: 48, y: 30 };
-    const perch = [x + (apex.x - 48) * scale, screenY + (apex.y - 48) * scale];
-    const wanted = pageY >= gullAt;
-    if (wanted && s.gull === 'away') { s.gull = calm ? 'landed' : 'flying'; s.flight = 0; }
-    if (!wanted && s.gull !== 'away') s.gull = 'away';
-    if (s.gull === 'flying') {
-      s.flight = Math.min(1, s.flight + dt / 2.6);
-      if (s.flight >= 1) s.gull = 'landed';
-    }
-    const flyer = flyerRef.current;
-    if (flyer) {
-      if (s.gull === 'flying') {
-        const e = 1 - (1 - s.flight) ** 2.2, u = 1 - e;
-        const p0 = [w + 60, -50], p1 = [w * 0.7, h * 0.06], p2 = [perch[0] + 170, perch[1] - 190], p3 = [perch[0], perch[1] - 14];
-        const fx = u ** 3 * p0[0] + 3 * u * u * e * p1[0] + 3 * u * e * e * p2[0] + e ** 3 * p3[0];
-        const fy = u ** 3 * p0[1] + 3 * u * u * e * p1[1] + 3 * u * e * e * p2[1] + e ** 3 * p3[1];
-        const size = (w <= 700 ? 2.3 : 2.8) * (1.25 - 0.25 * e);
-        flyer.setAttribute('transform', `translate(${fx.toFixed(1)} ${fy.toFixed(1)}) scale(${size.toFixed(2)}) rotate(${(-10 * (1 - e)).toFixed(1)})`);
-        flyer.style.opacity = '1';
-      } else {
-        flyer.style.opacity = '0';
-      }
-    }
-    if (perchRef.current) perchRef.current.setAttribute('transform', `translate(${perch[0].toFixed(1)} ${(perch[1] + 1).toFixed(1)}) scale(${w <= 700 ? 2.2 : 2.6})`);
-    const landed = s.gull === 'landed';
-    if (landed !== s.landed) { s.landed = landed; setGullLanded(landed); }
-
-    const keepGoing = s.shownY !== target || moving || s.gull === 'flying';
-    if (keepGoing && !document.hidden) s.frame = requestAnimationFrame((t) => tickRef.current(t));
-    else s.running = false;
-  }, []);
-  useLayoutEffect(() => { tickRef.current = tick; }, [tick]);
-
-  const request = useCallback(() => {
-    const s = state.current;
-    if (s.running) return;
-    s.running = true;
-    s.last = 0;
-    s.frame = requestAnimationFrame(tick);
-  }, [tick]);
-
+  // Build the street once the credits and fonts are in (again on a change
+  // of language or orientation). The boat keeps its place.
   useEffect(() => {
-    const s = state.current;
-    s.shownY = scrollY;
-    request();
-    addEventListener('scroll', request, { passive: true });
-    document.addEventListener('visibilitychange', request);
-    return () => {
-      removeEventListener('scroll', request);
-      document.removeEventListener('visibilitychange', request);
-      cancelAnimationFrame(s.frame);
-      s.running = false;
+    if (!fontsReady || chart === undefined || !canvasRef.current) return undefined;
+    // Folding: build the street once, with the names (not once before them
+    // and again after, which stalled the start of the fold).
+    if (folding && !fold.current.done && !credits && !failed) return undefined;
+    const sections = credits?.sections ?? [];
+    let city;
+    try {
+      const sheet = folding && chart && !fold.current.done ? foldSheet(chart, innerWidth, innerHeight) : null;
+      city = new PaperCity(canvasRef.current, { sections, phone, gullLines: credits?.gullLines, width: innerWidth, height: innerHeight, chart: chart?.center, sheet });
+    } catch (error) {
+      console.error('Credits: WebGL', error);
+      queueMicrotask(() => setWebglFailed(true));
+      return undefined;
+    }
+    cityRef.current = city;
+    const m = motion.current;
+    if (import.meta.env.DEV) Object.assign(window, { __credits: m, __city: city, __fold: fold.current }); // for checking in the browser
+    m.max = city.stops.length - 1;
+    m.target = Math.min(m.target, m.max);
+    m.shown = Math.min(m.shown, m.max);
+    let frame = 0, last = 0, time = 0, shownStop = -1, drawn = 0;
+    const size = () => city.resize(innerWidth, innerHeight);
+    size();
+    addEventListener('resize', size);
+    const loop = (now) => {
+      const dt = last ? Math.min((now - last) / 1000, 0.25) : 0;
+      last = now;
+      const { reduce: calm } = live.current;
+      // A little momentum after a swipe, then ease towards the target.
+      if (Math.abs(m.velocity) > 0.0005) {
+        m.target = Math.max(0, Math.min(m.max, m.target + m.velocity * dt));
+        m.velocity *= Math.exp(-dt * 3.2);
+      }
+      m.shown = calm ? m.target : m.shown + (m.target - m.shown) * (1 - Math.exp(-dt * 4.5));
+      if (!calm) time += dt;
+      // The fold: its clock starts once the names are in (or failed), and
+      // goes on across rebuilds; any input skips it.
+      const f = fold.current;
+      let introTime = null;
+      const step = Math.min(dt, 1 / 30);
+      drawn += 1;
+      if (f.leave) {
+        // Back to the map: the fold played backwards, a little quicker;
+        // when the sheet lies over the screen, the map page takes over.
+        f.leave.clock = f.skip ? FOLD_SECONDS : (f.leave.clock ?? 0) + step * 1.2;
+        let back = Math.max(0, FOLD_SECONDS - f.leave.clock);
+        if (import.meta.env.DEV && f.freeze != null) back = f.freeze + 1e-6; // for checking frames
+        introTime = back;
+        if (back <= 0 && !f.left) { f.left = true; navigateRef.current('/map', { state: { unfold: true } }); }
+      } else if (city.intro && !f.done) {
+        // Start once the names are in and the first frames are drawn (the
+        // very first frames of a new street are slow); any input skips.
+        if (f.clock == null && (credits || failed) && drawn > 3) f.clock = 0;
+        if (f.clock != null) f.clock = f.skip ? FOLD_SECONDS : f.clock + step;
+        introTime = f.clock ?? 0;
+        if (import.meta.env.DEV && f.freeze != null) introTime = f.freeze; // for checking frames
+        m.target = m.shown = m.velocity = 0;
+        if (introTime >= FOLD_SECONDS) { f.done = true; introTime = null; }
+      }
+      pageRef.current?.classList.toggle('is-folding', (!!city.intro && !f.done) || !!f.leave);
+      city.update(m.shown, time, { calm, introTime: introTime ?? Infinity });
+      if (coverRef.current) coverRef.current.hidden = true; // the sheet in the scene takes over
+      const done = Math.max(0, Math.min(1, m.shown / m.max));
+      if (progressRef.current) progressRef.current.style.transform = `scaleX(${done})`;
+      const nearest = Math.round(m.shown);
+      if (nearest !== shownStop) { shownStop = nearest; setStop(nearest); }
+      const head = city.gullScreen();
+      if (sayRef.current) {
+        sayRef.current.style.visibility = head ? 'visible' : 'hidden';
+        if (head) sayRef.current.style.transform = `translate(${head[0]}px, ${head[1]}px)`;
+      }
+      frame = requestAnimationFrame(loop);
     };
-  }, [request]);
-  useEffect(() => { request(); }, [paused, reduce, river, request]);
+    frame = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(frame);
+      removeEventListener('resize', size);
+      city.dispose();
+      cityRef.current = null;
+    };
+  }, [credits, failed, fontsReady, phone, chart, folding]);
 
+  // Steven Gull talks when clicked or tapped (set up before the input below).
+  const gullCount = useRef(0);
+  const sayGullRef = useRef(null);
+  const sayGull = useCallback(() => {
+    if (!credits?.gullLines.length) return;
+    setGullLine(gullCount.current++ % credits.gullLines.length);
+  }, [credits]);
+  useEffect(() => { sayGullRef.current = sayGull; }, [sayGull]);
+
+  // ---- Sailing: wheel, keys, and swipes along the boat's way.
+  useEffect(() => {
+    const m = motion.current;
+    // While the map is folding, the first scroll, key, tap or click skips it.
+    const skipping = () => {
+      const f = fold.current;
+      if (f.leave) { f.skip = true; return true; }
+      if (!cityRef.current?.intro || f.done) return false;
+      f.skip = true;
+      return true;
+    };
+    const go = (stops) => { m.target = Math.max(0, Math.min(m.max, m.target + stops)); };
+    const wheel = (event) => {
+      event.preventDefault();
+      if (skipping()) return;
+      const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? innerHeight : 1;
+      const delta = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * unit;
+      m.velocity = 0;
+      go(delta / (innerHeight * 1.1));
+    };
+    const key = (event) => {
+      if (event.target.closest?.('button, a, input')) return;
+      if (skipping()) { event.preventDefault(); return; }
+      const step = { ArrowRight: 0.35, ArrowDown: 0.35, ArrowLeft: -0.35, ArrowUp: -0.35, PageDown: 1, PageUp: -1, ' ': event.shiftKey ? -1 : 1 }[event.key];
+      if (event.key === 'Home') { m.target = 0; event.preventDefault(); }
+      else if (event.key === 'End') { m.target = m.max; event.preventDefault(); }
+      else if (step) { event.preventDefault(); m.velocity = 0; go(step); }
+    };
+    // Touch: the boat sails right, so a finger moving right (or up, as when
+    // scrolling) moves it on; moving left or down sails back.
+    let touch = null;
+    const start = (event) => {
+      if (event.touches.length !== 1 || event.target.closest('button, a')) return;
+      if (skipping()) return;
+      const t = event.touches[0];
+      touch = { x: t.clientX, y: t.clientY, time: performance.now(), lastX: t.clientX, lastY: t.clientY, moved: 0 };
+      m.velocity = 0;
+    };
+    const move = (event) => {
+      if (!touch) return;
+      event.preventDefault();
+      const t = event.touches[0];
+      const dx = t.clientX - touch.lastX, dy = t.clientY - touch.lastY;
+      const along = Math.abs(dx) > Math.abs(dy) ? dx / innerWidth : -dy / innerHeight;
+      go(along * 1.3);
+      const now = performance.now();
+      const dtt = Math.max(1, now - touch.time) / 1000;
+      touch.speed = (along * 1.3) / dtt;
+      touch.time = now;
+      touch.lastX = t.clientX;
+      touch.lastY = t.clientY;
+      touch.moved += Math.abs(dx) + Math.abs(dy);
+    };
+    const end = (event) => {
+      if (!touch) return;
+      if (touch.moved < 8) {
+        // A tap: did it land on the gull?
+        const t = event.changedTouches[0];
+        if (cityRef.current?.hitsGull(t.clientX, t.clientY)) sayGullRef.current?.();
+      } else if (Math.abs(touch.speed || 0) > 0.2) {
+        m.velocity = Math.max(-2.5, Math.min(2.5, touch.speed * 0.6));
+      }
+      touch = null;
+    };
+    const click = (event) => {
+      if (event.target.closest('button, a')) return;
+      if (skipping()) return;
+      if (cityRef.current?.hitsGull(event.clientX, event.clientY)) sayGullRef.current?.();
+    };
+    const hover = (event) => {
+      canvasRef.current?.classList.toggle('is-pointing', !!cityRef.current?.hitsGull(event.clientX, event.clientY));
+    };
+    addEventListener('wheel', wheel, { passive: false });
+    addEventListener('keydown', key);
+    addEventListener('touchstart', start, { passive: true });
+    addEventListener('touchmove', move, { passive: false });
+    addEventListener('touchend', end);
+    addEventListener('click', click);
+    addEventListener('mousemove', hover);
+    return () => {
+      removeEventListener('wheel', wheel);
+      removeEventListener('keydown', key);
+      removeEventListener('touchstart', start);
+      removeEventListener('touchmove', move);
+      removeEventListener('touchend', end);
+      removeEventListener('click', click);
+      removeEventListener('mousemove', hover);
+    };
+  }, []);
+
+  // ---- Steven Gull talks when clicked (or tapped), once he is aboard.
   useEffect(() => {
     if (gullLine < 0) return undefined;
     const timer = setTimeout(() => setGullLine(-1), 6500);
     return () => clearTimeout(timer);
   }, [gullLine]);
-  const gullCount = useRef(0);
-  function sayGull() {
-    if (!credits?.gullLines.length) return;
-    setGullLine(gullCount.current++ % credits.gullLines.length);
-  }
+  const gullAboard = credits && stop >= (credits.sections.length || 0);
 
-  // ------------------------------------------------------------ Cartouche
+  // ---- Cartouche: opening, the section of the street, ending.
+  const stops = (credits?.sections.length ?? 0) + 2;
   let cartouche = null;
-  if (failed) {
+  if (failed || webglFailed) {
     cartouche = (
       <Framed className="cr-cartouche cr-cartouche--opening">
         <h1 className="cr-title">{lang === 'EN' ? 'Hochelaga\nArchipelago' : 'Archipel\nd’Hochelaga'}</h1>
         <div className="cr-failed" role="alert">
-          <p className="cr-failed-title">{ui.failTitle}</p>
-          <p>{ui.failBody}</p>
+          <p className="cr-failed-title">{webglFailed ? ui.noWebgl : ui.failTitle}</p>
+          {!webglFailed && <p>{ui.failBody}</p>}
           <button type="button" className="cr-label" onClick={() => location.reload()}>{ui.retry}</button>
         </div>
       </Framed>
@@ -296,19 +349,19 @@ export default function Credits() {
         <h1 className="cr-title">{credits.page.title}</h1>
         <span className="cr-rule" />
         <p className="cr-intro">{credits.page.intro}</p>
-        <p className="cr-hint"><span className="cr-hint-arrow" aria-hidden="true">↓</span>{ui.scroll}</p>
+        <p className="cr-hint"><span className="cr-hint-arrow" aria-hidden="true">→</span>{phone ? ui.swipe : ui.scroll}</p>
       </Framed>
     );
-  } else if (credits && stop >= river.stops - 1) {
+  } else if (credits && stop >= stops - 1) {
     cartouche = (
       <Framed className="cr-cartouche cr-cartouche--ending" key={`end-${lang}`}>
         <Kicker>{credits.page.endingLabel}</Kicker>
         <h2 className="cr-heading">{credits.page.endingTitle}<br /><em>{credits.page.endingEm}</em></h2>
         <span className="cr-rule" />
         <p className="cr-intro">{credits.page.thanks}</p>
-        <a className="cr-return" href="#top" onClick={(e) => { e.preventDefault(); scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); }}>
+        <button type="button" className="cr-return" onClick={() => { motion.current.velocity = 0; motion.current.target = 0; }}>
           {credits.page.back}
-        </a>
+        </button>
         <footer className="cr-footer"><span>{credits.page.footerLeft}</span><span>{credits.page.footerRight}</span></footer>
       </Framed>
     );
@@ -325,102 +378,24 @@ export default function Credits() {
     }
   }
 
-  const gullText = gullLine >= 0 && gullLanded ? credits?.gullLines[gullLine] : '';
-  const phone = W <= 700;
-  const lastAt = river.at(river.stops - 1);
+  const gullText = gullLine >= 0 && gullAboard ? credits?.gullLines[gullLine] : '';
 
   return (
-    <main className="cr-page" id="top" style={{ height: river.pageHeight }}>
-      <svg ref={riverRef} className="cr-river" width={W} height={river.pageHeight} viewBox={`0 0 ${W} ${river.pageHeight}`} aria-hidden="true">
-        <defs>
-          <pattern id="cr-grain" patternUnits="userSpaceOnUse" width="128" height="128">
-            <image href={grainTexture} width="128" height="128" />
-          </pattern>
-          <clipPath id="cr-water-clip"><path d={river.water} /></clipPath>
-        </defs>
-        <g className="cr-trees">
-          {river.trees.map(([x, y, s], n) => (
-            <path key={n} d={`M${x.toFixed(1)} ${(y + 3.4 * s).toFixed(1)}v${(3.4 * s).toFixed(1)}M${(x - 3 * s).toFixed(1)} ${y.toFixed(1)}a${(3 * s).toFixed(2)} ${(3.2 * s).toFixed(2)} 0 1 0 ${(6 * s).toFixed(2)} 0a${(3 * s).toFixed(2)} ${(3.2 * s).toFixed(2)} 0 1 0 ${(-6 * s).toFixed(2)} 0`} />
-          ))}
-        </g>
-        <path className="cr-hatch-bank" d={river.hatch} />
-        <g className="cr-towns">
-          {river.towns.map((town) => (
-            <g key={town.name} transform={`translate(${town.x.toFixed(1)} ${town.y.toFixed(1)})`}>
-              {/* Village mark: two little houses, as on the map. */}
-              <path className="cr-village" transform={`translate(${town.side < 0 ? -12 : 0} -10)`}
-                d="M0 9 V4.5 L2.5 2 L5 4.5 V9 Z M5 9 V5.5 L7.5 3 L10 5.5 V9 Z" />
-              <text className="cr-town" x={town.side < 0 ? -18 : 16} y="-1" textAnchor={town.side < 0 ? 'end' : 'start'}>{town.name}</text>
-            </g>
-          ))}
-        </g>
-        <path className="cr-water" d={river.water} />
-        <path className="cr-water-grain" d={river.water} fill="url(#cr-grain)" />
-        <g clipPath="url(#cr-water-clip)">
-          {river.banks.map((d, n) => <path key={`e${n}`} className="cr-water-edge" d={d} />)}
-          {river.banks.map((d, n) => <path key={`n${n}`} className="cr-water-edge cr-water-edge--near" d={d} />)}
-          {river.flow.map((d, n) => <path key={n} className={`cr-flow ${paused || reduce ? 'is-still' : ''}`} d={d} style={{ animationDelay: `${-n * 1.3}s` }} />)}
-        </g>
-        {river.banks.map((d, n) => <path key={n} className="cr-bank" d={d} />)}
-
-        {river.stations.map((station, k) => (
-          <g key={k}>
-            <g data-reveal={station.y - 30}>
-              <text className="cr-head" x={station.head.x} y={station.head.y} textAnchor={station.head.anchor}>
-                <tspan className="cr-head-numeral">{station.number}</tspan>
-                <tspan className="cr-head-text" dx="8">{station.text.toLocaleUpperCase(lang === 'EN' ? 'en' : 'fr')}</tspan>
-              </text>
-            </g>
-            {station.labels.map((label, j) => (
-              <g key={j} className="cr-name" data-reveal={station.y - 20 + j * 14}>
-                <line className="cr-leader" x1={label.bank[0]} y1={label.bank[1]} x2={label.end[0]} y2={label.end[1]} />
-                <circle className="cr-site" cx={label.bank[0]} cy={label.bank[1]} r="3.2" />
-                <text className="cr-name-text" x={label.x} y={label.nameY} textAnchor={label.anchor}
-                  style={{ fontSize: phone ? 19 : TYPE.NAME.size }}>{label.name}</text>
-                {label.role && (
-                  <text className="cr-role-text" x={label.x} y={label.roleY} textAnchor={label.anchor}
-                    style={{ fontSize: phone ? 13.5 : TYPE.ROLE.size }}>{label.role}</text>
-                )}
-              </g>
-            ))}
-          </g>
-        ))}
-      </svg>
-
-      {/* The real course, as an inset at the end (like the small inset maps on old charts). */}
-      {credits && (
-        <Framed as="figure" className="cr-inset" style={{ top: lastAt + (phone ? H * 0.02 : -H * 0.06) }}>
-          <div className="cr-inset-chart">
-            <img src={insetChart} alt="" width="1120" height="720" />
-            <svg viewBox="0 0 1400 900" aria-hidden="true">
-              <path className="cr-inset-course" d={pathBetween(START_D, EXIT)} />
-              <circle className="cr-inset-start" cx={pointAt(START_D)[0]} cy={pointAt(START_D)[1]} r="9" />
-            </svg>
-          </div>
-          <figcaption>{ui.inset}</figcaption>
-        </Framed>
+    <main ref={pageRef} className={folding ? 'cr-page is-folding' : 'cr-page'} id="top">
+      <canvas ref={canvasRef} className="cr-stage" aria-hidden="true" />
+      {folding && (
+        <div ref={coverRef} className="cr-fold-cover" aria-hidden="true">
+          <img src={FOLD_URLS.wide} alt="" style={coverBoxes(innerWidth, innerHeight).wide} />
+          <img src={FOLD_URLS.center} alt="" style={coverBoxes(innerWidth, innerHeight).center} />
+        </div>
       )}
 
-      <div ref={boatRef} className="cr-boat" aria-hidden="true">
-        <canvas ref={canvasRef} width="96" height="96" />
+      <div ref={sayRef} className="cr-say-anchor" aria-live="polite">
+        {gullText && <p key={gullLine} className="cr-say">{gullText}</p>}
       </div>
 
-      <svg className="cr-gull-layer" aria-hidden={!gullLanded}>
-        <g ref={flyerRef} className="cr-flyer" style={{ opacity: 0 }}><FlyingGull /></g>
-        <g ref={perchRef}>
-          <g className={`cr-perched ${gullLanded ? 'is-landed' : ''}`}>
-            <g className="cr-gull-hit" role="button" tabIndex={gullLanded ? 0 : -1} aria-label={ui.gull}
-              onClick={sayGull} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sayGull(); } }}>
-              <rect x="-9" y="-12" width="18" height="13" fill="transparent" />
-              <Gull />
-            </g>
-            {gullText && <g transform="translate(-4 -17)"><GullSays key={gullLine} text={gullText} /></g>}
-          </g>
-        </g>
-      </svg>
-
       <header className="cr-topbar">
-        <Link className="cr-label cr-back" to="/map">{ui.backToMap}</Link>
+        <Link className="cr-label cr-back" to="/map" onClick={leave}>{ui.backToMap}</Link>
         <div className="cr-label cr-lang" role="group" aria-label="Langue / Language">
           <button type="button" lang="fr" aria-pressed={lang === 'FR'} onClick={() => chooseLanguage('FR')}>
             <span className="cr-long">Français</span><span className="cr-short">FR</span>
@@ -430,16 +405,16 @@ export default function Credits() {
             <span className="cr-long">English</span><span className="cr-short">EN</span>
           </button>
         </div>
-        <button type="button" className="cr-label" aria-pressed={paused} disabled={reduce} onClick={() => setPaused((p) => !p)}>
-          {reduce ? ui.reduced : paused ? ui.resume : ui.pause}
-        </button>
       </header>
 
       <div className="cr-cartouche-slot" aria-live="polite">{cartouche}</div>
 
+      {gullAboard && credits?.gullLines.length > 0 && (
+        <button type="button" className="cr-sr-only" onClick={() => sayGullRef.current()}>{ui.gull}</button>
+      )}
+
       <div className="cr-scale" aria-hidden="true">
         <div className="cr-scale-bar"><span ref={progressRef} className="cr-scale-fill" /></div>
-        <div className="cr-scale-text"><span ref={kmRef}>0</span> {ui.km}</div>
       </div>
 
       {/* The whole list for screen readers and search, in reading order. */}
@@ -452,7 +427,6 @@ export default function Credits() {
               {section.note && <p>{section.note}</p>}
             </div>
           ))}
-          <p>Carte / Map © OpenStreetMap contributors, ODbL.</p>
         </section>
       )}
     </main>

@@ -83,6 +83,8 @@ The password only travels encrypted if the site is served over HTTPS: make sure 
 
 The credits page (`/credits`) reads its text from the database (`GET /api/credits`). Edit it on the admin page, **Credits** tab: sections, people, the opening and ending lines, each in French and English. Saving needs a signed-in admin. The first time the server finds no credits in the database, it writes the starting content from `server/creditsDefault.mjs`. If the server cannot answer, the credits page says so instead of showing an old list.
 
+Going from the map's compass to **Crédits**, the map folds into the paper boat; **Back to map** unfolds it again. The folding sheet is a picture of the map at its opening view, without frame or compass: `interactive-map-app/src/components/credits/fold-map.webp` (the map's 1400 × 900 view, rendered at 2.4×) and `fold-map-wide.webp` (the same with as much again all around, viewBox `-700 -450 2800 1800`, at 1×). If the map's look changes, render both again from `/map` (hide everything in `.smp-map` but its `svg[role="group"]`) so the picture still lines up with the live map.
+
 ### Production build
 
 To check the real (deployed) speed, which is much faster than the dev server:

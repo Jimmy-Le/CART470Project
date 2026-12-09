@@ -2,11 +2,10 @@
    ink: names in IM Fell English like the island names, roles in the italic
    of the town names, cartouche and small labels as on /map. */
 
-html.cr-no-scrollbar { scrollbar-width: none; }
-html.cr-no-scrollbar::-webkit-scrollbar { display: none; }
-html.cr-no-scrollbar body { margin: 0; background: #cbc5b4; }
-/* The app's #root is a centred column (index.css); this page is full width. */
-html.cr-no-scrollbar #root { width: auto; max-width: none; margin: 0; border: 0; display: block; text-align: left; min-height: 0; }
+/* The page does not scroll: the wheel, keys and swipes move the boat. */
+html.cr-street, html.cr-street body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #e3dcc8; }
+/* The app's #root is a centred column (index.css); this page is full screen. */
+html.cr-street #root { width: auto; max-width: none; margin: 0; border: 0; display: block; text-align: left; min-height: 0; }
 
 .cr-page {
   --cr-ink: #4b4338;
@@ -19,80 +18,27 @@ html.cr-no-scrollbar #root { width: auto; max-width: none; margin: 0; border: 0;
   color: var(--cr-ink);
 }
 
-/* ---------- The river, drawn like the map's water ---------- */
-.cr-page { min-height: 100vh; overflow: hidden; }
-html.cr-no-scrollbar body { background-color: #cbc5b4; }
-/* Paper grain over the whole page, as on the map (--smp-paper-grain-*). */
-html.cr-no-scrollbar body::before {
-  content: ''; position: fixed; inset: 0; z-index: 6; pointer-events: none;
-  background: url('../stylizedMapPreview/textures/paper-grain.webp') 0 0 / 128px;
-  mix-blend-mode: soft-light; opacity: .35;
+/* ---------- The paper street (three.js) ---------- */
+.cr-page { position: fixed; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cr-stage { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cr-stage.is-pointing { cursor: pointer; }
+
+/* What Steven Gull says: a small paper ribbon over his head. */
+.cr-say-anchor { position: absolute; left: 0; top: 0; z-index: 3; width: 0; height: 0; pointer-events: none; }
+.cr-say {
+  /* A plain speech bubble above and to the right of his head, its tail
+     pointing down at his beak. */
+  position: absolute; left: -26px; bottom: 22px; margin: 0; padding: 9px 15px 10px;
+  width: max-content; max-width: min(300px, 70vw);
+  font: italic 500 18px/1.3 'Atlas Water Italic', Georgia, serif; color: var(--cr-ink-strong);
+  background: #fbf7ec; border: 1.5px solid var(--cr-ink); border-radius: 18px;
+  box-shadow: 0 3px 0 rgba(75, 67, 56, .14);
+  animation: cr-pop .28s cubic-bezier(.3, 1.4, .5, 1); transform-origin: 26px 100%;
 }
-.cr-village { fill: #e3dbc5; stroke: var(--cr-ink); stroke-width: .9; stroke-linejoin: round; }
-.cr-town { font: italic 500 19px 'Atlas Water Italic', Georgia, serif; fill: #4f4234; paint-order: stroke fill; stroke: #cbc5b4; stroke-width: 3px; stroke-linejoin: round; }
-.cr-river { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
-.cr-water { fill: #7c9fa2; }
-.cr-water-grain { opacity: 0; }
-/* Lighter water along the shore, as on the map. */
-.cr-water-edge { fill: none; stroke: #c3d5d1; stroke-width: 22; opacity: .32; }
-.cr-water-edge--near { stroke-width: 8; opacity: .38; }
-.cr-flow { fill: none; stroke: #e9f0ec; stroke-width: .9; stroke-linecap: round; stroke-dasharray: 7 53; opacity: .4; animation: cr-flow 3.6s linear infinite; }
-.cr-flow.is-still { animation-play-state: paused; }
-@keyframes cr-flow { to { stroke-dashoffset: -60; } }
-.cr-bank { fill: none; stroke: var(--cr-ink); stroke-width: 1.6; stroke-linejoin: round; }
-.cr-hatch-bank { fill: none; stroke: var(--cr-ink); stroke-width: .8; opacity: .45; }
-.cr-trees path { fill: #d6cfbb; stroke: var(--cr-ink); stroke-width: .8; opacity: .62; }
-
-.cr-name, .cr-river [data-reveal] { opacity: 0; }
-.cr-leader { stroke: var(--cr-ink); stroke-width: 1; opacity: .7; }
-.cr-site { fill: #f1ead8; stroke: var(--cr-ink); stroke-width: 1.3; }
-.cr-name-text, .cr-role-text, .cr-head { paint-order: stroke fill; stroke: #cbc5b4; stroke-linejoin: round; stroke-opacity: .9; }
-.cr-name-text { font-family: 'IM Fell English', Georgia, serif; fill: var(--cr-ink-strong); stroke-width: 4px; }
-.cr-role-text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; fill: #5a4d3e; stroke-width: 3.5px; }
-.cr-head { font-family: 'IM Fell English', Georgia, serif; fill: var(--cr-ink); stroke-width: 4px; }
-.cr-head-numeral { font-size: 28px; fill: var(--cr-accent); }
-.cr-head-text { font-size: 13px; letter-spacing: .32em; }
-
-/* ---------- The boat and Steven Gull ---------- */
-.cr-boat { position: fixed; z-index: 2; left: 0; top: 0; width: 96px; height: 96px; transform-origin: 48px 48px; will-change: transform; pointer-events: none; }
-.cr-boat canvas { display: block; width: 96px; height: 96px; }
-.cr-gull-layer { position: fixed; z-index: 3; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.cr-flyer { transition: opacity .25s; }
-.cr-flying .cr-wings-down { animation: cr-flap .34s steps(1) infinite; }
-.cr-flying .cr-wings-up { animation: cr-flap .34s steps(1) infinite reverse; }
-@keyframes cr-flap { 0% { opacity: 1; } 50% { opacity: 0; } }
-.cr-gull-wing--far { fill: #cfc6b0 !important; }
-.cr-perched { opacity: 0; transition: opacity .2s; }
-.cr-perched.is-landed { opacity: 1; }
-.cr-perched:not(.is-landed) .cr-gull-hit { pointer-events: none; }
-.cr-gull-hit { pointer-events: auto; cursor: pointer; outline: none; }
-.cr-gull-hit:hover .cr-gull-art, .cr-gull-hit:focus-visible .cr-gull-art { transform: translateY(-.6px) rotate(-4deg); }
-.cr-gull-hit:focus-visible rect { stroke: #704e37; stroke-width: .4; stroke-dasharray: .8 .8; }
-.cr-gull-art { transition: transform .25s; transform-box: fill-box; transform-origin: 50% 100%; }
-.cr-gull-art path, .cr-gull-art circle { stroke: var(--cr-ink); stroke-linejoin: round; stroke-linecap: round; }
-.cr-gull-legs { fill: none; stroke-width: .3; }
-.cr-gull-body { fill: #f7f2e6; stroke-width: .38; }
-.cr-gull-wing { fill: #d9d0bb; stroke-width: .3; }
-.cr-gull-tip { fill: var(--cr-ink); stroke-width: .2; }
-.cr-gull-bill { fill: #e5c574; stroke-width: .26; }
-.cr-gull-spot { fill: var(--cr-accent); stroke: none !important; }
-.cr-gull-eye { fill: var(--cr-ink); stroke: none !important; }
-.cr-hatch { fill: none; stroke: var(--cr-ink); stroke-width: .22; opacity: .7; }
-.cr-hatch--fine { stroke-width: .15; }
-.cr-gull-say { animation: cr-unfurl .35s ease-out; transform-box: fill-box; transform-origin: 50% 100%; }
-@keyframes cr-unfurl { from { opacity: 0; transform: scale(.85, .4); } }
-.cr-banderole-front { fill: #f3ecda; stroke: var(--cr-ink); stroke-width: .4; stroke-linejoin: round; }
-.cr-banderole-back { fill: #dcd2ba; stroke: var(--cr-ink); stroke-width: .35; stroke-linejoin: round; }
-.cr-gull-text { font: italic 500 4.2px 'Atlas Water Italic', Georgia, serif; fill: var(--cr-ink-strong); }
-
-/* ---------- The inset map at the end ---------- */
-.cr-inset { position: absolute; z-index: 1; right: 4vw; width: min(460px, 36vw); margin: 0; padding: 16px 16px 12px; }
-.cr-inset-chart { position: relative; line-height: 0; border: 1px solid rgba(75, 67, 56, .55); }
-.cr-inset-chart img { display: block; width: 100%; height: auto; }
-.cr-inset-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.cr-inset-course { fill: none; stroke: var(--cr-accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 11; }
-.cr-inset-start { fill: #f1ead8; stroke: var(--cr-ink); stroke-width: 3; }
-.cr-inset figcaption { margin-top: 9px; text-align: center; font: italic 500 15px/1.3 'Atlas Water Italic', Georgia, serif; color: var(--cr-soft); }
+.cr-say::before, .cr-say::after { content: ''; position: absolute; left: 18px; width: 0; height: 0; border-style: solid; }
+.cr-say::before { bottom: -15px; border-width: 15px 14px 0 2px; border-color: var(--cr-ink) transparent transparent transparent; }
+.cr-say::after { bottom: -11.5px; left: 19.8px; border-width: 12px 11px 0 1.6px; border-color: #fbf7ec transparent transparent transparent; }
+@keyframes cr-pop { from { opacity: 0; transform: scale(.6); } }
 
 /* ---------- Small framed labels (as on the map's bottom neatline) ---------- */
 .cr-topbar { position: fixed; z-index: 5; top: 18px; left: 20px; right: 20px; display: flex; align-items: center; gap: 12px; pointer-events: none; }
@@ -135,8 +81,8 @@ button.cr-label:disabled { opacity: .65; cursor: default; }
 .cr-intro, .cr-note { font: italic 500 19px/1.35 'Atlas Water Italic', Georgia, serif; color: var(--cr-soft); white-space: pre-line; }
 .cr-hint { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px !important; font: 14px 'IM Fell English', Georgia, serif; letter-spacing: .06em; }
 .cr-hint-arrow { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--cr-ink); border-radius: 50%; animation: cr-nudge 2.4s ease-in-out infinite; }
-@keyframes cr-nudge { 50% { transform: translateY(3px); } }
-.cr-return { display: inline-block; margin: 12px 0 12px !important; font: 15px 'IM Fell English', Georgia, serif; letter-spacing: .04em; color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
+@keyframes cr-nudge { 50% { transform: translateX(3px); } }
+.cr-return { background: none; border: 0; border-bottom: 1px solid currentColor; cursor: pointer; display: inline-block; margin: 12px 0 12px !important; font: 15px 'IM Fell English', Georgia, serif; letter-spacing: .04em; color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
 .cr-return:hover { color: #824d38; }
 .cr-attribution { font: 12.5px/1.45 'Folio Garamond', Georgia, serif; color: var(--cr-soft); }
 .cr-attribution a { color: inherit; font: inherit; }
@@ -157,7 +103,6 @@ button.cr-label:disabled { opacity: .65; cursor: default; }
 
 /* ---------- Phones: cartouche across the top, boat lower ---------- */
 @media (max-width: 700px) {
-  .cr-town { font-size: 16px; }
   .cr-topbar { top: 10px; left: 10px; right: 10px; gap: 6px; }
   .cr-label { padding: 3px 8px 4px; font-size: 14px; }
   .cr-long { display: none; }
@@ -169,12 +114,16 @@ button.cr-label:disabled { opacity: .65; cursor: default; }
   .cr-intro, .cr-note { font-size: 17px; }
   .cr-scale { left: 12px; bottom: 10px; }
   .cr-scale-bar { width: 100px; }
-  .cr-inset { left: 6vw; right: 6vw; width: auto; }
-  .cr-head-numeral { font-size: 22px; }
-  .cr-head-text { font-size: 10px; letter-spacing: .16em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cr-cartouche, .cr-gull-say, .cr-hint-arrow, .cr-flow { animation: none; }
-  .cr-perched, .cr-gull-art, .cr-flyer { transition: none; }
+  .cr-cartouche, .cr-say, .cr-hint-arrow { animation: none; }
 }
+
+/* ---------- The way in from the map: the chart folds into the boat ---------- */
+/* Until the scene's first frame, the map pictures cover the page exactly
+   where the map was (foldMap.js); the scene's sheet then takes over. */
+.cr-fold-cover { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; background: #cdc6b4; }
+.cr-fold-cover img { position: absolute; max-width: none; }
+.cr-topbar, .cr-cartouche, .cr-scale { transition: opacity .6s ease .15s; }
+.cr-page.is-folding .cr-topbar, .cr-page.is-folding .cr-cartouche, .cr-page.is-folding .cr-scale { opacity: 0; transition: none; }
