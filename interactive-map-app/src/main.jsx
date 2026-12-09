@@ -20,6 +20,7 @@ import Opening from "./pages/Opening.jsx";
 import Credits from "./pages/Credits.jsx";
 import ExperimentMap from "./components/click_experiment/ExperimentMap.jsx";
 import StylizedMapPage from "./components/stylizedMapPreview/page/StylizedMapPage.jsx";
+import MapTransition from "./components/mapTransition/MapTransition.jsx";
 
 //for the disappearing components stuff
 
@@ -35,19 +36,21 @@ import StylizedMapPage from "./components/stylizedMapPreview/page/StylizedMapPag
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
-      <Routes>
-        <Route path="/map" element={<StylizedMapPage />} />
-        {/* The credits are edited on the admin page now (Credits tab, Dec 8). */}
-        <Route path="/credits/edit" element={<Navigate to="/admin" replace />} />
-        {/* The credits voyage on the map itself (Dec 8). Before: an iframe of
-            public/credits/index.html, kept in public/archive/. */}
-        <Route path="/credits" element={<Credits />} />
-        <Route path="/intro" element={<Opening />} />
-        <Route path="/" element={<Opening />} />
-        <Route path="/islands" element={<IslandsPageBase />} />
-        <Route path="/admin" element={<Admin />} />
-        <Route path="/Lines" element={<HomePage />} />
-      </Routes>
+      <MapTransition>
+        <Routes>
+          <Route path="/map" element={<StylizedMapPage />} />
+          {/* The credits are edited on the admin page now (Credits tab, Dec 8). */}
+          <Route path="/credits/edit" element={<Navigate to="/admin" replace />} />
+          {/* The credits voyage on the map itself (Dec 8). Before: an iframe of
+              public/credits/index.html, kept in public/archive/. */}
+          <Route path="/credits" element={<Credits />} />
+          <Route path="/intro" element={<Opening />} />
+          <Route path="/" element={<Opening />} />
+          <Route path="/islands" element={<IslandsPageBase />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/Lines" element={<HomePage />} />
+        </Routes>
+      </MapTransition>
     </BrowserRouter>
   </StrictMode>,
 );

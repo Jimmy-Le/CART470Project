@@ -1,5 +1,5 @@
-import { useNavigate } from "react-router-dom";
 import { useEffect, useRef } from "react";
+import { useMapTransition } from "../components/mapTransition/mapTransitionContext.js";
 import { createOpeningMap } from "../components/opening/createIntroMap.js";
 import { startIntro } from "../components/opening/introController.js";
 import { introConfig } from "../components/opening/introConfig.js";
@@ -8,30 +8,33 @@ import "../components/opening/Opening.css";
 
 function Opening() {
   const mapContainer = useRef(null);
-  const navigate = useNavigate();
+  const { phase, start, openingReady } = useMapTransition();
+  const departing = phase === "opening" || phase === "covering";
 
   useEffect(() => {
     if (!mapContainer.current) return;
 
     // Step 1: Create the MapLibre map
     const map = createOpeningMap(mapContainer.current);
+    map.once('idle', openingReady);
 
     // Step 2: Start the opening controller
     startIntro(
       map,
       document.querySelector("#skip-intro"),
       introConfig,
-      () => navigate("/map"), // "Explore the Archipelago" opens the stylized real map
+      start,
     );
 
     // Step 3: Clean up when React unmounts Opening
     return () => {
       map.remove();
     };
-  }, [navigate]);
+  }, [openingReady, start]);
 
   return (
-    <main className="opening-page prototype-main">
+    <main className="opening-page prototype-main" inert={phase !== "idle"}
+      data-map-transition={departing ? "departing" : undefined}>
       <div className="intro-map-stage">
         {/* Map container */}
         <section

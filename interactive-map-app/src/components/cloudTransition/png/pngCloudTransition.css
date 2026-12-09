@@ -1,0 +1,111 @@
+.png-cloud-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+  user-select: none;
+}
+
+.png-cloud-overlay--viewport { position: fixed; z-index: 1000; }
+.png-cloud-overlay[hidden] { display: none; }
+.png-cloud-overlay[data-active] { pointer-events: auto; }
+
+.png-cloud-overlay__veil {
+  position: absolute;
+  inset: 0 -80%;
+  opacity: 0;
+  background: linear-gradient(155deg, #eee9dd 12%, #e7e7df 58%, #dde5e5);
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+  --veil-shift: calc(185cqw * var(--direction));
+}
+
+.png-cloud-overlay > .png-cloud-overlay__layer {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--layer-y) + var(--cloud-vertical));
+  width: calc(var(--layer-width) * var(--cloud-size));
+  max-width: none;
+  height: auto;
+  opacity: 0;
+  --alpha: calc(var(--layer-opacity) * var(--cloud-opacity));
+  --dock: calc(var(--direction) * var(--layer-x) + var(--cloud-horizontal));
+  --offscreen: calc(50cqw + max(var(--dock), -1 * var(--dock)) + var(--layer-width) * var(--cloud-size) * .56);
+  --range: max(var(--offscreen), 132cqw * var(--layer-travel) * var(--cloud-speed));
+  --at-hold: translate3d(calc(-50% + var(--dock)), -50%, 0) scale(1);
+}
+
+.png-cloud-overlay[data-phase="enter"] .png-cloud-overlay__layer {
+  animation: png-cloud-enter var(--enter-ms) var(--enter-ease) both;
+}
+
+.png-cloud-overlay[data-phase="exit"] .png-cloud-overlay__layer {
+  animation: png-cloud-exit var(--exit-ms) var(--exit-ease) both;
+}
+
+.png-cloud-overlay[data-phase="hold"] .png-cloud-overlay__layer {
+  opacity: var(--alpha);
+  transform: var(--at-hold);
+}
+
+.png-cloud-overlay[data-phase="enter"] .png-cloud-overlay__veil {
+  animation: png-cloud-cover var(--enter-ms) cubic-bezier(.43,.12,.56,1) both;
+}
+
+.png-cloud-overlay[data-phase="hold"] .png-cloud-overlay__veil { opacity: 1; }
+
+.png-cloud-overlay[data-phase="exit"] .png-cloud-overlay__veil {
+  animation: png-cloud-uncover var(--exit-ms) cubic-bezier(.44,.12,.55,1) both;
+}
+
+.png-cloud-overlay[data-scrub] :is(.png-cloud-overlay__layer, .png-cloud-overlay__veil) {
+  animation-play-state: paused;
+}
+
+@keyframes png-cloud-enter {
+  from {
+    transform: translate3d(calc(-50% + var(--dock) - var(--direction) * var(--range)), calc(-50% - var(--layer-lift)), 0) scale(.91);
+    opacity: 0;
+  }
+  30%, to { opacity: var(--alpha); }
+  to { transform: var(--at-hold); }
+}
+
+@keyframes png-cloud-exit {
+  from { transform: var(--at-hold); }
+  from, 63% { opacity: var(--alpha); }
+  to {
+    transform: translate3d(calc(-50% + var(--dock) + var(--direction) * var(--range)), calc(-50% + var(--layer-lift)), 0) scale(1.08);
+    opacity: 0;
+  }
+}
+
+/* The opaque center covers the viewport at the handoff. The feathered edges travel with the clouds. */
+@keyframes png-cloud-cover {
+  0%, 28% { transform: translateX(calc(-1 * var(--veil-shift))); }
+  to { transform: translateX(0); }
+  from, to { opacity: 1; }
+}
+
+@keyframes png-cloud-uncover {
+  from { transform: translateX(0); }
+  72%, to { transform: translateX(var(--veil-shift)); }
+  from, to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .png-cloud-overlay > .png-cloud-overlay__layer { display: none; }
+  .png-cloud-overlay__veil { inset: 0; mask-image: none; }
+  .png-cloud-overlay[data-phase="enter"] .png-cloud-overlay__veil { animation-name: png-cloud-fade-in; }
+  .png-cloud-overlay[data-phase="exit"] .png-cloud-overlay__veil { animation-name: png-cloud-fade-out; }
+}
+
+.png-cloud-overlay[data-fade-only] > .png-cloud-overlay__layer { display: none; }
+.png-cloud-overlay[data-fade-only] .png-cloud-overlay__veil { inset: 0; mask-image: none; }
+.png-cloud-overlay[data-fade-only][data-phase="enter"] .png-cloud-overlay__veil { animation-name: png-cloud-fade-in; }
+.png-cloud-overlay[data-fade-only][data-phase="exit"] .png-cloud-overlay__veil { animation-name: png-cloud-fade-out; }
+
+@keyframes png-cloud-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes png-cloud-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
