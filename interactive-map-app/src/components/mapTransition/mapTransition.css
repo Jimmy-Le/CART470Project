@@ -1,0 +1,29 @@
+:root {
+  --atlas-paper-background: #CBC5B4;
+}
+
+.opening-page[data-map-transition="departing"] :is(#intro-overlay, .intro-language-toggle) {
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+/* Let the existing ink entrance play once visitors can actually see it. */
+.smp-page:is([data-map-transition="waiting"], [data-map-transition="revealing"]) .mg-cartouche--intro :is(.mg-frame, .mg-rule, .mg-kicker-rule, .mg-letter, .mg-legend),
+.smp-page:is([data-map-transition="waiting"], [data-map-transition="revealing"]) .smp-river-names {
+  animation-play-state: paused;
+}
+
+.map-transition-error {
+  display: grid;
+  place-content: center;
+  min-height: 100%;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-page[data-map-transition="departing"] :is(#intro-overlay, .intro-language-toggle) {
+    transition: none;
+  }
+}
+

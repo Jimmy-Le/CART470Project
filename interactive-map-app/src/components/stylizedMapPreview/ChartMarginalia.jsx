@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { FOLD_URLS, coverBoxes, loadFoldImages } from '../credits/foldMap.js';
 import './chartMarginalia.css';
 import { ERAS, DEFAULT_ERA, eraLabel } from './eras.js';
+import { useMapTransition } from '../mapTransition/mapTransitionContext.js';
 
 // nameEN: the page's name in the English interface (Dec 7).
 const pages = [
@@ -329,6 +330,7 @@ function EraRing({ era, onEra, lang = 'FR' }) {
 export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, onEra, lang = 'FR', onLang }) {
   const words = WORDS[lang] ?? WORDS.FR;
   const navigate = useNavigate();
+  const transition = useMapTransition();
   const navRef = useRef(null);
   const gesture = useRef(null);
   const wheel = useRef({ travel: 0, time: 0, rest: 0 });
@@ -361,6 +363,10 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
 
   function open() {
     if (leaving) return;
+    if (page.path === '/intro' && transition) {
+      transition.returnToOpening();
+      return;
+    }
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (page.path === '/credits' && !reduce) {
       setLeaving(true);
