@@ -1,0 +1,454 @@
+/* Admin page (pages/Admin.jsx, IslandRow.jsx, LanguagePanel.jsx).
+   Plain and easy to work in: a clear sans-serif for everything you read or
+   edit, no italics, compact rows; only the page title keeps the map's
+   lettering, and the colours keep its paper and ink.
+   Every selector starts with #root:has([data-page=admin]) .adm so it wins over
+   the older admin rules in presentation-theme.css (which stay for the image
+   and audio pickers). */
+@font-face {
+  font-family: "Admin Fell";
+  src: url("../stylizedMapPreview/fonts/IMFeENrm28P.ttf") format("truetype");
+  font-display: swap;
+}
+
+#root:has([data-page=admin]) .adm {
+  --adm-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --adm-paper: #f4eedf;
+  --adm-sheet: #fdfbf6;
+  --adm-ink: #2b2620;
+  --adm-soft: #6a5f52;
+  --adm-faint: #948878;
+  --adm-rule: #e2d9c6;
+  --adm-rule-strong: #c4b593;
+  --adm-red: #9a4a30;
+  --adm-green: #4f6b35;
+  --adm-amber: #a3761f;
+  width: calc(100% - 40px);
+  max-width: 1320px;
+  margin: 24px auto 40px;
+  color: var(--adm-ink);
+  font: 15px/1.4 var(--adm-sans);
+  text-align: left;
+}
+/* presentation-theme.css sets Arial on p, a, label, td... across the app;
+   here they take the page's font. No italics anywhere on this page. */
+#root:has([data-page=admin]) .adm :is(p, a, label, output, th, td, span, b, h1, h2, h3, button, input, select, textarea) { font-family: inherit; }
+#root:has([data-page=admin]) .adm :is(i, em, input, input::placeholder, textarea, textarea::placeholder) { font-style: normal; }
+
+/* ---------- Header ---------- */
+#root:has([data-page=admin]) .adm-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 0 2px 12px;
+  border-bottom: 2px solid var(--adm-ink);
+}
+#root:has([data-page=admin]) .adm-kicker {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--adm-soft);
+}
+#root:has([data-page=admin]) .adm .adm-title {
+  margin: 4px 0 0;
+  font: 400 32px/1.05 "Admin Fell", Georgia, serif;
+  color: #4a3529;
+}
+#root:has([data-page=admin]) .adm-head-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#root:has([data-page=admin]) .adm-back { margin-right: 6px; color: var(--adm-red); text-decoration: none; }
+#root:has([data-page=admin]) .adm-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- Buttons ---------- */
+#root:has([data-page=admin]) .adm .adm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+  cursor: pointer;
+  filter: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+#root:has([data-page=admin]) .adm .adm-btn:hover:not(:disabled) { background: #f3ecdc; border-color: #9c8a63; filter: none; }
+#root:has([data-page=admin]) .adm .adm-btn:disabled { background: #f1ede5; border-color: var(--adm-rule); color: var(--adm-faint); cursor: default; }
+#root:has([data-page=admin]) .adm .adm-btn:focus-visible,
+#root:has([data-page=admin]) .adm input:focus-visible,
+#root:has([data-page=admin]) .adm select:focus-visible,
+#root:has([data-page=admin]) .adm textarea:focus-visible { outline: 2px solid var(--adm-red); outline-offset: 1px; }
+#root:has([data-page=admin]) .adm .adm-btn--primary:not(:disabled) { background: var(--adm-green); border-color: #3d5428; color: #fff; }
+#root:has([data-page=admin]) .adm .adm-btn--primary:hover:not(:disabled) { background: #435c2c; border-color: #2f421f; }
+#root:has([data-page=admin]) .adm .adm-btn--danger { color: var(--adm-red); border-color: #dfc2b6; }
+#root:has([data-page=admin]) .adm .adm-btn--danger:hover:not(:disabled) { background: #f7e7e0; border-color: var(--adm-red); }
+#root:has([data-page=admin]) .adm .adm-btn--small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
+
+/* ---------- Toolbar: search, filters, sort ---------- */
+#root:has([data-page=admin]) .adm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 16px 0 8px;
+}
+#root:has([data-page=admin]) .adm-search { position: relative; flex: 1 1 320px; max-width: 480px; }
+#root:has([data-page=admin]) .adm-search svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 17px;
+  height: 17px;
+  transform: translateY(-50%);
+  stroke: var(--adm-soft);
+  fill: none;
+  stroke-width: 1.8;
+  pointer-events: none;
+}
+#root:has([data-page=admin]) .adm .adm-toolbar .adm-search input[type=search] {
+  width: 100%;
+  max-width: none;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 7px 64px 7px 36px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 15px;
+}
+#root:has([data-page=admin]) .adm .adm-search input::placeholder { color: var(--adm-faint); }
+#root:has([data-page=admin]) .adm-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+#root:has([data-page=admin]) .adm-search kbd {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 7px;
+  border: 1px solid var(--adm-rule);
+  border-radius: 4px;
+  font: 12px/18px ui-monospace, Menlo, Consolas, monospace;
+  color: var(--adm-soft);
+  background: var(--adm-paper);
+}
+#root:has([data-page=admin]) .adm .adm-search .adm-clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--adm-red);
+  font-size: 13px;
+}
+#root:has([data-page=admin]) .adm-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+#root:has([data-page=admin]) .adm .adm-chip {
+  min-height: 32px;
+  margin: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 13px;
+  font-weight: 500;
+  filter: none;
+}
+#root:has([data-page=admin]) .adm .adm-chip span { margin-left: 5px; color: var(--adm-soft); font-variant-numeric: tabular-nums; }
+#root:has([data-page=admin]) .adm .adm-chip:hover { background: #f3ecdc; filter: none; }
+#root:has([data-page=admin]) .adm .adm-chip[aria-pressed=true] { background: #4a3529; border-color: #4a3529; color: #fff; }
+#root:has([data-page=admin]) .adm .adm-chip[aria-pressed=true] span { color: #e6d8bd; }
+#root:has([data-page=admin]) .adm-sort { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--adm-soft); font-size: 13px; }
+#root:has([data-page=admin]) .adm .adm-sort select,
+#root:has([data-page=admin]) .adm .adm-map-select {
+  min-height: 32px;
+  padding: 3px 8px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 14px;
+}
+#root:has([data-page=admin]) .adm-count { margin: 0 2px 8px; color: var(--adm-soft); font-size: 13px; }
+
+/* ---------- The list ---------- */
+#root:has([data-page=admin]) .adm-sheet {
+  background: var(--adm-sheet);
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 8px;
+  overflow-x: auto;
+}
+#root:has([data-page=admin]) .adm table { width: 100%; min-width: 960px; border-collapse: collapse; font-size: 14px; }
+#root:has([data-page=admin]) .adm th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--adm-rule-strong);
+  background: #f1eadb;
+  color: var(--adm-soft);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+}
+#root:has([data-page=admin]) .adm td {
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--adm-rule);
+  vertical-align: middle;
+}
+#root:has([data-page=admin]) .adm tbody tr:last-child td { border-bottom: 0; }
+#root:has([data-page=admin]) .adm tbody tr:hover td { background: #f8f2e5; }
+#root:has([data-page=admin]) .adm tr[data-dirty] td { background: #fcf3d9; }
+#root:has([data-page=admin]) .adm tr[data-dirty] td:first-child { box-shadow: inset 3px 0 var(--adm-amber); }
+#root:has([data-page=admin]) .adm tr[data-hidden] .adm-names,
+#root:has([data-page=admin]) .adm tr[data-hidden] .adm-ident { opacity: .55; }
+
+#root:has([data-page=admin]) .adm .adm-sheet input.adm-ident[aria-label] {
+  width: 100%;
+  max-width: 260px;
+  min-height: 30px;
+  box-sizing: border-box;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--adm-ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+#root:has([data-page=admin]) .adm .adm-sheet input.adm-ident[aria-label]:hover { border-color: var(--adm-rule-strong); background: #fff; }
+#root:has([data-page=admin]) .adm .adm-sheet input.adm-ident[aria-label]:focus { border-color: var(--adm-rule-strong); background: #fff; }
+#root:has([data-page=admin]) .adm-names { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 8px; font-size: 13px; color: var(--adm-soft); }
+#root:has([data-page=admin]) .adm-name b { margin-right: 4px; font-size: 11px; font-weight: 600; color: var(--adm-faint); }
+#root:has([data-page=admin]) .adm-name--none { color: var(--adm-faint); }
+#root:has([data-page=admin]) .adm .adm-map-select { width: 100%; max-width: 240px; }
+#root:has([data-page=admin]) .adm-mapid { margin: 2px 2px 0; font: 11px ui-monospace, Menlo, Consolas, monospace; color: var(--adm-faint); }
+
+#root:has([data-page=admin]) .adm .adm-thumb {
+  display: block;
+  width: 72px;
+  height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 4px;
+  background: #e6ece9;
+  cursor: pointer;
+}
+#root:has([data-page=admin]) .adm .adm-thumb:hover { border-color: var(--adm-red); }
+#root:has([data-page=admin]) .adm .adm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#root:has([data-page=admin]) .adm .adm-thumb span { display: grid; place-items: center; height: 100%; font-size: 12px; color: var(--adm-soft); }
+
+/* Audio cell (AudioCell.jsx, AudioPlayer.jsx). */
+#root:has([data-page=admin]) .adm .adm-sheet td:nth-child(5) > button {
+  display: block;
+  min-width: 110px;
+  min-height: 34px;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px dashed var(--adm-rule-strong);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--adm-soft);
+  font-size: 13px;
+  text-align: left;
+  filter: none;
+}
+#root:has([data-page=admin]) .adm .adm-sheet td:nth-child(5) > button:hover { border-color: var(--adm-red); color: var(--adm-red); }
+#root:has([data-page=admin]) .adm .adm-sheet td:nth-child(5) p { margin: 0; }
+#root:has([data-page=admin]) .adm .adm-sheet td:nth-child(5) h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--adm-ink); text-align: left; }
+#root:has([data-page=admin]) .adm .adm-sheet td:nth-child(5) audio { display: block; width: 220px; height: 30px; }
+
+/* Shown on the map: a switch. */
+#root:has([data-page=admin]) .adm-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; color: var(--adm-ink); }
+#root:has([data-page=admin]) .adm-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#root:has([data-page=admin]) .adm-switch-track {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #cdc2ab;
+  transition: background-color 120ms ease;
+}
+#root:has([data-page=admin]) .adm-switch-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+  transition: transform 120ms ease;
+}
+#root:has([data-page=admin]) .adm-switch input:checked + .adm-switch-track { background: var(--adm-green); }
+#root:has([data-page=admin]) .adm-switch input:checked + .adm-switch-track::after { transform: translateX(16px); }
+#root:has([data-page=admin]) .adm-switch input:focus-visible + .adm-switch-track { outline: 2px solid var(--adm-red); outline-offset: 2px; }
+
+#root:has([data-page=admin]) .adm-status { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+#root:has([data-page=admin]) .adm-status--dirty { background: #f3dfa8; color: #5f440c; }
+#root:has([data-page=admin]) .adm-status--new { background: #dfe7d2; color: #33481f; }
+#root:has([data-page=admin]) .adm-status--saved { color: var(--adm-faint); padding-left: 0; }
+#root:has([data-page=admin]) .adm-row-actions { display: flex; gap: 6px; flex-wrap: nowrap; }
+
+#root:has([data-page=admin]) .adm-empty { padding: 40px 16px; text-align: center; color: var(--adm-soft); }
+#root:has([data-page=admin]) .adm-empty .adm-btn { margin-top: 12px; }
+
+/* ---------- Text editor (LanguagePanel) ---------- */
+#root:has([data-page=admin]) .adm-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(43, 38, 32, .5);
+}
+#root:has([data-page=admin]) .adm-panel-backdrop > .adm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 1100px;
+  max-height: 90vh;
+  box-sizing: border-box;
+  padding: 22px 26px;
+  overflow: auto;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 10px;
+  background: var(--adm-sheet);
+  color: var(--adm-ink);
+  box-shadow: 0 10px 30px rgba(43, 38, 32, .3);
+}
+#root:has([data-page=admin]) .adm-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--adm-rule-strong); }
+#root:has([data-page=admin]) .adm .adm-panel-head h2 { margin: 4px 0 0; font: 400 28px/1.1 "Admin Fell", Georgia, serif; color: #4a3529; }
+#root:has([data-page=admin]) .adm-panel-head p:not(.adm-kicker) { margin: 4px 0 0; font: 11px ui-monospace, Menlo, Consolas, monospace; color: var(--adm-faint); }
+#root:has([data-page=admin]) .adm-tabs { display: flex; gap: 6px; }
+#root:has([data-page=admin]) .adm-field { display: flex; flex-direction: column; gap: 4px; }
+#root:has([data-page=admin]) .adm-field > span,
+#root:has([data-page=admin]) .adm .adm-panel h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--adm-soft); }
+#root:has([data-page=admin]) .adm .adm-panel-backdrop .adm-field input,
+#root:has([data-page=admin]) .adm .adm-panel-backdrop .adm-field textarea {
+  max-width: none;
+  padding: 8px 10px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 15px;
+  line-height: 1.5;
+}
+#root:has([data-page=admin]) .adm .adm-panel-backdrop .adm-field input { max-width: 420px; }
+#root:has([data-page=admin]) .adm .adm-panel-backdrop .adm-field textarea { min-height: 160px; resize: vertical; }
+#root:has([data-page=admin]) .adm .adm-panel button[class*='bg-blue'] {
+  min-height: 34px;
+  margin-top: 10px;
+  padding: 6px 14px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 14px;
+  font-weight: 500;
+  filter: none;
+}
+#root:has([data-page=admin]) .adm .adm-panel button[class*='bg-blue']:hover { background: #f3ecdc; border-color: #9c8a63; }
+#root:has([data-page=admin]) .adm-panel-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 12px; border-top: 1px solid var(--adm-rule); }
+
+@media (max-width: 800px) {
+  #root:has([data-page=admin]) .adm { width: calc(100% - 24px); }
+  #root:has([data-page=admin]) .adm-sort { margin-left: 0; }
+}
+
+/* ---------- Sign-in (AdminLogin.jsx) and the signed-in name ---------- */
+#root:has([data-page=admin]) .adm-user { color: var(--adm-soft); font-size: 14px; }
+#root:has([data-page=admin]) .adm-user b { color: var(--adm-ink); font-weight: 600; }
+#root:has([data-page=admin]) .adm-login-wrap { display: flex; justify-content: center; padding: 48px 0; }
+#root:has([data-page=admin]) .adm-login {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 380px;
+  box-sizing: border-box;
+  padding: 28px 30px 30px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 10px;
+  background: var(--adm-sheet);
+  box-shadow: 0 2px 10px rgba(43, 38, 32, .08);
+}
+#root:has([data-page=admin]) .adm .adm-login .adm-title { margin-bottom: 6px; }
+#root:has([data-page=admin]) .adm .adm-login .adm-field input[autocomplete] {
+  width: 100%;
+  max-width: none;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 15px;
+}
+#root:has([data-page=admin]) .adm .adm-login .adm-field input[autocomplete]:disabled { background: #f1ede5; color: var(--adm-faint); }
+#root:has([data-page=admin]) .adm-login-message { margin: 0; padding: 8px 10px; border-radius: 6px; background: #f7e7e0; color: #7a3420; font-size: 14px; }
+#root:has([data-page=admin]) .adm-login-message--locked { background: #f3dfa8; color: #5f440c; }
+#root:has([data-page=admin]) .adm .adm-login .adm-btn { min-height: 40px; font-size: 15px; }
+
+/* ---------- Islands / Credits switch and the Credits tab (AdminCredits.jsx, Dec 8) ---------- */
+#root:has([data-page=admin]) .adm-views { display: flex; gap: 6px; margin-top: 10px; }
+#root:has([data-page=admin]) .adm-cr { max-width: 1080px; }
+#root:has([data-page=admin]) .adm-cr-bar { position: sticky; top: 0; z-index: 3; justify-content: space-between; margin: 0 0 12px; padding: 10px 0; background: var(--adm-paper); border-bottom: 1px solid var(--adm-rule); }
+#root:has([data-page=admin]) .adm-cr-bar .adm-count { margin: 0; }
+#root:has([data-page=admin]) .adm-cr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#root:has([data-page=admin]) .adm .adm-cr-actions a.adm-btn { text-decoration: none; }
+#root:has([data-page=admin]) .adm-cr-message { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--adm-green); background: var(--adm-sheet); font-size: 14px; }
+#root:has([data-page=admin]) .adm-cr-conflict { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--adm-amber); border-radius: 8px; background: #fbf3df; font-size: 14px; }
+#root:has([data-page=admin]) .adm-cr-conflict p { margin: 0 0 10px; }
+#root:has([data-page=admin]) .adm-cr-conflict div { display: flex; gap: 8px; flex-wrap: wrap; }
+#root:has([data-page=admin]) .adm-cr-hint { margin: 0 0 14px; color: var(--adm-soft); font-size: 13px; max-width: 70ch; }
+#root:has([data-page=admin]) .adm-cr-card { margin: 0 0 14px; padding: 14px 16px 16px; background: var(--adm-sheet); border: 1px solid var(--adm-rule-strong); border-radius: 8px; }
+#root:has([data-page=admin]) .adm-cr-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--adm-rule); }
+#root:has([data-page=admin]) .adm .adm-cr-card-head h2 { margin: 0; font-size: 17px; font-weight: 600; }
+#root:has([data-page=admin]) .adm-cr-num { display: inline-block; min-width: 2.2em; color: var(--adm-red); font-variant-numeric: tabular-nums; }
+#root:has([data-page=admin]) .adm-cr-pair { display: grid; grid-template-columns: 180px 1fr 1fr; gap: 6px 12px; align-items: start; margin: 0 0 10px; }
+#root:has([data-page=admin]) .adm-cr-label { padding-top: 7px; color: var(--adm-soft); font-size: 13px; font-weight: 600; }
+#root:has([data-page=admin]) .adm-cr-box { position: relative; display: block; }
+#root:has([data-page=admin]) .adm .adm-cr-box > span { position: absolute; top: 8px; left: 9px; color: var(--adm-faint); font-size: 11px; font-weight: 700; letter-spacing: .05em; pointer-events: none; }
+#root:has([data-page=admin]) .adm .adm-cr :is(input, textarea) { box-sizing: border-box; width: 100%; max-width: none; min-height: 34px; margin: 0; padding: 6px 9px; border: 1px solid var(--adm-rule-strong); border-radius: 6px; background: #fff; color: var(--adm-ink); font: inherit; font-size: 14px; }
+#root:has([data-page=admin]) .adm .adm-cr .adm-cr-box > :is(input, textarea) { padding-left: 34px !important; }
+#root:has([data-page=admin]) .adm .adm-cr textarea { resize: vertical; }
+#root:has([data-page=admin]) .adm .adm-cr table.adm-cr-people { min-width: 0; margin: 4px 0 8px; }
+#root:has([data-page=admin]) .adm .adm-cr-people th { padding: 4px 6px; color: var(--adm-soft); font-size: 12px; font-weight: 600; text-align: left; border: 0; background: none; }
+#root:has([data-page=admin]) .adm .adm-cr-people td { padding: 3px 6px 3px 0; border: 0; background: none; }
+#root:has([data-page=admin]) .adm .adm-cr-people td:nth-child(3) input { font-weight: 600; }
+#root:has([data-page=admin]) .adm-cr-row-actions { white-space: nowrap; width: 1%; }
+#root:has([data-page=admin]) .adm-cr-row-actions .adm-btn + .adm-btn { margin-left: 4px; }
+#root:has([data-page=admin]) .adm-cr-card > .adm-btn { margin-bottom: 12px; }
+#root:has([data-page=admin]) .adm-cr > .adm-btn { margin: 0 0 18px; }
+#root:has([data-page=admin]) .adm-cr-gull { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; }
+#root:has([data-page=admin]) .adm-cr-gull .adm-btn { margin-top: 2px; }
+@media (max-width: 760px) {
+  #root:has([data-page=admin]) .adm-cr-pair { grid-template-columns: 1fr; }
+  #root:has([data-page=admin]) .adm-cr-label { padding-top: 0; }
+}

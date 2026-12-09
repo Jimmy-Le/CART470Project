@@ -1,11 +1,14 @@
 async function startCredits() {
-const data = await Credits.load(new URLSearchParams(location.search).has('preview'));
+const lang = Credits.language();
+const data = await Credits.load(lang);
+document.documentElement.lang = lang;
 const creditGroups = data.sections;
 const fields = {
   skip: '.skip', eyebrow: '.hero .eyebrow', title: '.hero h1', intro: '.intro',
   follow: '.follow-text', endingLabel: '.ending .eyebrow', endingTitle: '.ending h2 span',
   endingEm: '.ending em', thanks: '.ending > p:not(.eyebrow)', back: '#return-link',
-  footerLeft: 'footer span:first-child', footerRight: 'footer span:last-child'
+  footerLeft: 'footer span:first-child', footerRight: 'footer span:last-child',
+  backToMap: '.back-to-map'
 };
 document.title = data.page.pageTitle.text;
 for (const [key, selector] of Object.entries(fields)) {
@@ -31,8 +34,8 @@ creditGroups.forEach((group,index) => {
     entry.append(role,name); content.append(entry);
   });
   if(group.note.text){const note=document.createElement('p');note.className='caption';Credits.paint(note,group.note);content.append(note);}
-  if(index === creditGroups.length - 1){
-    const gull=document.createElement('button');gull.className='gull';gull.setAttribute('aria-label','Say hello to Steven Gull');
+  if(index === creditGroups.length - 1 && data.gullLines.length){
+    const gull=document.createElement('button');gull.className='gull';gull.setAttribute('aria-label',data.page.gull.text);
     gull.innerHTML='<svg viewBox="0 0 100 70" aria-hidden="true"><path d="m38 49-2 15m13-15 1 14" stroke="#ae744b" stroke-width="2"/><path d="M15 30Q40 53 63 34Q57 13 72 15Q89 14 82 30Q86 48 62 52Q33 60 15 30Z" fill="#fcfbf3" stroke="#697771" stroke-width="1.5"/><path d="M28 38Q40 40 60 36Q52 54 28 38Z" fill="#bcc7c0"/><path d="m82 23 14 5-14 3" fill="#bd894d"/><circle cx="76" cy="22" r="1.8" fill="#293e3c"/></svg>';
     const scene=document.createElement('div');scene.className='gull-scene';
     const bubble=document.createElement('div');bubble.id='gull-note';bubble.setAttribute('role','status');bubble.setAttribute('aria-live','polite');
@@ -167,8 +170,20 @@ update();animationId=requestAnimationFrame(animate);
 
 if ('ResizeObserver' in window) new ResizeObserver(schedule).observe(document.querySelector('main'));
 }
+// No list from the server: say so clearly instead of showing an old one
+// (there is no file to fall back on, Dec 8).
 startCredits().catch(error => {
-  const message = document.createElement('p');
-  message.textContent = 'Could not load the credits. ' + error.message;
-  document.querySelector('#credits').append(message);
+  console.error('Credits:', error);
+  const ui = Credits.UI[Credits.language()];
+  document.querySelector('.scroll-link')?.setAttribute('hidden', '');
+  document.querySelector('.ending')?.setAttribute('hidden', '');
+  const notice = document.createElement('div');
+  notice.className = 'load-failed';
+  notice.setAttribute('role', 'alert');
+  const title = document.createElement('p'); title.className = 'load-failed-title'; title.textContent = ui.failTitle;
+  const body = document.createElement('p'); body.textContent = ui.failBody;
+  const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = ui.retry;
+  retry.addEventListener('click', () => location.reload());
+  notice.append(title, body, retry);
+  document.querySelector('.hero').append(notice);
 });

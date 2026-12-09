@@ -69,6 +69,9 @@ FOOT = {  # symbol extents in symbol units (x0, y0, x1, y1), scaled by size/10
     'fort4': (-5.7, -10.1, 5.7, .1), 'stonefort': (-6.4, -7.7, 6.4, .1), 'millruin': (-5.7, -2.5, 5.9, 1.5),
     'biosphere': (-5.7, -9.1, 5.7, .1), 'stadium': (-6.1, -10.3, 6.1, .1), 'arsenal': (-6.3, -7.5, 6.6, .1),
     'ramezay': (-6.3, -7.3, 5.9, .1),
+    # Added Dec 7: present-day landmarks and the town vignettes.
+    'habitat': (-6, -5.8, 5.6, .1), 'clocktower': (-2.4, -10.3, 2.4, .1), 'airport': (-6.4, -8.8, 6.4, .8),
+    'skyline': (-7.1, -12.7, 7.1, .1), 'rowhouses': (-6.2, -4.4, 6.2, .1), 'suburb': (-6.2, -5.4, 6.2, .1),
 }
 MARGIN = 1.0
 
@@ -101,8 +104,14 @@ def name_spots(name, sym, size, x, y):
             yield 'up-right', x + x1 * k + .9 + gap, y + (y0 + y1) * k / 2 + dy
             yield 'up-left', x + x0 * k - .9 - gap, y + (y0 + y1) * k / 2 + dy
 
+# Each taken shape keeps the eras it is drawn in: marks of different eras
+# never show together, so they may overlap. Original: every mark blocked
+# every other.
 taken = []
-def free(g): return not blocked.intersects(g) and not any(g.intersects(t) for t in taken)
+ALL_ERAS = ('1535', 'nf', 'today')
+current_eras = set(ALL_ERAS)
+def free(g): return not blocked.intersects(g) and not any(
+    g.intersects(t) for t, eras in taken if eras & current_eras)
 
 _inner_water = {}
 def in_water(geom, margin=.6):
@@ -127,6 +136,9 @@ def place(mark):
             fp = footprint(mark['symbol'], mark['size'], x, y)
             # margin: distance kept from the coast (narrow islands may use less).
             if not on_land(fp, mark.get('margin', MARGIN)) or not free(fp.buffer(.5)): continue
+            # A town vignette has no name.
+            if not mark.get('name'):
+                best = (r, x, y, 'none', x, y, fp, fp); break
             if 'name_points' in mark:
                 nb = fixed_name(mark)
                 if (on_land(nb, .6) or in_water(nb)) and free(nb) and not nb.intersects(fp.buffer(.5)):
@@ -151,6 +163,12 @@ MARKS = [
   {"id": "pointe-du-moulin", "symbol": "windmill", "size": 6, "at": [-73.85826, 45.36631], "name": "Pointe-du-Moulin", "name_points": [[-73.84886, 45.36373], [-73.84068, 45.36316], [-73.8325, 45.36373]]},
   {"id": "hochelaga", "symbol": "village", "size": 7, "at": [-73.577, 45.5045], "name": "Hochelaga"},
   {"id": "fort-montagne", "symbol": "towers", "size": 6.5, "at": [-73.58573, 45.49392], "name": "Fort de la Montagne"},
+  # Fort Senneville: placed by hand on its real point (Dec 7). The drawing (and
+  # the New France stonefort) covers the point and may touch the shore, so the
+  # usual one-unit margin is dropped: base at [-73.9715, 45.42569] in
+  # data/mapOrnaments.js. A rerun puts it 0.3 km inland again; keep the hand spot.
+  # Landmarks still drawn away from their point (the other shore buildings)
+  # carry a "site" in data/mapOrnaments.js: a circle on the real point.
   {"id": "senneville", "symbol": "ruin", "size": 6.5, "at": [-73.97428, 45.42586], "name": "Fort Senneville"},
   {"id": "sault-au-recollet", "symbol": "watermill", "size": 6.5, "at": [-73.66111, 45.57488], "name": "Sault-au-Récollet"},
   {"id": "pointe-claire", "symbol": "windmill", "size": 6, "at": [-73.82559, 45.42509], "name": "Moulin de Pointe-Claire"},
@@ -158,25 +176,57 @@ MARKS = [
   {"id": "pointe-aux-trembles", "symbol": "windmill", "size": 6, "at": [-73.49235, 45.6345], "name": "Moulin de Pointe-aux-Trembles"},
   {"id": "le-ber-le-moyne", "symbol": "manor", "size": 6.5, "at": [-73.66636, 45.42999], "name": "Maison Le Ber-Le Moyne"},
   {"id": "ramezay", "symbol": "ramezay", "size": 6, "at": [-73.55317, 45.50876], "name": "Château Ramezay"},
-  {"id": "biosphere", "symbol": "biosphere", "size": 4.5, "at": [-73.53143, 45.51409], "name": "Biosphère", "name_in_water": True, "max_move": 14, "margin": .6, "vertical_name": "only"},
-  {"id": "fort-sainte-helene", "symbol": "arsenal", "size": 4.5, "at": [-73.53597, 45.51985], "name": "Fort de l’Île Sainte-Hélène", "name_in_water": True, "max_move": 14, "margin": .6, "vertical_name": "only"},
+  # Biosphère: placed by hand between the fort and the island's name (the
+  # island name sits at the reference point, see NAME_BESIDE): its drawing at
+  # [-73.53307, 45.51552] and its name, letters closer, at [-73.53643, 45.5173]
+  # in data/mapOrnaments.js. Its fixed name points here keep a rerun in place.
+  # Original: "at": [-73.53143, 45.51409], name placed by the script.
+  {"id": "biosphere", "symbol": "biosphere", "size": 4.5, "at": [-73.53307, 45.51552], "name": "Biosphère",
+   "name_points": [[-73.53643, 45.51512], [-73.53678, 45.5173], [-73.53643, 45.51948]], "max_move": 2, "margin": .5, "vertical_name": "only"},
+  {"id": "fort-sainte-helene", "symbol": "arsenal", "size": 4.5, "at": [-73.53597, 45.51985], "name": "Fort de l’Île Sainte-Hélène",
+   # Fixed in the channel south of the Jacques-Cartier bridge: this script does
+   # not know the bridges, and its own spot ran across it. Original: name_in_water.
+   "name_points": [[-73.54093, 45.5023], [-73.54128, 45.5114], [-73.54093, 45.5205]], "max_move": 14, "margin": .6, "vertical_name": "only"},
   {"id": "stade-olympique", "symbol": "stadium", "size": 6.5, "at": [-73.55165, 45.5578], "name": "Stade olympique"},
 ]
+# Added Dec 7 (eras: today only). Present-day landmarks (OpenStreetMap /
+# Wikipedia points), then unnamed vignettes standing for built-up areas:
+# downtown towers, rows of plexes, suburban houses.
+MARKS += [
+  {"id": "habitat-67", "symbol": "habitat", "size": 4, "at": [-73.5437, 45.4997], "name": "Habitat 67", "name_in_water": True, "max_move": 16, "margin": .3, "eras": ["today"]},
+  {"id": "tour-horloge", "symbol": "clocktower", "size": 4.5, "at": [-73.5458, 45.5125], "name": "Tour de l’Horloge", "name_in_water": True, "max_move": 10, "margin": .6, "eras": ["today"]},
+  {"id": "aeroport", "symbol": "airport", "size": 6.5, "at": [-73.7408, 45.4706], "name": "Aéroport Montréal-Trudeau", "eras": ["today"]},
+  {"id": "centre-ville", "symbol": "skyline", "size": 9, "at": [-73.5690, 45.5015], "eras": ["today"]},
+  {"id": "plateau", "symbol": "rowhouses", "size": 8, "at": [-73.5800, 45.5260], "eras": ["today"]},
+  {"id": "verdun", "symbol": "rowhouses", "size": 8, "at": [-73.5700, 45.4580], "eras": ["today"]},
+  {"id": "ahuntsic", "symbol": "rowhouses", "size": 8, "at": [-73.6600, 45.5530], "eras": ["today"]},
+  {"id": "laval-des-rapides", "symbol": "rowhouses", "size": 8, "at": [-73.7000, 45.5550], "eras": ["today"]},
+  {"id": "saint-laurent", "symbol": "suburb", "size": 8, "at": [-73.6950, 45.5050], "eras": ["today"]},
+  {"id": "pointe-claire-town", "symbol": "suburb", "size": 8, "at": [-73.8000, 45.4600], "eras": ["today"]},
+  {"id": "pierrefonds", "symbol": "suburb", "size": 8, "at": [-73.8600, 45.4900], "eras": ["today"]},
+  {"id": "montreal-nord", "symbol": "suburb", "size": 8, "at": [-73.6100, 45.6000], "eras": ["today"]},
+  {"id": "chomedey", "symbol": "suburb", "size": 8, "at": [-73.7500, 45.5400], "eras": ["today"]},
+  {"id": "laval-est", "symbol": "suburb", "size": 8, "at": [-73.6500, 45.6250], "eras": ["today"]},
+]
+# Eras of the earlier marks, as in data/mapOrnaments.js.
+EARLIER_ERAS = {'hochelaga': ['1535'], 'fort-montagne': ['today'], 'senneville': ['today'],
+  'sault-au-recollet': ['nf'], 'biosphere': ['today'], 'fort-sainte-helene': ['today'], 'stade-olympique': ['today']}
 marks = MARKS
 out = []
 for m in marks:
+    current_eras = set(m.get('eras') or EARLIER_ERAS.get(m['id'], ['nf', 'today']))
     res = place(m)
     if not res:
         print('NO SPOT', m['id']); out.append(None); continue
     r, x, y, side, cx, cy, fp, nb = res
-    taken += [fp.buffer(1), nb.buffer(.6)]
+    taken += [(fp.buffer(1), current_eras), (nb.buffer(.6), current_eras)]
     lon, lat = INV(x, y); nlon, nlat = INV(cx, cy)
     print(f"{m['id']:22s} moved {r:4.1f} units  name {side:5s}")
-    out.append(dict(id=m['id'], side=side, at=[round(lon, 5), round(lat, 5)], name=m['name'], nameAt=[round(nlon, 5), round(nlat, 5)],
+    out.append(dict(id=m['id'], side=side, at=[round(lon, 5), round(lat, 5)], name=m.get('name'), nameAt=[round(nlon, 5), round(nlat, 5)],
                     box=list(fp.bounds), nameBox=list(nb.bounds)))
 print()
 for m, p in zip(marks, out):
     if p: print(f"  {{ id: '{m['id']}', symbol: '{m['symbol']}', at: [{p['at'][0]},{p['at'][1]}], size: {m['size']} }},")
 print()
 for p in out:
-    if p: print(f"    ['{p['name']}', [{p['nameAt'][0]},{p['nameAt'][1]}]]," + ("  // up" if p['side'].startswith('up') else ""))
+    if p and p['name']: print(f"    ['{p['name']}', [{p['nameAt'][0]},{p['nameAt'][1]}]]," + ("  // up" if p['side'].startswith('up') else ""))

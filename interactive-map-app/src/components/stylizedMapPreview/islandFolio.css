@@ -291,6 +291,8 @@
   color: var(--folio-ink);
 }
 .smp-folio-copy { margin: 0 0 30px; }
+/* The photograph and the folded chart, between the lead and the story. */
+.smp-folio-plates { margin: 4px 0 30px; }
 .smp-folio-copy::after { content: ""; display: block; clear: both; }
 .smp-folio-copy p { margin: 0; text-wrap: pretty; }
 .smp-folio-copy p + p { text-indent: 1.4em; }
@@ -493,10 +495,19 @@
 .smp-engraved-hair { fill: none; stroke: #4b4338; stroke-width: .7; opacity: .7; }
 
 /* ---------- "Voir les liens" ribbon, under the map ---------- */
-/* Same ribbon as the original "Explorer l'île" (.smp-explore). With the
-   folio open it moves to the middle of the map's visible part. */
+/* Same ribbon as the original "Explorer l'île" (.smp-explore). It stays
+   under the island when the folio opens: the camera does not move for the
+   folio, so the island stays in the middle of the screen. */
 .smp-links-ribbon { min-width: 250px; }
-.smp-reading .smp-links-ribbon { left: calc((100% - var(--folio-width)) / 2); }
+/* The Roman count, a little smaller, like the dial's I to V. */
+.smp-links-ribbon .smp-ribbon-count { font-size: .84em; letter-spacing: .06em; }
+/* Just under the selected island, the same place for every island: the
+   camera frames an island in the middle 62% of the screen (useMapCamera's
+   focusIsland), so it ends at 81% of the height at most. Original: bottom: 6%. */
+/* Nudged down and a little left of the island's middle (Dec 7). */
+.smp-links-ribbon { bottom: auto; top: calc(81% + 26px); left: calc(50% - 56px); }
+/* Original: .smp-reading .smp-links-ribbon { left: calc((100% - var(--folio-width)) / 2); },
+   which moved it off the island when the folio opened. */
 
 /* ---------- Liens card (IslandLinksCard.jsx) ---------- */
 .smp-links-card {
@@ -585,24 +596,62 @@
 }
 .smp-links-card-leader::before { content: ". . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . ."; }
 .smp-links-card-target { font: italic 16px/1.2 "Folio Garamond", Georgia, serif; color: #6b5b48; text-align: right; }
-.smp-links-card-row:hover .smp-links-card-name { color: #884d37; }
+/* Set like a printed key (Dec 7): targets in red-brown italic, like a
+   cross-reference in a book, underlined on hover; the chosen link starred
+   (the map's "Détail" star) and inked red on a faint wash. No arrows, no
+   form-like boxes. Original: only the name turned red on hover. */
+.smp-links-card li { position: relative; }
+.smp-links-card-row:not(:disabled) .smp-links-card-target { color: #884d37; }
+.smp-links-card-row:not(:disabled):hover .smp-links-card-name { color: #884d37; }
+.smp-links-card-row:not(:disabled):hover .smp-links-card-target {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.smp-links-card-row:not(:disabled):hover .smp-links-card-leader { opacity: .7; }
 .smp-links-card-row:disabled { cursor: default; }
-.smp-links-card-row:disabled:hover .smp-links-card-name { color: inherit; }
+.smp-links-card-row:disabled .smp-links-card-target { color: #8a7a66; }
+.smp-links-card li[data-active] { background: rgba(136, 77, 55, .05); }
 .smp-links-card li[data-active] .smp-links-card-name,
 .smp-links-card li[data-active] .smp-links-card-target { color: #a25940; }
+.smp-links-card-star {
+  position: absolute;
+  left: -17px;
+  top: 21px;
+  width: 11px;
+  height: 11px;
+  fill: #a25940;
+}
+.smp-links-card-hint { margin: 2px 0 0; font: italic 14px/1.4 "Folio Garamond", Georgia, serif !important; color: #7a6a56; }
 .smp-links-card-text { margin: 2px 0 4px; font-size: 16px; line-height: 1.5; }
-.smp-links-card-visit, .smp-links-card-back {
-  min-height: 44px;
+/* "Aller à ...": a line in italic red-brown after the link's text, like a
+   "see page" note; underlined on hover. */
+.smp-links-card .smp-links-card-visit {
+  display: block;
+  min-height: 32px;
+  margin: 0 0 6px;
+  padding: 0;
   font-style: italic !important;
   color: #884d37 !important;
 }
-.smp-links-card-back {
+.smp-links-card .smp-links-card-visit:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+/* "Retour à l'île": a small box in the card's own engraved frame (the
+   EngravedFrame inside the button). Before: the map's ribbon. */
+.smp-links-card .smp-links-card-back {
+  position: relative;
+  isolation: isolate;
   display: block;
-  margin: 10px auto 0;
-  padding: 0 4px;
+  min-height: 42px;
+  margin: 14px auto 0;
+  padding: 4px 26px 5px;
+  font: italic 16px "Folio Garamond", Georgia, serif;
+  letter-spacing: .02em;
+  color: #884d37;
+  transition: filter 200ms ease;
 }
+.smp-links-card .smp-links-card-back:hover { filter: drop-shadow(0 1px 2px rgba(60, 46, 28, .28)); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .smp-links-card button:focus-visible { outline: 2px dotted #704e37; outline-offset: 2px; }
-.smp-links-card-visit:hover, .smp-links-card-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+
 
 
 /* ---------- One-page folio: parts and bookmarks (IslandFolio.jsx) ---------- */
@@ -727,8 +776,12 @@
   z-index: 1;
   margin: 0 10px 0 14px;
   transform: rotate(1.1deg);
-  transition: margin 560ms cubic-bezier(.3, .7, .2, 1);
+  transition: margin 560ms cubic-bezier(.3, .7, .2, 1), transform 560ms cubic-bezier(.3, .7, .2, 1);
 }
+/* Opened out, the sheet lies straight: a rotated sheet is drawn as one
+   rotated bitmap, which blurs the chart's fine lines. Folded, it keeps its
+   slight tilt. Original: rotate(1.1deg) in both states. */
+.smp-chart-sheet[data-open] { transform: none; }
 .smp-chart-sheet[data-under-photo] { margin-top: -38px; }
 .smp-chart-sheet[data-under-photo][data-open] { margin-top: -18px; }
 .smp-folio .smp-chart-sheet-paper {

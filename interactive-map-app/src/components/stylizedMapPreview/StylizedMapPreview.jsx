@@ -11,6 +11,7 @@
 
 import {
   memo,
+  useCallback,
   useId,
   useEffect,
   useLayoutEffect,
@@ -30,7 +31,41 @@ import StylizedWaterLayer from "./StylizedWaterLayer.jsx";
 import WatercolorShorelines from "./WatercolorShorelines.jsx";
 import LandOrnamentLayer from "./LandOrnamentLayer.jsx";
 import RiverNames from "./RiverNames.jsx";
-import MapOrnamentLayer from "./MapOrnamentLayer.jsx";
+import MapOrnamentLayer, { ornamentObstacles } from "./MapOrnamentLayer.jsx";
+// Landmark drawings and names that island names keep clear of, built once
+// per projection (the same list each render, so the labels' memo holds).
+const obstacleCache = new WeakMap();
+// A count in Roman numerals, as on the dial (I to V) and the plates (Pl. I).
+function toRoman(n) {
+  let out = "";
+  for (const [value, letters] of [
+    [1000, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ]) {
+    while (n >= value) {
+      out += letters;
+      n -= value;
+    }
+  }
+  return out;
+}
+const NO_OBSTACLES = [];
+function obstaclesFor(project) {
+  if (!obstacleCache.has(project))
+    obstacleCache.set(project, ornamentObstacles(project));
+  return obstacleCache.get(project);
+}
 import IslandDecorLayer from "./IslandDecorLayer.jsx";
 import { DEFAULT_ERA } from "./eras.js";
 import { ChartMargins } from "./ChartMarginalia.jsx";
@@ -125,9 +160,29 @@ export default function StylizedMapPreview({
 
   // Store connection data returned by findIslandConnections.js
   const [connections, setConnections] = useState([]);
-  // Language of the connections drawn on the map: the folio's language, so
-  // the lines match the links being read. Original: always lang ("FR").
-  const [linkLang, setLinkLang] = useState(lang);
+  // The interface language ("FR" or "EN"): switched by the cartouche on the
+  // dial (ChartMarginalia.jsx) or the folio's FR / EN buttons, and kept in
+  // this browser. The map's words, the folio, the Liens card and the
+  // connections drawn all follow it.
+  // Before Dec 7: linkLang, the folio's language, for the connections only.
+  // Original: always lang ("FR").
+  const [uiLang, setUiLangState] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem("atlas-lang");
+      if (saved === "FR" || saved === "EN") return saved;
+    } catch {
+      /* storage unavailable */
+    }
+    return lang === "EN" ? "EN" : "FR";
+  });
+  const setUiLang = useCallback((code) => {
+    setUiLangState(code);
+    try {
+      window.localStorage.setItem("atlas-lang", code);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
   // Liens view: the camera shows the selected island with its linked
   // islands, and a card lists the links. activeID: the highlighted link.
   const [linksView, setLinksView] = useState({ open: false, activeID: null });
@@ -149,7 +204,7 @@ export default function StylizedMapPreview({
         const result = await findIslandConnections(
           selectedId,
           databaseIslands,
-          linkLang,
+          uiLang,
         );
 
         if (!cancelled) {
@@ -168,7 +223,7 @@ export default function StylizedMapPreview({
     return () => {
       cancelled = true;
     };
-  }, [selectedId, databaseIslands, loading, linkLang]);
+  }, [selectedId, databaseIslands, loading, uiLang]);
   // Choosing another island (or none) leaves the Liens view.
   useEffect(() => {
     setLinksView({ open: false, activeID: null });
@@ -233,6 +288,21 @@ export default function StylizedMapPreview({
       labelLayerRef.current?.updateCameraScale(zoom, navigation.focusZoom);
     },
   });
+  // The compass's Crédits link asks for the opening view before the map
+  // folds into the credits page's boat (ChartMarginalia.jsx, Dec 8).
+  const homeRef = useRef(null);
+  useEffect(() => {
+    homeRef.current = () => {
+      setFolioState("closed");
+      setLinksView({ open: false, activeID: null });
+      navigation.resetCamera();
+    };
+  });
+  useEffect(() => {
+    const home = () => homeRef.current?.();
+    window.addEventListener("smp:home", home);
+    return () => window.removeEventListener("smp:home", home);
+  }, []);
   const { camera, svgRef, cameraRef, phase, arrival, focusZoom } = navigation;
   // A null camera only follows a return to the overview (click on open
   // water) or the first load, so bring the cartouche back once it settles.
@@ -495,6 +565,11 @@ export default function StylizedMapPreview({
   // What the drawings and names follow (see `leaving`).
   const ornamentZoom = leaving ? Math.min(zoom, leaving.zoom) : zoom;
   const ornamentSelected = leaving ? leaving.id : selectedId;
+  // What island names move away from (IslandLabelLayer): the landmarks and
+  // their names, drawn only with the textured map.
+  const labelObstacles = texturedWater
+    ? obstaclesFor(geometry.project)
+    : NO_OBSTACLES;
   // Centre and half-size of the settled view in map units: drawings appear in
   // a wave from here (revealWave.js). The chart is fitted inside the SVG box,
   // so a wide screen shows more of it left and right (and a tall one above
@@ -529,7 +604,7 @@ export default function StylizedMapPreview({
     ? [...map.records, ...extraIslands.clickable, ...extraIslands.inert]
     : [];
   const recordFor = (id) => islandRecords.find((record) => record.id === id);
-  const selectedLinks = linksOf(selectedRecord, linkLang, databaseIslands);
+  const selectedLinks = linksOf(selectedRecord, uiLang, databaseIslands);
   // Links whose line can be drawn: the target island is on this map.
   const drawableLinks = selectedLinks.filter(
     (link) => link.onMap && recordFor(link.targetMapID),
@@ -597,7 +672,10 @@ export default function StylizedMapPreview({
           closeFolio();
         }
       }}
-      className={`smp-map ${folioOpen ? "smp-reading" : ""} ${linksView.open ? "smp-linking" : ""} ${presentationOnly ? "smp-map--presentation" : ""} ${className}`}
+      // smp-moving: the camera is leaving or flying to an island; the island
+      // woods fade out for it (mapOrnaments.css), as redrawing ~1,600 trees
+      // every frame made switching islands stutter (Dec 7).
+      className={`smp-map ${phase === "sinking" || phase === "hidden" ? "smp-moving" : ""} ${folioOpen ? "smp-reading" : ""} ${linksView.open ? "smp-linking" : ""} ${presentationOnly ? "smp-map--presentation" : ""} ${className}`}
     >
       <svg
         ref={svgRef}
@@ -716,16 +794,16 @@ export default function StylizedMapPreview({
           )}
           {/* Original: islands={map.records}, which left out the extra islands, so
               a connection to one of them was never drawn. */}
-          <IslandConnectionLayer
-            connections={connections}
-            islands={clickableIslands}
-            activeConnectionID={linksView.open ? linksView.activeID : null}
-            onSelect={
-              linksView.open
-                ? (id) => setLinksView({ open: true, activeID: id })
-                : null
-            }
-          />
+          {/* Drawn in the Liens view only: while an island is previewed, the
+              "Voir les liens" ribbon leads to them. Original: always drawn. */}
+          {linksView.open && (
+            <IslandConnectionLayer
+              connections={connections}
+              islands={clickableIslands}
+              activeConnectionID={linksView.activeID}
+              onSelect={(id) => setLinksView({ open: true, activeID: id })}
+            />
+          )}
 
           {/* Decorative woods and reeds on every island (generateIslandDecor.mjs). */}
           {texturedWater && (
@@ -779,6 +857,23 @@ export default function StylizedMapPreview({
                 ? drawableLinks.map((link) => link.targetMapID).join("|")
                 : ""
             }
+            // ...and only they (with the island itself) are named there.
+            // Original: every other name stayed too.
+            lang={uiLang}
+            onlyShow={
+              linksView.open
+                ? [
+                    selectedId,
+                    ...drawableLinks.map((link) => link.targetMapID),
+                  ].join("|")
+                : ""
+            }
+            // Names move off the landmarks showing in this era (or, with no
+            // free spot, get a wider halo). Original: no such props.
+            obstacles={labelObstacles}
+            era={era}
+            // Names of islands partly in view follow the view. Original: no view.
+            view={view}
           />
         </g>
       </svg>
@@ -789,9 +884,11 @@ export default function StylizedMapPreview({
           onDetailTier={setDetailTier}
           era={era}
           onEra={setEra}
+          lang={uiLang}
+          onLang={setUiLang}
         />
       )}
-      <MapGuide dismissed={guideDismissed} />
+      <MapGuide dismissed={guideDismissed} lang={uiLang} />
       {/* One ribbon under the map, in the style of the original "Explorer l'île"
           ribbon: show this island's links. With the folio open it sits in the
           middle of the map's visible part. (The folio now opens by itself.) */}
@@ -804,34 +901,42 @@ export default function StylizedMapPreview({
             ref={linksButtonRef}
             className="smp-explore smp-links-ribbon"
             aria-label={
-              (linkLang === "EN" ? "Show links" : "Voir les liens") +
+              (uiLang === "EN" ? "Show links" : "Voir les liens") +
               ` (${drawableLinks.length})`
             }
             onClick={() => showLinks()}
           >
-            {Array.from(
-              (linkLang === "EN" ? "Show links" : "Voir les liens") +
-                ` · ${drawableLinks.length}`,
-              (ch, i) => (
-                <span
-                  key={i}
-                  aria-hidden="true"
-                  style={{
-                    "--delay":
-                      Math.round(200 * Math.abs(Math.sin(i * 17.91))) + "ms",
-                  }}
-                >
-                  {ch}
-                </span>
-              ),
-            )}
+            {/* The count in Roman numerals, set a little smaller (smp-ribbon-count).
+              Original: the count in Arabic figures. */}
+            {(() => {
+              const words =
+                (uiLang === "EN" ? "Show links" : "Voir les liens") + " · ";
+              return Array.from(
+                words + toRoman(drawableLinks.length),
+                (ch, i) => (
+                  <span
+                    key={i}
+                    aria-hidden="true"
+                    className={
+                      i >= words.length ? "smp-ribbon-count" : undefined
+                    }
+                    style={{
+                      "--delay":
+                        Math.round(200 * Math.abs(Math.sin(i * 17.91))) + "ms",
+                    }}
+                  >
+                    {ch}
+                  </span>
+                ),
+              );
+            })()}
           </button>
         )}
       {linksView.open && phase === "visible" && selectedRecord && (
         <IslandLinksCard
           islandName={recordFor(selectedId)?.name ?? ""}
           links={selectedLinks}
-          lang={linkLang}
+          lang={uiLang}
           activeID={linksView.activeID}
           onActivate={(id) => setLinksView({ open: true, activeID: id })}
           onVisit={visitLinked}
@@ -849,7 +954,8 @@ export default function StylizedMapPreview({
             closing={folioState === "closing"}
             onClosed={finishClosing}
             onClose={closeFolio}
-            onLanguageChange={setLinkLang}
+            onLanguageChange={setUiLang}
+            uiLang={uiLang}
             onShowLinks={showLinks}
           />
         </IslandDataContext.Provider>

@@ -1,26 +1,26 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
-import tailwindcss from "@tailwindcss/vite"
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vite";
+import tailwindcss from "@tailwindcss/vite";
 
 const realMapLink = {
-  name: 'real-map-startup-link',
+  name: "map-startup-link",
   configureServer(server) {
-    const printUrls = server.printUrls.bind(server)
+    const printUrls = server.printUrls.bind(server);
     server.printUrls = () => {
-      const urls = server.resolvedUrls
-      if (!urls?.local.length) return printUrls()
+      const urls = server.resolvedUrls;
+      if (!urls?.local.length) return printUrls();
 
-      const original = urls.local
-      const realMap = new URL('real-map', original[0]).href
-      urls.local = [original[0], realMap, ...original.slice(1)]
+      const original = urls.local;
+      const realMap = new URL("map", original[0]).href;
+      urls.local = [original[0], realMap, ...original.slice(1)];
       try {
-        printUrls()
+        printUrls();
       } finally {
-        urls.local = original
+        urls.local = original;
       }
-    }
+    };
   },
-}
+};
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -28,9 +28,9 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": {
-          target: "http://localhost:3001",
-          changeOrigin: true,
-        }
+        target: "http://localhost:3001",
+        changeOrigin: true,
+      },
     },
   },
-})
+});

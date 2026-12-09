@@ -135,7 +135,15 @@ function leaderCrossesIsland(land, skip, a, b) {
 
 let measureContext = null;
 
-function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots, focusZoom, shown = () => true) {
+// obstacles: map-unit boxes [x0, y0, x1, y1] of the landmark drawings and
+// names showing now (MapOrnamentLayer's ornamentObstacles). Names never move
+// for them; a name that covers one is drawn with a wider halo (halo: true).
+// Original: no obstacles.
+// viewRect: the visible map [x0, y0, x1, y1] in map units. An island partly
+// in view whose name's anchor is out of view is named from the point of its
+// visible part nearest the anchor instead (tracked: true), so its name stays
+// on screen and follows the view. Original: names always at their anchor.
+function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots, focusZoom, shown = () => true, obstacles = [], viewRect = null) {
   const { grid } = shoresFor(records);
   const land = landFor(records);
   // Same test as before, but only against edges in the grid cells under the label box.
@@ -157,6 +165,9 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     }
     return false;
   };
+  // Does a name box (label units, centred at x, y) cover an obstacle?
+  const blocked = (x, y, half, hh) => obstacles.some(([x0, y0, x1, y1]) =>
+    x0 * zoom < x + half + 2 && x1 * zoom > x - half - 2 && y0 * zoom < y + hh && y1 * zoom > y - hh);
   const priority = ['montreal', 'jesus', 'bizard', 'sainte-helene'];
   const rank = id => priority.includes(id) ? priority.indexOf(id) : priority.length;
   measureContext ??= document.createElement('canvas').getContext('2d');
@@ -175,7 +186,36 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     ...groups.map(g => ({ x: g.x * zoom + 36, y: g.y * zoom, half: 76 })),
     ...regionNames.map(i => ({ x: i.anchor[0] * zoom + i.dx, y: i.anchor[1] * zoom + i.dy, half: i.half })),
   ];
-  const candidates = records.filter(island => island.anchor && !memberIds.has(island.id) && shown(island.id))
+  // The island with its anchor moved into view, if its anchor is out of view
+  // (see viewRect above). The selected island is framed by the camera.
+  const intoView = island => {
+    if (!viewRect || island.id === selectedId) return island;
+    const [ax, ay] = island.anchor;
+    const half = context.measureText(island.name).width / 2 * (island.inert ? MINOR_SCALE : 1);
+    // Room for the name itself between the anchor and the edge of the view.
+    const mx = (half + 10) / zoom, my = 18 / zoom;
+    const x0 = viewRect[0] + mx, y0 = viewRect[1] + my, x1 = viewRect[2] - mx, y1 = viewRect[3] - my;
+    if (ax >= x0 && ax <= x1 && ay >= y0 && ay <= y1) return island;
+    const { left, right, top, bottom } = island.bounds;
+    const l = Math.max(left, x0), r = Math.min(right, x1), t = Math.max(top, y0), b = Math.min(bottom, y1);
+    if (l >= r || t >= b) return island;
+    const own = land.filter(entry => entry.id === island.id);
+    // The anchor pulled into the view is usually on the island (a large
+    // island such as Montréal): then no search is needed. Otherwise the
+    // visible part is searched on a 14 x 14 grid (was 24 x 24, Dec 7: this
+    // ran at every layout and slowed switching islands).
+    const cx = Math.min(r, Math.max(l, ax)), cy = Math.min(b, Math.max(t, ay));
+    if (islandAt(own, cx, cy) === island.id) return { ...island, anchor: [cx, cy], tracked: true };
+    const step = Math.max(r - l, b - t) / 14;
+    let best = null;
+    for (let x = l + step / 2; x < r; x += step) for (let y = t + step / 2; y < b; y += step) {
+      if (islandAt(own, x, y) !== island.id) continue;
+      const d = Math.hypot(x - ax, y - ay);
+      if (!best || d < best.d) best = { x, y, d };
+    }
+    return best ? { ...island, anchor: [best.x, best.y], tracked: true } : island;
+  };
+  const candidates = records.filter(island => island.anchor && !memberIds.has(island.id) && shown(island.id)).map(intoView)
     // Clickable islands claim their spots before the name-only (inert) ones.
     .sort((a, b) => Number(b.id === selectedId) - Number(a.id === selectedId)
       || Number(expanded.has(b.id)) - Number(expanded.has(a.id))
@@ -201,7 +241,8 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     if (fits && island.id !== selectedId && reserved.some(b => Math.abs(b.x - x * zoom) < b.half + half + 6 && Math.abs(b.y - y * zoom) < 25)) continue;
     if (fits && centered.some(b => Math.abs(b.anchor[0] - x) * zoom < b.half + half + 6
       && Math.abs(b.anchor[1] - y) * zoom < b.hh + hh + 1)) continue;
-    (fits ? centered : small).push({ ...island, half, hh });
+    // The title's letters are about 0.75 of its box; a name's about 9 px.
+    (fits ? centered : small).push({ ...island, half, hh, halo: fits && blocked(x * zoom, y * zoom, half, title > 1 ? hh : 9) });
   }
   // Arrange in the same units as the counter-scaled SVG text.
   const boxes = centered.map(({ anchor: [x, y], half, hh }) => ({ x: x * zoom, y: y * zoom, half, hh }));
@@ -256,8 +297,20 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
       { land: new Set(), clearLeader: true, far: false, straightOnly: true },
     ] : [
       { land: new Set(), clearLeader: true, far: true },
+      // Fallback: leaders up to twice as long, so a name never vanishes at
+      // the zooms where its island is too big for a short leader but still
+      // too small to hold the name (Île Sainte-Hélène, between Montréal and
+      // Île Notre-Dame). Same rules otherwise: never on another island.
+      // Original: the first pass only; with no spot the name was left out.
+      { land: new Set(), clearLeader: true, far: true, reach: 2 },
     ];
     let placed = false;
+    // First only spots whose name lies within the view, then any spot, as
+    // before. Original: the passes alone (a name could land off screen).
+    const inView = (x, y) => !viewRect || (x - half >= viewRect[0] * zoom + 4 && x + half <= viewRect[2] * zoom - 4
+      && y - 10 >= viewRect[1] * zoom + 4 && y + 10 <= viewRect[3] * zoom - 4);
+    for (const keepInView of viewRect ? [true, false] : [false]) {
+    if (placed) break;
     for (const pass of passes) {
       if (placed) break;
       for (const slot of order) {
@@ -266,6 +319,7 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
         if (!pass.far && slot >= 12) continue;
         const [dx, dy] = slots[slot];
         const x = ax * zoom + dx, y = ay * zoom + dy;
+        if (keepInView && !inView(x, y)) continue;
         if (crossesCoast(x, y, half)) continue;
         if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < (b.hh ?? 10) + 11)) continue;
         if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
@@ -292,7 +346,7 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
           .filter(({ kind }) => (pass.clearLeader && !pass.straightOnly) || kind === 'straight')
           // An elbow is only worth it when short: a long one that wanders
           // round the island reads worse than another spot.
-          .filter(({ kind, points }) => leaderLength(points, onOwnIsland) <= (kind === 'straight' ? MAX_STRAIGHT_LENGTH : MAX_ELBOW_LENGTH))
+          .filter(({ kind, points }) => leaderLength(points, onOwnIsland) <= (kind === 'straight' ? MAX_STRAIGHT_LENGTH : MAX_ELBOW_LENGTH) * (pass.reach ?? 1))
           .find(({ points }) => points.slice(1).every((point, i) => {
             const a = screen(points[i]), b = screen(point);
             return (!pass.clearLeader || !leaderCrossesIsland(land, skip, at(points[i]), at(point)))
@@ -304,10 +358,11 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
         const routePoints = route.points.map(screen);
         for (let i = 1; i < routePoints.length; i++) placedLeaders.push([routePoints[i - 1], routePoints[i]]);
         boxes.push({ x, y, half });
-        centered.push({ ...island, half, dx, dy, slot, leader });
+        centered.push({ ...island, half, dx, dy, slot, leader, halo: blocked(x, y, half, 9) });
         placed = true;
         break;
       }
+    }
     }
   }
   return [...centered, ...regionNames];
@@ -418,7 +473,7 @@ function letterStyle(index, length) {
   };
 }
 
-export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "" }) {
+export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", onlyShow = "", lang = "FR", obstacles = [], era = 'today', view = null }) {
   const layerRef = useRef(null);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => {
@@ -435,11 +490,15 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   // alwaysShow: map IDs joined by "|" (a string, so it stays equal between
   // renders), e.g. the islands linked to the selected one in the Liens view.
   // Original: no such list.
+  // onlyShow: map IDs joined by "|"; when given, no other island is named
+  // (the Liens view names only the island and its linked islands).
   const shown = useMemo(() => {
+    const only = new Set(onlyShow.split("|").filter(Boolean));
+    if (only.size) return id => only.has(id);
     const extra = new Set(alwaysShow.split("|").filter(Boolean));
     return id => !!region || id === selectedId || detailTier >= DETAIL_TIERS
       || LANDMARKS.includes(id) || tiers.get(id) === detailTier || extra.has(id);
-  }, [tiers, region, selectedId, detailTier, alwaysShow]);
+  }, [tiers, region, selectedId, detailTier, alwaysShow, onlyShow]);
   // Landmarks keep the normal style at every level (four islands only).
   // Original: a lighter ink outside their own band.
   const quiet = () => false;
@@ -464,8 +523,20 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   const priorSlots = useRef(new Map());
   // Where each name was last drawn, for markJumps.
   const placed = useRef(new Map());
-  const labels = useMemo(() => showLabels ? markJumps(visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current, focusZoom, shown), placed.current) : [],
-    [records, zoom, selectedId, showLabels, fontReady, groups, region, focusZoom, shown]);
+  // obstacles: every landmark drawing and name (StylizedMapPreview); only
+  // those showing now count, by the rule MapOrnamentLayer shows them with.
+  // view: [x, y, halfWidth, halfHeight] of the visible map (StylizedMapPreview),
+  // as numbers so the memo only reruns when it really changes.
+  const [vx, vy, vw, vh] = view ?? [];
+  const labels = useMemo(() => {
+    if (!showLabels) return [];
+    const viewRect = Number.isFinite(vx) ? [vx - vw, vy - vh, vx + vw, vy + vh] : null;
+    const focus = records.find(island => island.id === selectedId)?.bounds;
+    const showing = obstacles.filter(({ at: [x, y], reveal, focus: byFocus, eras }) => (!eras || eras.includes(era))
+      && (zoom >= reveal || (byFocus !== false && focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4)))
+      .map(obstacle => obstacle.box);
+    return markJumps(visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current, focusZoom, shown, showing, viewRect), placed.current);
+  }, [records, zoom, selectedId, showLabels, fontReady, groups, region, focusZoom, shown, obstacles, era, vx, vy, vw, vh]);
 
   useLayoutEffect(() => {
     priorSlots.current = new Map(labels.filter(i => i.slot != null).map(i => [i.id, i.slot]));
@@ -520,14 +591,14 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
         <g className="smp-region-seal" data-label-scale="" transform={`scale(${1 / zoom})`}
           onPointerEnter={() => showGroup(ids)} onPointerLeave={() => showGroup(null)}
           onFocus={() => showGroup(ids)} onBlur={() => showGroup(null)}
-          role="button" tabIndex={phase === 'visible' ? 0 : -1} aria-label={`Afficher les ${group.members.length} îles`}
+          role="button" tabIndex={phase === 'visible' ? 0 : -1} aria-label={lang === "EN" ? `Show the ${group.members.length} islands` : `Afficher les ${group.members.length} îles`}
           onClick={event => { event.stopPropagation(); showGroup(null); onRegion(group.members.map(i => i.id), group.bounds); }}
           onKeyDown={activateWithKeyboard}>
           <rect x="-37" y="-27" width="152" height="58" fill="transparent" stroke="none" />
           <g aria-hidden="true">
             <path className="smp-detail-rule" d={`M${start[0]},${start[1]} L${edge[0]},${edge[1]}`} />
             <path className="smp-detail-star" d="M0,-7 L1.8,-1.8 6,0 1.8,1.8 0,7 -1.8,1.8 -6,0 -1.8,-1.8 Z" />
-            <text className="smp-overview-name" x="12" y="0" dominantBaseline="central">Détail · {group.members.length} îles</text>
+            <text className="smp-overview-name" x="12" y="0" dominantBaseline="central">{lang === "EN" ? `Detail · ${group.members.length} islands` : `Détail · ${group.members.length} îles`}</text>
           </g>
         </g>
       </g>;
@@ -543,7 +614,7 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
               opacity: island.dx != null ? 1 : 0 }} />
           <g className="smp-label-offset" style={{ transform: `translate(${island.dx ?? 0}px, ${island.dy ?? 0}px)` }}>
           {island.id !== selectedId || arrival !== 'island' ? (
-            <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '') + (island.inert ? ' smp-overview-name--minor' : '') + (quiet(island.id) ? ' smp-overview-name--landmark' : '')} key={island.id}
+            <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '') + (island.inert ? ' smp-overview-name--minor' : '') + (quiet(island.id) ? ' smp-overview-name--landmark' : '') + (island.halo ? ' smp-overview-name--halo' : '')} key={island.id}
               role={region?.members.includes(island.id) && !island.inert ? 'button' : undefined}
               tabIndex={region?.members.includes(island.id) && !island.inert && phase === 'visible' ? 0 : undefined}
               onKeyDown={activateWithKeyboard}
@@ -558,7 +629,7 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
           ) : (
             <foreignObject key={island.id} x="-300"
               y="-45" width="600" height="90">
-              <div className={"smp-island-title" + (island.id === selectedId ? " selected" : " smp-neighbour")}>
+              <div className={"smp-island-title" + (island.id === selectedId ? " selected" : " smp-neighbour") + (island.halo ? " smp-island-title--halo" : "")}>
                 {[...island.name].map((letter, i) => (
                   <span key={i} style={letterStyle(i, island.name.length)}>
                     {letter === ' ' ? '\u00a0' : letter}

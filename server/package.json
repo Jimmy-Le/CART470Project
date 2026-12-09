@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "node --watch-path=server.mjs --watch-path=driveService.mjs --watch-path=routes --watch-path=models server.mjs"
+    "dev": "node --watch-path=server.mjs --watch-path=auth.mjs --watch-path=driveService.mjs --watch-path=routes --watch-path=models server.mjs",
+    "create-admin": "node createAdmin.mjs"
   },
   "keywords": [],
   "author": "",

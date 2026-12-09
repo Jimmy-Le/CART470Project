@@ -49,13 +49,48 @@ const SYMBOL_EXTENT = {
   fort4: [-5.7, -10.1, 5.7, .1], stonefort: [-6.4, -7.7, 6.4, .1], millruin: [-5.7, -2.5, 5.9, 1.5],
   biosphere: [-5.7, -9.1, 5.7, .1], stadium: [-6.1, -10.3, 6.1, .1], arsenal: [-6.3, -7.5, 6.6, .1],
   ramezay: [-6.3, -7.3, 5.9, .1],
+  habitat: [-6, -5.8, 5.6, .1], clocktower: [-2.4, -10.3, 2.4, .1], airport: [-6.4, -8.8, 6.4, .8],
+  skyline: [-7.1, -12.7, 7.1, .1], rowhouses: [-6.2, -4.4, 6.2, .1], suburb: [-6.2, -5.4, 6.2, .1],
 };
+// A landmark drawn away from its real place (a shore building whose drawing
+// would reach into the water there) marks that place with a small circle,
+// joined to the drawing by a thin leader line, as old charts do. site: the
+// real [lon, lat] in data/mapOrnaments.js. Map units. (Dec 7)
+const SITE_RADIUS = .5;
+function siteLeader(mark, project) {
+  if (!mark.site) return null;
+  const at = project(mark.at);
+  const site = project(mark.site);
+  const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
+  const box = [at[0] + x0, at[1] + y0, at[0] + x1, at[1] + y1];
+  // Aim at the middle of the drawing; stop a little short of its box.
+  const target = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  const dx = target[0] - site[0], dy = target[1] - site[1];
+  const length = Math.hypot(dx, dy);
+  if (!length) return null;
+  const ux = dx / length, uy = dy / length;
+  // Where the line enters the box (slab method), from the site's side.
+  let enter = 0;
+  for (const [p, d, lo, hi] of [[site[0], ux, box[0], box[2]], [site[1], uy, box[1], box[3]]]) {
+    if (Math.abs(d) < 1e-9) continue;
+    enter = Math.max(enter, Math.min((lo - p) / d, (hi - p) / d));
+  }
+  const start = SITE_RADIUS + .35, end = enter - .6;
+  const line = end > start
+    ? `M${site[0] + ux * start} ${site[1] + uy * start}L${site[0] + ux * end} ${site[1] + uy * end}` : '';
+  return { site, line };
+}
 function keepOutBoxes(project) {
   const boxes = landmarks.map(mark => {
     const [x, y] = project(mark.at);
     const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
     return [x + x0 - 1.5, y + y0 - 1.5, x + x1 + 1.5, y + y1 + 1.5];
   });
+  for (const mark of landmarks) {
+    if (!mark.site) continue;
+    const [x, y] = project(mark.site);
+    boxes.push([x - SITE_RADIUS - 1, y - SITE_RADIUS - 1, x + SITE_RADIUS + 1, y + SITE_RADIUS + 1]);
+  }
   for (const entry of landNames) {
     const pts = entry.points.map(project);
     let length = 0;
@@ -67,6 +102,39 @@ function keepOutBoxes(project) {
     }
   }
   return boxes;
+}
+
+// What an island name should keep clear of (IslandLabelLayer): each landmark
+// drawing and each landmark name, as map-unit boxes [x0, y0, x1, y1] (a name
+// gives one box per stretch of its curve), with when it shows: reveal (first
+// zoom), focus (false: by zoom only, not when its island is selected), eras.
+// eslint-disable-next-line react-refresh/only-export-components
+export function ornamentObstacles(project) {
+  const obstacles = landmarks.map(mark => {
+    const [x, y] = project(mark.at);
+    const [x0, y0, x1, y1] = SYMBOL_EXTENT[mark.symbol].map(v => v * mark.size / 10);
+    return { at: [x, y], box: [x + x0, y + y0, x + x1, y + y1], reveal: mark.reveal, focus: mark.focus, eras: mark.eras };
+  });
+  // The circle on a landmark's real place (siteLeader), when it has one.
+  for (const mark of landmarks) {
+    if (!mark.site) continue;
+    const [x, y] = project(mark.site);
+    obstacles.push({ at: [x, y], box: [x - SITE_RADIUS, y - SITE_RADIUS, x + SITE_RADIUS, y + SITE_RADIUS],
+      reveal: mark.reveal, focus: mark.focus, eras: mark.eras });
+  }
+  for (const entry of landNames) {
+    const pts = entry.points.map(project);
+    let length = 0;
+    for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    // About half the letters' height around the curve.
+    const pad = length * 1.02 * (entry.size ?? 1) / entry.name.length * .6;
+    for (let i = 1; i < pts.length; i++) {
+      const [a, b] = [pts[i - 1], pts[i]];
+      obstacles.push({ at: pts[1], box: [Math.min(a[0], b[0]) - pad, Math.min(a[1], b[1]) - pad, Math.max(a[0], b[0]) + pad, Math.max(a[1], b[1]) + pad],
+        reveal: entry.reveal, focus: entry.focus, eras: entry.eras });
+    }
+  }
+  return obstacles;
 }
 
 // keepOut: boxes from keepOutBoxes, so no tree covers a landmark or its name.
@@ -256,6 +324,31 @@ function Symbols({ prefix }) {
       <path className="smp-ornament-fill" d="M-5.6 0 V-4 H-3.6 V0 Z M-5.9 -4 L-4.6 -6.6 L-3.3 -4 Z" />
       <path d="M-6.2 0 H5.8 M-3.6 -3 H5 M-2.2 -6 V-7 H-1.5 V-6 M3.4 -6 V-7 H4.1 V-6 M-.4 0 V-1.6 H.6 V0 M-2.6 -2.2 H-1.8 V-1.4 H-2.6 Z M1.6 -2.2 H2.4 V-1.4 H1.6 Z M3.2 -2.2 H4 V-1.4 H3.2 Z M.1 -4.8 H.9 V-4.1 H.1 Z M-4.6 -3.2 V-2.2 M-4.6 -6.6 V-7.2" />
     </g>
+    {/* Added Dec 7: more of today's chart (eras: today). */}
+    {/* Habitat 67 (Expo 67): stacked concrete boxes. */}
+    <g id={prefix + 'habitat'}>
+      <path className="smp-ornament-fill" d="M-5.2 -1.1 H-3.5 V0 H-5.2 Z" /><path d="M-5.2 -1.1 H-3.5 V0 H-5.2 Z M-4.75 -0.75 h.5" /><path className="smp-ornament-fill" d="M-3.5 -1.1 H-1.8 V0 H-3.5 Z" /><path d="M-3.5 -1.1 H-1.8 V0 H-3.5 Z M-3.05 -0.75 h.5" /><path className="smp-ornament-fill" d="M-1.8 -1.1 H-0.1 V0 H-1.8 Z" /><path d="M-1.8 -1.1 H-0.1 V0 H-1.8 Z M-1.35 -0.75 h.5" /><path className="smp-ornament-fill" d="M-0.1 -1.1 H1.6 V0 H-0.1 Z" /><path d="M-0.1 -1.1 H1.6 V0 H-0.1 Z M0.35 -0.75 h.5" /><path className="smp-ornament-fill" d="M1.6 -1.1 H3.3 V0 H1.6 Z" /><path d="M1.6 -1.1 H3.3 V0 H1.6 Z M2.05 -0.75 h.5" /><path className="smp-ornament-fill" d="M3.3 -1.1 H5 V0 H3.3 Z" /><path d="M3.3 -1.1 H5 V0 H3.3 Z M3.75 -0.75 h.5" /><path className="smp-ornament-fill" d="M-4.4 -2.25 H-2.7 V-1.15 H-4.4 Z" /><path d="M-4.4 -2.25 H-2.7 V-1.15 H-4.4 Z M-3.95 -1.9 h.5" /><path className="smp-ornament-fill" d="M-2.5 -2.25 H-0.8 V-1.15 H-2.5 Z" /><path d="M-2.5 -2.25 H-0.8 V-1.15 H-2.5 Z M-2.05 -1.9 h.5" /><path className="smp-ornament-fill" d="M-0.6 -2.25 H1.1 V-1.15 H-0.6 Z" /><path d="M-0.6 -2.25 H1.1 V-1.15 H-0.6 Z M-0.15 -1.9 h.5" /><path className="smp-ornament-fill" d="M1.6 -2.25 H3.3 V-1.15 H1.6 Z" /><path d="M1.6 -2.25 H3.3 V-1.15 H1.6 Z M2.05 -1.9 h.5" /><path className="smp-ornament-fill" d="M-3.3 -3.4 H-1.6 V-2.3 H-3.3 Z" /><path d="M-3.3 -3.4 H-1.6 V-2.3 H-3.3 Z M-2.85 -3.05 h.5" /><path className="smp-ornament-fill" d="M-1.1 -3.4 H0.6 V-2.3 H-1.1 Z" /><path d="M-1.1 -3.4 H0.6 V-2.3 H-1.1 Z M-0.65 -3.05 h.5" /><path className="smp-ornament-fill" d="M1 -3.4 H2.7 V-2.3 H1 Z" /><path d="M1 -3.4 H2.7 V-2.3 H1 Z M1.45 -3.05 h.5" /><path className="smp-ornament-fill" d="M-2 -4.55 H-0.3 V-3.45 H-2 Z" /><path d="M-2 -4.55 H-0.3 V-3.45 H-2 Z M-1.55 -4.2 h.5" /><path className="smp-ornament-fill" d="M0.2 -4.55 H1.9 V-3.45 H0.2 Z" /><path d="M0.2 -4.55 H1.9 V-3.45 H0.2 Z M0.65 -4.2 h.5" /><path className="smp-ornament-fill" d="M-0.8 -5.7 H0.9 V-4.6 H-0.8 Z" /><path d="M-0.8 -5.7 H0.9 V-4.6 H-0.8 Z M-0.35 -5.35 h.5" /><path d="M-6 0 H5.6" />
+    </g>
+    {/* Tour de l'Horloge, Old Port: a slender clock tower. */}
+    <g id={prefix + 'clocktower'}>
+      <path className="smp-ornament-fill" d="M-1.1 0 V-6.6 H1.1 V0 Z" /><path className="smp-ornament-fill" d="M-1.4 -6.6 V-7.8 H1.4 V-6.6 Z M-1.2 -7.8 L0 -9.6 L1.2 -7.8 Z" /><circle className="smp-ornament-fill" cx="0" cy="-7.2" r=".5" /><path d="M-2.4 0 H2.4 M0 -9.6 V-10.2 M0 -7.2 L0 -7.55 M0 -7.2 L.3 -7.1 M-1.1 -4.6 H1.1 M-1.1 -2.4 H1.1 M-.35 0 V-1.2 H.35 V0 M-.3 -5.8 H.3 V-5.1 H-.3 Z M-.3 -3.6 H.3 V-2.9 H-.3 Z" />
+    </g>
+    {/* Montréal-Trudeau airport: control tower, terminal, a plane taking off. */}
+    <g id={prefix + 'airport'}>
+      <path className="smp-ornament-fill" d="M-1.2 0 V-2.2 H6 V0 Z" /><path className="smp-ornament-fill" d="M-4.6 0 L-4.3 -5.4 H-3.5 L-3.2 0 Z" /><path className="smp-ornament-fill" d="M-5.4 -5.4 L-5 -6.6 H-2.8 L-2.4 -5.4 Z" /><path d="M-6.4 0 H6.4 M-5.2 .7 h1.4 M-2.6 .7 h1.4 M0 .7 h1.4 M2.6 .7 h1.4 M5.2 .7 h1 M-3.9 -6.6 V-7.2 M-4.8 -6 H-3 M.2 -1.4 H1.2 V-.6 H.2 Z M2.2 -1.4 H3.2 V-.6 H2.2 Z M4.2 -1.4 H5.2 V-.6 H4.2 Z M-1.2 -2.2 H6" /><path className="smp-ornament-fill" d="M1.2 -6.2 L5.6 -7.6 Q6.3 -7.8 6.1 -7.2 L1.9 -5.6 Z M3.6 -6.9 L4.6 -8.7 H5.2 L4.6 -6.9 Z M3.2 -6.0 L4.0 -4.7 H4.6 L4.2 -6.3 Z M1.2 -6.2 L.6 -7.2 H1.1 L1.9 -6.4 Z" />
+    </g>
+    {/* Town vignette, downtown: a cluster of towers. */}
+    <g id={prefix + 'skyline'}>
+      <path className="smp-ornament-fill" d="M-4.6 -7.4 H-2.6 V0 H-4.6 Z" /><path d="M-4.6 -5.9 H-2.6 M-4.6 -4.4 H-2.6 M-4.6 -2.9 H-2.6" /><path className="smp-ornament-fill" d="M1 -9 H3.2 V0 H1 Z" /><path d="M1 -7.5 H3.2 M1 -6 H3.2 M1 -4.5 H3.2 M1 -3 H3.2 M1 -1.5 H3.2" /><path className="smp-ornament-fill" d="M-2.4 -11.6 H0 V0 H-2.4 Z" /><path d="M-2.4 -10.1 H0 M-2.4 -8.6 H0 M-2.4 -7.1 H0 M-2.4 -5.6 H0 M-2.4 -4.1 H0 M-2.4 -2.6 H0" /><path className="smp-ornament-fill" d="M3.4 -6.6 H5.4 V0 H3.4 Z" /><path d="M3.4 -5.1 H5.4 M3.4 -3.6 H5.4 M3.4 -2.1 H5.4" /><path className="smp-ornament-fill" d="M-6.2 -4.8 H-4.4 V0 H-6.2 Z" /><path d="M-6.2 -3.3 H-4.4 M-6.2 -1.8 H-4.4" /><path className="smp-ornament-fill" d="M4.8 -4.2 H6.6 V0 H4.8 Z" /><path d="M4.8 -2.7 H6.6" /><path className="smp-ornament-fill" d="M-0.6 -5.8 H1.4 V0 H-0.6 Z" /><path d="M-0.6 -4.3 H1.4 M-0.6 -2.8 H1.4" /><path d="M-1.2 -11.6 V-12.6 M-7 0 H7" />
+    </g>
+    {/* Town vignette: a row of Montréal plexes with their outside stairs. */}
+    <g id={prefix + 'rowhouses'}>
+      <path className="smp-ornament-fill" d="M-5.4 -3.8 H-2.7 V0 H-5.4 Z" /><path d="M-5.55 -3.8 H-2.55 M-5 0 L-4 -1.9 M-3.7 -2.356 H-3.1 V-1.596 H-3.7 Z M-4.9 -3.116 H-4.3 V-2.432 H-4.9 Z M-3.8 -3.116 H-3.2 V-2.432 H-3.8 Z" /><path className="smp-ornament-fill" d="M-2.7 -4.3 H0 V0 H-2.7 Z" /><path d="M-2.85 -4.3 H0.15 M-2.3 0 L-1.3 -2.15 M-1 -2.666 H-0.4 V-1.806 H-1 Z M-2.2 -3.526 H-1.6 V-2.752 H-2.2 Z M-1.1 -3.526 H-0.5 V-2.752 H-1.1 Z" /><path className="smp-ornament-fill" d="M0 -3.8 H2.7 V0 H0 Z" /><path d="M-0.15 -3.8 H2.85 M0.4 0 L1.4 -1.9 M1.7 -2.356 H2.3 V-1.596 H1.7 Z M0.5 -3.116 H1.1 V-2.432 H0.5 Z M1.6 -3.116 H2.2 V-2.432 H1.6 Z" /><path className="smp-ornament-fill" d="M2.7 -4.3 H5.4 V0 H2.7 Z" /><path d="M2.55 -4.3 H5.55 M3.1 0 L4.1 -2.15 M4.4 -2.666 H5 V-1.806 H4.4 Z M3.2 -3.526 H3.8 V-2.752 H3.2 Z M4.3 -3.526 H4.9 V-2.752 H4.3 Z" /><path d="M-6.2 0 H6.2" />
+    </g>
+    {/* Town vignette: suburban houses and a tree. */}
+    <g id={prefix + 'suburb'}>
+      <path className="smp-ornament-fill" d="M-5.6 0 V-2 L-4.2 -3.6 L-2.8 -2 V0 Z" /><path d="M-5.6 0 V-2 L-4.2 -3.6 L-2.8 -2 V0 Z M-3.864 0 V-1 M-5.096 -1.4 H-4.424 V-0.9 H-5.096 Z" /><path className="smp-ornament-fill" d="M-1.2 0 V-1.8 L0.1 -3.3 L1.4 -1.8 V0 Z" /><path d="M-1.2 0 V-1.8 L0.1 -3.3 L1.4 -1.8 V0 Z M0.412 0 V-0.9 M-0.732 -1.26 H-0.108 V-0.81 H-0.732 Z" /><path className="smp-ornament-fill" d="M2.8 0 V-2.1 L4.2 -3.7 L5.6 -2.1 V0 Z" /><path d="M2.8 0 V-2.1 L4.2 -3.7 L5.6 -2.1 V0 Z M4.536 0 V-1.05 M3.304 -1.47 H3.976 V-0.945 H3.304 Z" /><path className="smp-ornament-fill" d="M2.0 -2.9 C1.0 -2.9 1.0 -4.4 2.0 -4.5 C2.2 -5.3 3.3 -5.0 3.0 -4.2 C3.6 -3.6 3.0 -2.8 2.0 -2.9 Z" /><path d="M2.1 -2.9 V0 M-6.2 0 H6.2" />
+    </g>
     {/* A long stone house of the French regime: steep roof, a chimney at
         each gable, small windows. Maison Le Ber-Le Moyne, Lachine. */}
     <g id={prefix + 'manor'}>
@@ -304,7 +397,7 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
         const at = project(hill.at);
         return { id: hill.id, at, ...drawHill(hill, at, 97 + i) };
       }).sort((a, b) => a.at[1] - b.at[1]),
-      landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at) })),
+      landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at), leader: siteLeader(mark, project) })),
       names: landNames.map(entry => ({ ...entry, at: project(entry.points[1]) })),
       bridges: bridges.map(bridge => drawBridge(bridge, project)),
     };
@@ -369,10 +462,21 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
       <path className="smp-ornament-fill" d={tree.fill} />
       <path d={tree.lines} />
     </g>)}
-    {art.landmarks.map(({ id, symbol, at, size }, i) => <use key={id} href={'#' + prefix + symbol}
-      className="smp-ornament smp-landmark" data-reveal={treeCount + i}
-      data-visible={visibility[treeCount + i]} strokeWidth={INK * 10 / size}
-      transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />)}
+    {/* A landmark with a site (siteLeader) is a group: the drawing, the leader
+        line and the circle on its real place ink in and fade together.
+        Original: each landmark was the <use> alone, with these classes. */}
+    {art.landmarks.map(({ id, symbol, at, size, leader }, i) => {
+      const drawing = <use href={'#' + prefix + symbol} strokeWidth={INK * 10 / size}
+        transform={`translate(${at[0]} ${at[1]}) scale(${size / 10})`} />;
+      const flags = { className: 'smp-ornament smp-landmark', 'data-reveal': treeCount + i, 'data-visible': visibility[treeCount + i] };
+      if (!leader) return <use key={id} {...flags} {...drawing.props} />;
+      return <g key={id} {...flags}>
+        {leader.line && <path className="smp-site-leader" d={leader.line} strokeWidth={INK * .45} />}
+        <circle className="smp-site" cx={leader.site[0]} cy={leader.site[1]} r={SITE_RADIUS} strokeWidth={INK * .8} />
+        <circle className="smp-site-dot" cx={leader.site[0]} cy={leader.site[1]} r={SITE_RADIUS * .3} />
+        {drawing}
+      </g>;
+    })}
     {art.names.map((entry, i) => <InkName key={entry.name} id={prefix + 'name-' + i} {...entry}
       index={nameStart + i} visible={visibility[nameStart + i]} project={project} />)}
   </g>, [art, prefix, project, treeCount, nameStart, bridgeStart]); // eslint-disable-line react-hooks/exhaustive-deps

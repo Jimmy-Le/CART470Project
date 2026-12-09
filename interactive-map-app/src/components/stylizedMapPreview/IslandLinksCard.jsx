@@ -7,8 +7,8 @@ import EngravedFrame from "./EngravedFrame.jsx";
 import { CATEGORY_ICONS, DEFAULT_ICON } from "./connectionIcons.jsx";
 
 const LABELS = {
-  FR: { title: "Liens", back: "Retour à l’île", visit: "Aller à", offMap: "hors carte" },
-  EN: { title: "Links", back: "Back to the island", visit: "Go to", offMap: "off the map" },
+  FR: { title: "Liens", back: "Retour à l’île", visit: "Aller à", offMap: "hors carte", hint: "Choisissez un lien pour le suivre sur la carte" },
+  EN: { title: "Links", back: "Back to the island", visit: "Go to", offMap: "off the map", hint: "Choose a link to follow it on the map" },
 };
 // Category names as printed in the card; unknown categories go last.
 const CATEGORIES = {
@@ -36,6 +36,8 @@ export default function IslandLinksCard({ islandName, links, lang, activeID, onA
       <header>
         <p className="smp-links-card-kicker"><span />{labels.title}<span /></p>
         <h2 id="smp-links-card-title">{islandName}</h2>
+        {/* Says the lines below can be chosen (no arrows, Dec 7). */}
+        {links.some((link) => link.onMap) && <p className="smp-links-card-hint">{labels.hint}</p>}
       </header>
       {groupByCategory(links).map(([category, group]) => (
         <section key={category} className="smp-links-card-group">
@@ -55,6 +57,12 @@ export default function IslandLinksCard({ islandName, links, lang, activeID, onA
                     disabled={!link.onMap}
                     onClick={() => onActivate(active ? null : link.id)}
                   >
+                    {/* The chosen link is starred, with the map's "Détail" star. */}
+                    {active && (
+                      <svg className="smp-links-card-star" viewBox="-7 -7 14 14" aria-hidden="true">
+                        <path d="M0,-7 L1.8,-1.8 6,0 1.8,1.8 0,7 -1.8,1.8 -6,0 -1.8,-1.8 Z" />
+                      </svg>
+                    )}
                     <span className="smp-links-card-name">{link.name}</span>
                     <span className="smp-links-card-leader" aria-hidden="true" />
                     <span className="smp-links-card-target">{link.onMap ? link.targetName : labels.offMap}</span>
@@ -64,7 +72,7 @@ export default function IslandLinksCard({ islandName, links, lang, activeID, onA
                   )}
                   {active && (
                     <button type="button" className="smp-links-card-visit" onClick={() => onVisit(link)}>
-                      {labels.visit} {link.targetName} →
+                      {labels.visit} {link.targetName}
                     </button>
                   )}
                 </li>
@@ -73,8 +81,10 @@ export default function IslandLinksCard({ islandName, links, lang, activeID, onA
           </ul>
         </section>
       ))}
+      {/* A small box in the card's own engraved frame. */}
       <button type="button" className="smp-links-card-back" onClick={onBack}>
-        ← {labels.back}
+        <EngravedFrame radius={6} hairline={3} />
+        {labels.back}
       </button>
     </aside>
   );

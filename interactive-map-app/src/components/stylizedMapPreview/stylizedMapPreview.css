@@ -482,6 +482,15 @@
 .smp-region-seal:active .smp-overview-name,
 .smp-region-seal:focus-visible .smp-overview-name { text-decoration: underline; }
 .smp-labels .smp-overview-name { stroke-width: 2.2; stroke-opacity: .88; }
+/* A name that found no spot clear of a landmark (IslandLabelLayer: halo)
+   keeps its place with a wider paper halo, so the drawing's lines stop short
+   of its letters and the drawing still shows around it. */
+.smp-labels .smp-overview-name.smp-overview-name--halo { stroke-width: 6; stroke-opacity: .95; }
+.smp-island-title.smp-island-title--halo {
+  /* Stacked so the halo is nearly opaque close to the letters. */
+  text-shadow: 0 0 2px var(--smp-island), 0 0 2px var(--smp-island), 0 0 4px var(--smp-island),
+    0 0 4px var(--smp-island), 0 0 7px var(--smp-island), 0 0 11px var(--smp-island);
+}
 
 /* Animate local callout placement independently from the geographic camera. */
 @media (prefers-reduced-motion: no-preference) {

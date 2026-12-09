@@ -7,10 +7,16 @@ export default function AudioCell({island, onUpdate, fieldName, label = "Choose 
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const selectedAudioId = island[fieldName];
+  // A record's audio always has a database _id of its own, even when no file
+  // was chosen, and AudioPlayer then showed an empty player. Only a chosen
+  // Drive file counts (Dec 7). Original: any audio object counted.
+  const hasAudio = Boolean(selectedAudioId?.driveFileId);
+  // Saved rows by their _id, new ones by their temporary ID (Admin.jsx).
+  const id = island._id ?? island._localId;
 
   return (
     <td className="border p-2">
-      {selectedAudioId ? (
+      {hasAudio ? (
         <button type="button" onClick={() => setIsPickerOpen(true)} className="block">
           <AudioPlayer audioModelData={selectedAudioId}/>
         </button>
@@ -24,8 +30,8 @@ export default function AudioCell({island, onUpdate, fieldName, label = "Choose 
         <AudioGallery
           selectedAudioId={selectedAudioId}
           onSelect={(audioId) => {
-            onUpdate(island._id, "audio","driveFileId", audioId.driveFileId);
-            onUpdate(island._id, "audio", "name", audioId.name)
+            onUpdate(id, "audio","driveFileId", audioId.driveFileId);
+            onUpdate(id, "audio", "name", audioId.name)
             setIsPickerOpen(false);
           }}
           onClose={() => setIsPickerOpen(false)}

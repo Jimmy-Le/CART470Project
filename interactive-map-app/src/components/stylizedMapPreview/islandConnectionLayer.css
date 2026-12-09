@@ -115,21 +115,22 @@
 }
 
 /* ---------- Liens view: lines drawn like routes on an old chart ---------- */
-/* A dotted ink line, as engravers marked routes, darker and a little
-   heavier than elsewhere so it reads over the pale wash. No labels on the
-   lines: the card names each link. */
+/* A solid ink line, darker than elsewhere so it reads over the pale wash.
+   No labels on the lines: the card names each link.
+   Original (before Dec 7): a dotted line, as engravers marked routes. */
 .smp-connections .smp-connection-halo { display: none; }
 .smp-linking .smp-connections {
   --connection-color: #6e3a2a;
-  --connection-stroke-width: 2.6px;
-  --connection-highlight-width: 3.6px;
+  /* Solid, so a little finer than the dotted line was (2.6px / 3.6px). */
+  --connection-stroke-width: 2px;
+  --connection-highlight-width: 3px;
   --connection-highlight-color: #9a3f27;
   --connection-inactive-opacity: 0.6;
   --connection-endpoint-radius: 4px;
   --connection-endpoint-stroke-width: 1.4px;
 }
 .smp-linking .smp-connections .smp-connection-curve {
-  stroke-dasharray: 0.1px calc(6px * var(--connection-dash-scale));
+  stroke-dasharray: none;
   stroke-linecap: round;
 }
 .smp-linking .smp-connections .smp-connection-label-scale { display: none; }

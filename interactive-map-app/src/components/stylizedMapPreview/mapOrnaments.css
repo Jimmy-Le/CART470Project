@@ -8,6 +8,10 @@
    in the transitions below. */
 .smp-ornament { --smp-ink-length: 8; stroke-dasharray: var(--smp-ink-length) var(--smp-ink-length); stroke-dashoffset: var(--smp-ink-length); fill-opacity: 0; stroke-opacity: 0; }
 .smp-landmark { --smp-ink-length: 40; }
+/* A landmark drawn beside its real place (MapOrnamentLayer.jsx, siteLeader):
+   a small circle with a dot on the place, a thin line to the drawing. */
+.smp-site { fill: #e4dac1; }
+.smp-site-dot { fill: #4b4338; stroke: none; }
 /* Bridges (MapOrnamentLayer.jsx, drawBridge): a double line on piers, in
    map units, drawn over the water only. */
 .smp-bridge { --smp-ink-length: 80; }
@@ -39,6 +43,13 @@
 .smp-decor[data-visible="true"][data-under-title],
 .smp-ornament.smp-tree[data-visible="true"][data-under-title] { stroke-opacity: .22; fill-opacity: .35; }
 .smp-decor:not([data-visible="true"]) { visibility: hidden; }
+/* While the camera leaves an island and flies to the next (.smp-moving on
+   the map, StylizedMapPreview.jsx), the island woods fade out, and come back
+   once it has arrived: redrawing them every frame of the flight made
+   switching islands stutter. They fade while the camera is still. (Dec 7) */
+.smp-island-decor { transition: opacity 320ms ease-in; }
+.smp-moving .smp-island-decor { opacity: 0; visibility: hidden; transition: opacity 180ms ease-out, visibility 0s 180ms; }
+@media (prefers-reduced-motion: reduce) { .smp-island-decor, .smp-moving .smp-island-decor { transition: none; } }
 
 
 .smp-land-name text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; fill: #4f4234; stroke: none; }
