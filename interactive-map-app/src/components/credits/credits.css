@@ -54,6 +54,10 @@ html.cr-street #root { width: auto; max-width: none; margin: 0; border: 0; displ
 a.cr-label:hover, button.cr-label:hover:not(:disabled) { color: #824d38; background: #d6cfbc; }
 button.cr-label:disabled { opacity: .65; cursor: default; }
 .cr-back { margin-right: auto; }
+/* Sound toggle (Dec 14): the note is crossed out while the sound is off. */
+.cr-sound { cursor: pointer; font: inherit; }
+.cr-sound span { display: inline-block; margin-right: 2px; }
+.cr-sound[aria-pressed="false"] span { opacity: .45; text-decoration: line-through; }
 .cr-lang button { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; color: #8a8070; cursor: pointer; }
 .cr-lang button:hover { color: #824d38; }
 .cr-lang button[aria-pressed=true] { color: var(--cr-ink-strong); cursor: default; }
@@ -66,11 +70,22 @@ button.cr-label:disabled { opacity: .65; cursor: default; }
 .cr-cartouche { position: relative; padding: 24px 30px 22px; text-align: center; pointer-events: auto; animation: cr-ink-in .55s ease both; }
 .cr-cartouche > :not(svg), .cr-inset > :not(svg) { position: relative; margin: 0; }
 .cr-cartouche--opening { padding: 32px 34px 28px; }
-@keyframes cr-ink-in { from { opacity: 0; filter: blur(1.5px); } }
+@keyframes cr-ink-in { from { opacity: 0; translate: 0 -12px; } } /* Dec 14: the card drops in, as if just hung */
 .cr-frame { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: -1; }
-.cr-frame-paper { fill: #e6dec8; fill-opacity: .96; }
-.cr-frame-line { fill: none; stroke: var(--cr-ink); stroke-width: 1.4; }
-.cr-frame-hair { fill: none; stroke: var(--cr-ink); stroke-width: .6; stroke-opacity: .7; }
+/* Dec 14: the cards are hand-cut paper, as the street (Framed in Credits.jsx). */
+.cr-sheet-under { fill: #bfae8a; fill-opacity: .9; }
+.cr-sheet { fill: #f1e9d6; }
+.cr-sheet-light { fill: #fffaf0; fill-opacity: .28; }
+.cr-sheet-border { fill: none; stroke: var(--cr-ink); stroke-width: .7; stroke-opacity: .38; }
+.cr-peg rect { fill: #b08a5a; }
+.cr-peg .cr-peg-side { fill: #946f44; }
+.cr-peg .cr-peg-spring { fill: #8d8a82; }
+.cr-frame { filter: drop-shadow(0 8px 10px rgba(45, 34, 20, .22)); }
+.cr-cartouche--opening { rotate: -.6deg; }
+.cr-cartouche--section { rotate: .5deg; }
+.cr-cartouche--ending { rotate: -.4deg; }
+.cr-cartouche > .cr-rule { margin: 12px auto 10px; }
+.cr-cartouche > .cr-return { margin: 10px auto 4px; }
 .cr-kicker { display: flex; align-items: center; justify-content: center; gap: 10px; font: 12.5px/1.45 'IM Fell English', Georgia, serif; text-transform: uppercase; letter-spacing: .18em; color: var(--cr-ink); }
 .cr-kicker-rule { flex: 0 0 20px; border-top: 1px solid currentColor; opacity: .6; }
 .cr-numeral { margin-right: .7em; color: var(--cr-accent); letter-spacing: .06em; font-size: 15px; }
@@ -79,15 +94,24 @@ button.cr-label:disabled { opacity: .65; cursor: default; }
 .cr-heading em { font: italic 500 1.05em/1 'Atlas Water Italic', Georgia, serif; color: var(--cr-accent); }
 .cr-rule { display: block; width: 32%; margin: 13px auto 11px; border-top: 1px solid currentColor; opacity: .65; }
 .cr-intro, .cr-note { font: italic 500 19px/1.35 'Atlas Water Italic', Georgia, serif; color: var(--cr-soft); white-space: pre-line; }
-.cr-hint { display: inline-flex; align-items: center; gap: 10px; margin-top: 16px !important; font: 14px 'IM Fell English', Georgia, serif; letter-spacing: .06em; }
+/* Dec 14: the voyage starts with a button (it plays by itself); scrolling still works. */
+.cr-play { display: inline-flex; align-items: center; gap: 12px; margin: 18px auto 0 !important; padding: 9px 20px 9px 10px; border: 0; border-radius: 999px; background: var(--cr-accent); color: #fbf5e8; font: 17px/1 'IM Fell English', Georgia, serif; letter-spacing: .05em; cursor: pointer; box-shadow: 0 3px 0 #7a4030, 0 6px 14px rgba(60, 30, 20, .25); transition: transform .15s ease, box-shadow .15s ease; }
+.cr-play:hover { transform: translateY(-1px); box-shadow: 0 4px 0 #7a4030, 0 8px 16px rgba(60, 30, 20, .28); }
+.cr-play:active { transform: translateY(2px); box-shadow: 0 1px 0 #7a4030, 0 3px 8px rgba(60, 30, 20, .25); }
+.cr-play:focus-visible { outline: 2px solid var(--cr-ink); outline-offset: 3px; }
+.cr-play-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fbf5e8; animation: cr-breathe 2.4s ease-in-out infinite; }
+.cr-play-icon svg { width: 18px; height: 18px; fill: var(--cr-accent); margin-left: 2px; }
+@keyframes cr-breathe { 50% { transform: scale(1.1); } }
+.cr-hint { display: block; margin-top: 10px !important; font: italic 500 15px 'Atlas Water Italic', Georgia, serif; color: var(--cr-soft); }
+.cr-voyage-stop { position: fixed; z-index: 5; left: 50%; bottom: 22px; translate: -50% 0; cursor: pointer; }
 .cr-hint-arrow { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--cr-ink); border-radius: 50%; animation: cr-nudge 2.4s ease-in-out infinite; }
 @keyframes cr-nudge { 50% { transform: translateX(3px); } }
 .cr-return { background: none; border: 0; border-bottom: 1px solid currentColor; cursor: pointer; display: inline-block; margin: 12px 0 12px !important; font: 15px 'IM Fell English', Georgia, serif; letter-spacing: .04em; color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
 .cr-return:hover { color: #824d38; }
 .cr-attribution { font: 12.5px/1.45 'Folio Garamond', Georgia, serif; color: var(--cr-soft); }
 .cr-attribution a { color: inherit; font: inherit; }
-.cr-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 12px !important; padding-top: 10px; border-top: 1px solid rgba(75, 67, 56, .4); font: 11px/1.5 'IM Fell English', Georgia, serif; letter-spacing: .05em; text-transform: uppercase; color: var(--cr-soft); text-align: left; }
-.cr-footer span:last-child { text-align: right; }
+.cr-footer { display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: 12px !important; padding-top: 10px; border-top: 1px dashed rgba(75, 67, 56, .35); font: 11px/1.5 'IM Fell English', Georgia, serif; letter-spacing: .08em; text-transform: uppercase; color: var(--cr-soft); text-align: center; }
+.cr-footer span:last-child { text-align: center; }
 .cr-failed { margin-top: 18px; padding: 12px 14px; border: 1px solid var(--cr-accent); background: #f3ecdb; text-align: left; font: 16px/1.45 'Folio Garamond', Georgia, serif; }
 .cr-failed p { margin: 0 0 8px; }
 .cr-failed-title { font: 19px/1.25 'IM Fell English', Georgia, serif; color: var(--cr-accent); }
@@ -117,7 +141,7 @@ button.cr-label:disabled { opacity: .65; cursor: default; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cr-cartouche, .cr-say, .cr-hint-arrow { animation: none; }
+  .cr-cartouche, .cr-say, .cr-hint-arrow, .cr-play-icon { animation: none; }
 }
 
 /* ---------- The way in from the map: the chart folds into the boat ---------- */

@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import FoldIntro from './foldIntro.js';
-import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, card, sign, boat, gull, waves, sky, wheelRim, wheelBase, ship, snowflake } from './paperArt.js';
+import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, card, sign, boat, gull, waves, sky, wheelRim, wheelBase, ship, snowflake,
+  REFINERY_CHIMNEYS, LIFT, liftSpan, puff, cloud, turtleBody, turtleHead, turtleLog, TURTLE_BODY, TURTLE_NECK, TURTLE_HEAD, TURTLE_LOG, maisonRonde, friendshipCentre, waterLap, foam, foamStroke, windowLights, glow, riverLights,
+  person, dogWalker, cyclist, bikeWheel, PERSON, DOG_WALKER, BIKE, RONDE,
+  wheelchair, chairWheel, CHAIR, strollerWalker, STROLLER, bixiStation, BIXI, benchReader, BENCH } from './paperArt.js';
 
 // The credits street (Dec 8, fifth version): a Montréal street cut out of
 // paper, layer behind layer, seen from the side, with the paper boat on the
@@ -105,7 +108,8 @@ export default class PaperCity {
 
     // Light: soft overall, and one low sun from the upper left that casts
     // the paper shadows.
-    this.scene.add(new THREE.AmbientLight('#fffaf0', 1.22));
+    this.ambient = new THREE.AmbientLight('#fffaf0', 1.22);
+    this.scene.add(this.ambient);
     this.sun = new THREE.DirectionalLight('#fff1d8', 0.5);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(phone ? 2048 : 4096, phone ? 2048 : 4096);
@@ -145,7 +149,8 @@ export default class PaperCity {
 
     // Sky, attached to the camera so it never ends.
     const skyArt = sky();
-    const skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(skyArt.w, skyArt.h), new THREE.MeshBasicMaterial({ map: texture(skyArt), fog: false }));
+    this.skyMaterial = new THREE.MeshBasicMaterial({ map: texture(skyArt), fog: false });
+    const skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(skyArt.w, skyArt.h), this.skyMaterial);
     skyMesh.geometry.translate(skyArt.w / 2, skyArt.h / 2, 0);
     skyMesh.geometry.translate(-8, -4.5, 0);
     skyMesh.scale.setScalar(16);
@@ -172,10 +177,16 @@ export default class PaperCity {
 
     // Plexes: a few drawn once and reused (some mirrored), in two rows.
     // Three of them with a little shop on the ground floor.
-    const shops = ['Dépanneur', 'Bagels', 'Boulangerie'];
-    const variants = Array.from({ length: 10 }, (_, i) => plex(i * 7.31 + 1.2, i % 3 === 1 ? shops[(i - 1) / 3] : null));
-    const trees = Array.from({ length: 6 }, (_, i) => tree(i * 3.7 + 0.4, 3.8 + (i % 3) * 0.5));
+    // Dec 14 (Liz): fewer repeats of the bagel shop and the dépanneur;
+    // Ivirtivik, the Inuit centre in Verdun, has a front on the street.
+    const shops = ['Ivirtivik', 'Dépanneur', 'Boulangerie', 'Fleuriste'];
+    const variants = Array.from({ length: 16 }, (_, i) => plex(i * 7.31 + 1.2, i % 3 === 1 ? shops[(i - 1) / 3] : null));
+    // Dec 14: many kinds of trees, mixed along the street.
+    const KINDS_OF_TREE = ['maple', 'birch', 'maple', 'spruce', 'poplar', 'linden', 'maple', 'birch', 'linden', 'maple', 'poplar', 'maple'];
+    const trees = KINDS_OF_TREE.map((kind, i) => tree(i * 3.7 + 0.4, kind === 'poplar' ? 5.4 : kind === 'spruce' ? 4.6 : 3.7 + (i % 3) * 0.55, kind));
     const lampArt = lamp();
+    const lightMaps = new Map();
+    this.lights = [];
     const row = (z, startX, endX, scale, gapMax, keepFree, laneChance = 0) => {
       const placed = [];
       let px = startX;
@@ -189,29 +200,105 @@ export default class PaperCity {
         mesh.scale.set(mirror ? -scale : scale, scale, 1);
         place(mesh, mirror ? px + w : px, (z === Z.back ? this.backY : QUAY_TOP) - 0.02, z + r() * 0.3);
         scene.add(mesh);
+        // Its windows, lit in the evening at the end (one building after
+        // another, as people come home).
+        if (!lightMaps.has(art)) {
+          const map = new THREE.CanvasTexture(windowLights(art, lightMaps.size * 3.7 + 1).canvas);
+          map.colorSpace = THREE.SRGBColorSpace;
+          lightMaps.set(art, map);
+        }
+        const lit = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ map: lightMaps.get(art), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+        lit.position.copy(mesh.position); lit.position.z += 0.03;
+        lit.scale.copy(mesh.scale);
+        lit.visible = false;
+        scene.add(lit);
+        this.lights.push({ mesh: lit, at: 0.05 + r() * 0.65 });
         placed.push({ x: px, w, art, scale, mirror });
         px += w + r() * gapMax + (r() < laneChance ? 1.6 + r() * 1.6 : 0);
       }
       return placed;
     };
-    // Landmarks stand in the gaps of the back row, between the streets.
-    const landmarkPlan = [
-      ['clock', this.stops[0] + 14, 1.15], ['habitat', stations[0]?.centre + stations[0]?.length / 2 + 4, 1.1],
-      ['skyline', stations[1]?.centre + stations[1]?.length / 2 + 5, 1.15], ['biosphere', stations[2]?.centre + stations[2]?.length / 2 + 4, 1.15],
-      ['stadium', stations[3]?.centre + stations[3]?.length / 2 + 4, 1.2], ['bridge', end - SEGMENT * 0.35, 1.0],
-    ].filter(([, at]) => Number.isFinite(at));
+    // Landmarks stand in the gaps of the back row: one behind each street
+    // and one between streets, however many sections there are (Dec 14;
+    // before: only after the first four). The list goes round again when
+    // there are more streets than landmarks.
+    // [name, scale, base y, part of the back row left open (from, to)]
+    const FAR = {
+      clock: [2.4, 2.6, [0.3, 0.7]], habitat: [2.3, 2.6, [0, 1]], skyline: [1.8, 2.6, [0.15, 0.85]],
+      biosphere: [2.4, 2.6, [0, 1]], stadium: [2.5, 2.6, [0.1, 0.9]], silo: [2.0, 2.6, [0.1, 0.9]],
+      refinery: [1.75, 2.6, [0.1, 0.95]], port: [1.6, 2.6, [0.1, 0.9]], station: [1.5, 2.6, [0.05, 0.95]],
+      liftBridge: [1.25, 2.6, [0.28, 0.72]], bridge: [2.1, 0.4, null],
+    };
+    const ROUND = ['habitat', 'liftBridge', 'skyline', 'refinery', 'biosphere', 'port', 'stadium', 'station', 'silo'];
+    const landmarkPlan = [['clock', this.stops[0] + 14]];
+    stations.forEach((s, k) => {
+      landmarkPlan.push([ROUND[(2 * k) % ROUND.length], s.centre]);
+      landmarkPlan.push([ROUND[(2 * k + 1) % ROUND.length], s.centre + s.length / 2 + 4]);
+    });
+    landmarkPlan.push(['bridge', end - SEGMENT * 0.35]);
     const backFree = [];
     this.backY = 2.6;
-    for (const [name, at, s0] of landmarkPlan) {
+    // Haze: far pieces glow a little with the sky's light, so they sit back
+    // behind the street instead of standing out as solid as it (Dec 14).
+    const haze = new THREE.Color('#3b372e');
+    this.smoke = [];
+    this.lifts = [];
+    this.noisy = []; // where the industry hums (for the sound)
+    landmarkPlan.forEach(([name, at], i) => {
+      if (!Number.isFinite(at)) return;
+      const [scale, y, open] = FAR[name];
       const art = landmark(name);
       const mesh = cutout(art, { receive: false });
-      const scale = s0 * 2.1;
+      mesh.material.emissive = haze;
       mesh.scale.setScalar(scale);
       const lx = at - (art.w * scale) / 2;
-      place(mesh, lx, name === 'bridge' ? 0.4 : 2.6, Z.far);
+      const z = Z.far - (i % 3) * 0.5; // a little apart, so overlapping ones never flicker
+      place(mesh, lx, y, z);
       scene.add(mesh);
-      backFree.push([lx - 0.5, lx + art.w * scale + 0.5]);
-    }
+      if (open) backFree.push([lx + art.w * scale * open[0] - 0.5, lx + art.w * scale * open[1] + 0.5]);
+      // Sheet units (y down from the top) to the world.
+      const world = (ux, uy) => [lx + ux * scale, y + (art.h - uy) * scale];
+      if (name === 'refinery' || name === 'port') this.noisy.push(at);
+      if (name === 'refinery') {
+        for (const [cx, top, cw] of REFINERY_CHIMNEYS.filter((_, c) => c % 2 === 1 || c === 4)) {
+          const [sx, sy] = world(cx + cw / 2, top);
+          this.smoke.push({ x: sx, y: sy, z: z + 0.1, scale });
+        }
+      }
+      if (name === 'liftBridge') {
+        const spanArt = liftSpan();
+        const span = cutout(spanArt, { receive: false });
+        span.material.emissive = haze;
+        span.scale.setScalar(scale);
+        const [sx, sy] = world(LIFT.from, LIFT.deckBottom);
+        place(span, sx, sy, z + 0.05);
+        scene.add(span);
+        this.lifts.push({ mesh: span, y: sy, rise: LIFT.rise * scale, phase: i * 7 });
+      }
+    });
+    // Smoke from the refinery chimneys: puffs that rise, drift with the
+    // wind, swell and fade, then start again.
+    const puffArts = [puff(3), puff(5), puff(8)];
+    // Straight (not premultiplied) alpha, so the soft edges blend cleanly
+    // with the opacity that fades them.
+    const puffMaps = puffArts.map((art) => {
+      const map = new THREE.CanvasTexture(art.canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      return map;
+    });
+    this.puffs = [];
+    this.smoke.forEach((source, s) => {
+      for (let k = 0; k < 8; k++) {
+        const art = puffArts[(s + k) % puffArts.length];
+        const material = new THREE.MeshBasicMaterial({ map: puffMaps[(s + k) % puffMaps.length], transparent: true, depthWrite: false, opacity: 0 });
+        const geometry = new THREE.PlaneGeometry(art.w, art.h);
+        geometry.translate(0, art.h / 2, 0);
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.renderOrder = 1;
+        scene.add(mesh);
+        this.puffs.push({ mesh, source, offset: k / 8 + s * 0.13, speed: 0.07 + (s % 3) * 0.012 });
+      }
+    });
     // The back row stands higher up the slope, as a second line of roofs.
     // Ground under the back row (it stands higher up the slope).
     const slope = new THREE.Mesh(new THREE.PlaneGeometry(end + 120, this.backY + 3), new THREE.MeshLambertMaterial({ color: '#cfc5ab' }));
@@ -229,17 +316,143 @@ export default class PaperCity {
     this.wheel.scale.setScalar(wheelScale);
     scene.add(place(this.wheel, wheelAt, 2.6 + (4.4 - 0.55) * wheelScale, Z.far + 0.9));
     backFree.push([wheelAt - 3.4 * wheelScale, wheelAt + 3.4 * wheelScale]);
-    row(Z.back, -20, end + 30, 1.2, 1.6, backFree.filter((_, i) => landmarkPlan[i]?.[0] !== 'bridge'));
+    row(Z.back, -20, end + 30, 1.2, 1.6, backFree);
+    // Street-level landmarks in the front row (Dec 14, from Liz's notes):
+    // the Café de la Maison ronde near the start, and the Native Friendship
+    // Centre after the land acknowledgement (or the second street).
+    const isLand = (s) => /land|territ|autochton|indig/i.test(`${s.section.label} ${s.section.title || ''}`);
+    this.landStation = stations.find(isLand) ?? null;
+    const centreAt = this.landStation ?? stations[1] ?? stations[0];
+    const specials = [];
+    const ronde = maisonRonde();
+    specials.push({ art: ronde, x: this.stops[0] + 8.5 });
+    if (centreAt) {
+      const friend = friendshipCentre();
+      specials.push({ art: friend, x: centreAt.centre + centreAt.length / 2 - 7.5 });
+    }
+    const frontFree = [];
+    for (const s of specials) {
+      scene.add(place(cutout(s.art), s.x, QUAY_TOP - 0.02, Z.front + 0.1));
+      frontFree.push([s.x - 0.15, s.x + s.art.w + 0.15]);
+    }
+    // Square Cabot: trees around the little café.
+    const parkTrees = [tree(51.3, 4.6, 'linden'), tree(57.9, 5.0, 'maple')];
+    scene.add(place(cutout(parkTrees[0]), this.stops[0] + 8.5 - 2.2, QUAY_TOP - 0.05, Z.front + 0.05));
+    scene.add(place(cutout(parkTrees[1]), this.stops[0] + 8.5 + 4.9, QUAY_TOP - 0.05, Z.front + 0.05));
+    frontFree[0][0] -= 2.4; frontFree[0][1] += 1.6;
     // The front row has a lane here and there, so the street behind shows.
-    const front = row(Z.front, -20, end + 30, 1, 0.25, [], 0.22);
+    const front = row(Z.front, -20, end + 30, 1, 0.25, frontFree, 0.22);
 
     // Trees and lamps along the sidewalk, not in front of the names.
+    const lampSpots = [];
     const busy = stations.map((s) => [s.centre - (s.lines * (this.phone ? 4.5 : 9.5)) / 2 - 1, s.centre + (s.lines * (this.phone ? 4.5 : 9.5)) / 2 + 1]);
     for (let tx = -15; tx < end + 25; tx += 3 + r() * 5) {
-      if (busy.some(([a, b]) => tx > a - 2 && tx < b)) continue;
+      if (busy.some(([a, b]) => tx > a - 8 && tx < b)) continue; // nor in front of the street sign
+      if (frontFree.some(([a, b]) => tx > a - 3.2 && tx < b)) continue; // keep the landmark fronts clear
       const art = r() < 0.75 ? trees[Math.floor(r() * trees.length)] : lampArt;
-      scene.add(place(cutout(art), tx, QUAY_TOP - 0.05, Z.trees + r() * 0.4));
+      const lz = Z.trees + r() * 0.4;
+      scene.add(place(cutout(art), tx, QUAY_TOP - 0.05, lz));
+      if (art === lampArt) lampSpots.push([tx + 0.45, QUAY_TOP - 0.05 + 4.2 - 0.62, lz + 0.05]);
     }
+
+    // ---- People on the sidewalk (Dec 14): walkers both ways, someone with
+    // a dog, cyclists whose wheels turn, and two people waiting at the
+    // café's window. Each walker has two frames (the steps), swapped as it
+    // goes; the scene moves them along and wraps them round the street.
+    this.people = [];
+    this.peopleTextures = [];
+    const frames = (make) => {
+      const arts = [make('a'), make('b')];
+      const maps = arts.map((a) => texture(a));
+      this.peopleTextures.push(...maps);
+      return { arts, maps };
+    };
+    const addMover = (f, w, { speed, x, z, size, bike = null }) => {
+      const mesh = cutout(f.arts[0], { receive: false });
+      mesh.material.map.dispose();
+      mesh.material.map = f.maps[0]; mesh.customDepthMaterial.map = f.maps[0];
+      mesh.geometry.translate(-w / 2, 0, 0);
+      const group = new THREE.Group();
+      group.add(mesh);
+      const wheels = [];
+      // bike: { art, sheet: {w, h}, spots: [[x, y]...] (sheet units), r, z }
+      if (bike) {
+        for (const [sx, sy] of bike.spots) {
+          const wh = cutout(bike.art, { receive: false });
+          wh.geometry.translate(-bike.art.w / 2, -bike.art.h / 2, 0);
+          wh.position.set(sx - bike.sheet.w / 2, bike.sheet.h - sy, bike.z ?? -0.02);
+          group.add(wh);
+          wheels.push(wh);
+        }
+      }
+      group.position.set(x, QUAY_TOP - 0.03, z);
+      scene.add(group);
+      this.people.push({ group, mesh, maps: f.maps, wheels, wheelR: bike?.r ?? 1, speed, x, size, step: bike?.step ?? (Math.abs(speed) > 1.5 ? 1.7 : 2.6 + r() * 0.8) });
+    };
+    const span = end + 40;
+    // All sorts of people: young and old, a child with a school bag, a
+    // runner, someone in a hijab, a bearded man, long hair, a backpack.
+    const KINDS = ['plain', 'elder', 'hijab', 'kid', 'beard', 'jogger', 'long', 'backpack', 'bun', 'hijab', 'elder', 'long', 'kid', 'beard', 'bun'];
+    KINDS.forEach((kind, k) => {
+      const seed = k * 2.71 + 3;
+      const dir = k % 2 ? -1 : 1;
+      const speed = kind === 'jogger' ? 2.2 : kind === 'elder' ? 0.55 : kind === 'kid' ? 0.95 : 0.75 + r() * 0.4;
+      const size = kind === 'kid' ? 0.64 + r() * 0.08 : 0.9 + r() * 0.16;
+      addMover(frames((fr) => person(seed, fr, { kind })), PERSON.w, { speed: dir * speed, x: -20 + (k / KINDS.length) * span + r() * 6, z: -7.9 + (k % 3) * 0.07, size });
+    });
+    // A wheelchair user (the big wheel turns), and a parent with a stroller.
+    const chairArt = wheelchair(8.8);
+    // (one frame: it rolls, it does not step)
+    addMover({ arts: [chairArt, chairArt], maps: [texture(chairArt), null].map((m, i, a) => m ?? a[0]) }, CHAIR.w,
+      { speed: -0.8, x: span * 0.38, z: -7.82, size: 0.95, bike: { art: chairWheel(), sheet: CHAIR, spots: [CHAIR.wheel], r: CHAIR.r, z: 0.02, step: 0 } });
+    addMover(frames((fr) => strollerWalker(6.4, fr)), STROLLER.w, { speed: 0.7, x: span * 0.62, z: -7.8, size: 0.95 });
+    for (let k = 0; k < 2; k++) {
+      addMover(frames((fr) => dogWalker(k * 5.3 + 4, fr)), DOG_WALKER.w, { speed: (k ? -1 : 1) * 0.85, x: 30 + k * span * 0.5, z: -7.75, size: 0.95 });
+    }
+    const wheelArt = bikeWheel();
+    for (let k = 0; k < 3; k++) {
+      addMover(frames((fr) => cyclist(k * 3.9 + 2, fr)), BIKE.w, { speed: (k === 1 ? -1 : 1) * (2.6 + r() * 0.8), x: (k / 3) * span, z: -7.7 - k * 0.05, size: 0.95,
+        bike: { art: wheelArt, sheet: BIKE, spots: [BIKE.back, BIKE.front], r: BIKE.r, step: 1.4 } });
+    }
+    this.peopleSpan = span;
+    // Two people waiting at the café's order window, facing it.
+    const cafe = specials[0];
+    // At the start: a BIXI station on the sidewalk, and a bench where
+    // someone reads the paper by the café, pigeons at their feet.
+    scene.add(place(cutout(bixiStation(), { receive: false }), this.stops[0] - 0.8, QUAY_TOP - 0.03, Z.trees + 0.3));
+    scene.add(place(cutout(benchReader(4.2), { receive: false }), cafe.x + RONDE.w + 0.4, QUAY_TOP - 0.03, Z.trees + 0.3));
+    [[RONDE.windowX + 0.35, 11.3, false], [RONDE.windowX + 1.25, 12.9, true]].forEach(([dx, seed, cup]) => {
+      const art = person(seed, 'stand', { cup });
+      const mesh = cutout(art, { receive: false });
+      mesh.geometry.translate(-PERSON.w / 2, 0, 0);
+      mesh.scale.set(-0.98, 0.98, 1); // facing left, to the window
+      scene.add(place(mesh, cafe.x + dx, QUAY_TOP + 0.05, Z.front + 0.35));
+    });
+
+    // The lamps' glow, and the city's light on the river, for the evening.
+    const glowMap = new THREE.CanvasTexture(glow());
+    glowMap.colorSpace = THREE.SRGBColorSpace;
+    this.glows = lampSpots.map(([gx, gy, gz]) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, fog: false }));
+      mesh.position.set(gx, gy, gz);
+      mesh.visible = false;
+      scene.add(mesh);
+      return mesh;
+    });
+    const riverArt = riverLights(TILE);
+    const riverMap = new THREE.CanvasTexture(riverArt.canvas);
+    riverMap.colorSpace = THREE.SRGBColorSpace;
+    riverMap.wrapS = THREE.RepeatWrapping;
+    const RL = Math.ceil((end + 200) / TILE) * TILE;
+    riverMap.repeat.set(RL / TILE, 1);
+    this.riverGlow = [[-7.3, -0.5, 1.0], [-4.1, -0.55, 0.7]].map(([rz, ry, k]) => {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(RL, riverArt.h), new THREE.MeshBasicMaterial({ map: riverMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+      mesh.geometry.translate(RL / 2, riverArt.h / 2, 0);
+      mesh.position.set(-100, ry, rz);
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, k };
+    });
 
     // ---- The credits: a street sign and clotheslines at each station.
     this.cards = [];
@@ -251,7 +464,10 @@ export default class PaperCity {
       for (let i = 0; i < people.length; i += perLine) lines.push(people.slice(i, i + perLine));
       if (!lines.length) lines.push([]);
       const lineGap = this.phone ? 0.6 : 1.2;
-      const lineArts = lines.map((group) => group.map((p) => card(p.name, p.role)));
+      // Each name on its own kind of paper, and each comes onto the line its
+      // own way (unrolling, dropping onto it, flipping round, popping up).
+      let n = station.k * 5;
+      const lineArts = lines.map((group) => group.map((p) => { n += 1; return card(p.name, p.role, (n * 3 + station.k) % 5, n * 1.37 + 2); }));
       const widths = lineArts.map((arts) => arts.reduce((s, a) => s + a.w, 0) + (arts.length + 1) * 0.5);
       const total = widths.reduce((s, w) => s + w, 0) + (lines.length - 1) * lineGap;
       let lx = centre - total / 2;
@@ -283,7 +499,8 @@ export default class PaperCity {
           pivot.position.set(px, py + 0.02, Z.line + 0.04);
           pivot.add(mesh);
           group.add(pivot);
-          this.cards.push({ pivot, phase: r() * 6, speed: 0.9 + r() * 0.5, revealAt: station.k + 1 - 0.32 + li * 0.05 + ci * 0.05 });
+          const anim = ['unroll', 'drop', 'flip', 'pop'][(this.cards.length * 3 + station.k) % 4];
+          this.cards.push({ pivot, anim, baseY: pivot.position.y, phase: r() * 6, speed: 0.9 + r() * 0.5, revealAt: station.k + 1 - 0.32 + li * 0.05 + ci * 0.06 });
           cx += art.w + 0.5;
         });
         // Folded flat on the ground until the boat comes, then it stands up
@@ -346,8 +563,36 @@ export default class PaperCity {
     hull.castShadow = false; // its shadow on the water read as a dark shape
     this.boat.add(hull);
 
-    this.boat.position.set(this.stops[0], 0.32, Z.boat);
+    // Dec 14: lower in the water (was 0.32), so the hull sits in the waves
+    // instead of on top of them; a sheet of water in front of it hides the
+    // waterline and carries its reflection; foam trails behind when it moves.
+    this.boatY = 0.13;
+    this.boat.position.set(this.stops[0], this.boatY, Z.boat);
     scene.add(this.boat);
+    const lapArt = waterLap(COLOURS.river[1]); // the colour of the water behind the boat at that height
+    this.lap = cutout(lapArt, { shadow: false, receive: false });
+    this.lap.geometry.translate(-lapArt.w / 2, -lapArt.h, 0);
+    scene.add(this.lap);
+    // The wake (Dec 14): a V of foam opening behind the stern. Every little
+    // way the boat goes, two strokes of foam are laid on the water, one for
+    // each arm; each stays where it was laid and moves out to its side (the
+    // far arm away from us, the near one towards us), so together they draw
+    // the two arms of the V; they fade as they spread. A little churned
+    // foam right at the stern too.
+    const strokeMaps = [1, 2, 3].map((s) => { const m = new THREE.CanvasTexture(foamStroke(s)); m.colorSpace = THREE.SRGBColorSpace; return m; });
+    const blobMaps = [1, 2].map((s) => { const m = new THREE.CanvasTexture(foam(s)); m.colorSpace = THREE.SRGBColorSpace; return m; });
+    this.foam = Array.from({ length: 110 }, (_, i) => {
+      const blob = i % 6 === 0;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, blob ? 40 / 96 : 24 / 128),
+        new THREE.MeshBasicMaterial({ map: blob ? blobMaps[i % 2] : strokeMaps[i % 3], transparent: true, depthWrite: false, opacity: 0 }));
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, blob, born: -1 };
+    });
+    this.foamStrokes = this.foam.filter((f) => !f.blob);
+    this.foamBlobs = this.foam.filter((f) => f.blob);
+    this.foamNext = 0; this.blobNext = 0;
+    this.foamAt = null;
     this.sailTip = new THREE.Vector3(0, boatArt.tip - 0.02, 0.05);
 
     // Cargo ships going up the river behind, slowly, the other way.
@@ -357,8 +602,76 @@ export default class PaperCity {
       // Mirrored: going left (upriver), the bridge is at the back.
       mesh.scale.set(-0.85, 0.85, 1);
       scene.add(place(mesh, 0, -0.75, -6.6));
-      return { mesh, offset };
+      return { mesh, offset, w: shipArt.w * 0.85 };
     });
+
+    // Two map turtles on a log (Turtle Island), at the land acknowledgement
+    // if there is one, else at the first street. Each head slides back in
+    // under its shell when the boat comes close, and comes out again,
+    // slowly, once it has passed.
+    const turtleAt = this.landStation ?? stations[0];
+    this.turtles = [];
+    if (turtleAt) {
+      // On a phone the view is narrow: a smaller raft, closer to the boat's stop.
+      const S = this.phone ? 0.68 : 1.05;
+      const raft = new THREE.Group();
+      const logArt = turtleLog();
+      const log = cutout(logArt, { receive: false });
+      raft.add(log);
+      const bodyArt = turtleBody(), headArt = turtleHead();
+      const bodyMap = texture(bodyArt), headMap = texture(headArt);
+      const tone = new THREE.Color('#1c1a15');
+      const make = ({ x, y, z, scale, tilt, delay }) => {
+        const group = new THREE.Group();
+        const body = cutout(bodyArt, { receive: false });
+        body.material.map.dispose(); body.material.map = bodyMap; body.customDepthMaterial.map = bodyMap;
+        body.material.emissive = tone;
+        const head = cutout(headArt, { receive: false });
+        head.material.map.dispose(); head.material.map = headMap; head.customDepthMaterial.map = headMap;
+        head.material.emissive = tone;
+        // Head origin at the root of its neck.
+        head.geometry.translate(-TURTLE_HEAD.x, -(TURTLE_HEAD.h - TURTLE_HEAD.y), 0);
+        const socket = new THREE.Vector3(TURTLE_NECK.x + 0.12, TURTLE_BODY.h - TURTLE_NECK.y, -0.02);
+        head.position.copy(socket);
+        group.add(body, head);
+        group.position.set(x, y, z);
+        group.scale.setScalar(scale);
+        group.rotation.z = tilt;
+        raft.add(group);
+        this.turtles.push({ head, socket, out: 1, delay, phase: delay * 9, hiddenAt: -Infinity });
+        return group;
+      };
+      // Sheet units to the raft: the log's top at y = h - top.
+      const logTop = TURTLE_LOG.h - TURTLE_LOG.top;
+      const feet = TURTLE_BODY.h - 1.06;
+      make({ x: 0.85, y: logTop - feet + 0.02, z: 0.02, scale: 1, tilt: 0, delay: 0.15 });
+      make({ x: 1.25, y: logTop + 0.62, z: 0.05, scale: 0.66, tilt: -0.07, delay: 0 });
+      const tx = turtleAt.centre + (this.phone ? 2.7 : 7.8); // a little way off from the boat's stop
+      raft.scale.setScalar(S);
+      // The log's middle rides on the water line.
+      const ty = 0.3 - (TURTLE_LOG.h - 0.64) * S;
+      raft.position.set(tx, ty, -3.3);
+      scene.add(raft);
+      this.raft = { group: raft, x: tx + 2.1 * S, y: ty, reach: this.phone ? 2.5 : 3.8, half: TURTLE_LOG.w * S / 2 };
+    }
+
+    // Paper clouds over the street, in two layers: low flat ones far away
+    // drifting slowly, round cumulus nearer, a little faster; each rises and
+    // sinks a touch as it goes.
+    this.clouds = [];
+    const addCloud = (art, { z, y, s, x, speed, tone }) => {
+      const mesh = cutout(art, { shadow: false, receive: false });
+      mesh.material.emissive = new THREE.Color(tone); // paper lit from behind by the sky: lighter than the sky itself
+      mesh.scale.setScalar(s);
+      scene.add(place(mesh, 0, y, z));
+      this.clouds.push({ mesh, x, y, speed, tone, phase: r() * 6 });
+    };
+    for (let k = 0; k < 6; k++) {
+      addCloud(cloud(k * 5.1 + 2, { flat: true }), { z: -118 - r() * 8, y: 15 + r() * 6, s: 2.6 + r() * 1.2, x: (k / 6) * (end + 160) - 50 + r() * 20, speed: 0.07 + r() * 0.04, tone: '#6a6455' });
+    }
+    for (let k = 0; k < 7; k++) {
+      addCloud(cloud(k * 3.3 + 1), { z: -76 - r() * 8, y: 17 + r() * 8, s: 2.0 + r() * 1.3, x: (k / 7) * (end + 160) - 40 + r() * 14, speed: 0.13 + r() * 0.1, tone: '#77715f' });
+    }
 
     // Snow at the end: roofs whiten on the last street, flakes fall.
     const lastStart = stations.length ? stations[stations.length - 1].centre + stations[stations.length - 1].length / 2 - 6 : end - SEGMENT;
@@ -456,8 +769,59 @@ export default class PaperCity {
     // Boat rocking on the waves.
     const rock = calm ? 0 : Math.sin(time * 1.6) * 0.035;
     const lift = calm ? 0 : Math.sin(time * 1.25 + 0.4) * 0.07;
-    this.boat.position.set(bx, 0.32 + lift, Z.boat);
+    this.boat.position.set(bx, this.boatY + lift, Z.boat);
     this.boat.rotation.z = rock;
+    // The water against the hull follows it (not its rocking), a hair above
+    // the waterline; the wake shows while it moves.
+    this.lap.position.set(bx, this.boatY + lift + 0.3 + 0.12, Z.boat + 0.4); // the river comes a third of the way up the hull
+    const speed = this.lastBx == null || calm ? 0 : Math.abs(bx - this.lastBx) / Math.max(1e-3, Math.min(0.1, time - (this.lastTime ?? time)) || 1 / 60);
+    this.lastBx = bx;
+    // Lay the wake's foam every little way the boat goes, behind it
+    // whichever way it sails; the V opens at a fixed angle, so each stroke
+    // moves out as fast as the boat was going when it was laid.
+    if (!calm) {
+      if (this.foamAt == null) this.foamAt = bx;
+      const dir = Math.sign(bx - this.foamAt) || 1;
+      while (Math.abs(bx - this.foamAt) > 0.16 && speed > 0.5) {
+        this.foamAt += dir * 0.16;
+        const rate = Math.min(1.4, speed * 0.32);
+        for (const side of [1, -1]) {
+          const f = this.foamStrokes[this.foamNext++ % this.foamStrokes.length];
+          Object.assign(f, { born: time, side, dir, rate, x: this.foamAt - dir * 1.5, y: this.boatY + 0.31, life: 1.5 + Math.random() * 0.4, len: 0.42 + Math.random() * 0.2 });
+        }
+        if (Math.random() < 0.5) {
+          const f = this.foamBlobs[this.blobNext++ % this.foamBlobs.length];
+          Object.assign(f, { born: time, side: 0, dir, rate: 0, x: this.foamAt - dir * (1.45 + Math.random() * 0.3), y: this.boatY + 0.3 + (Math.random() - 0.5) * 0.06, life: 0.7 + Math.random() * 0.4, len: 0.5 + Math.random() * 0.3 });
+        }
+      }
+      if (speed <= 0.5) this.foamAt = bx;
+    }
+    for (const f of this.foam) {
+      const age = f.born < 0 ? Infinity : time - f.born;
+      if (calm || age > f.life) { f.mesh.visible = false; continue; }
+      const u = age / f.life;
+      const out = f.rate * age; // how far out to its side
+      f.mesh.visible = true;
+      // The arms open out across the river, not up and down: the far arm
+      // goes back into it (further from us), the near one comes towards us,
+      // both lying on the water's surface; the camera's perspective alone
+      // draws the V (the far arm a touch higher and smaller, as it should).
+      const far = f.side > 0;
+      const dz = f.side ? (far ? -Math.min(1.4, out * 2.0) : Math.min(0.8, out * 1.1)) : 0;
+      f.mesh.position.set(f.x - age * 0.1, f.y + Math.sin(time * 1.25 + f.x) * 0.025, Z.boat + 0.42 + dz);
+      const s = f.len * (f.side ? 1 : 0.7 + u * 0.6);
+      f.mesh.scale.set(s, s, 1);
+      f.mesh.rotation.z = 0;
+      // Fainter as each arm reaches the next sheet of waves (so it never
+      // lies across a crest), and gone where it meets something on the
+      // water: the turtles' log, a ship going by.
+      let fade = f.side ? 1 - (far ? (-dz / 1.4) : (dz / 0.8)) ** 2 * 0.85 : 1;
+      const fx = f.mesh.position.x;
+      const soft = (gap) => Math.max(0, Math.min(1, gap / 0.7)); // fades out over the last 0.7 before it
+      if (this.raft) fade *= soft(Math.abs(fx - this.raft.x) - this.raft.half);
+      if (far) for (const sh of this.ships) { const right = sh.mesh.position.x, left = right - sh.w; fade *= soft(fx < left ? left - fx : fx > right ? fx - right : 0); }
+      f.mesh.material.opacity = Math.min(1, age / 0.12) * (1 - u) ** 1.2 * 0.8 * Math.max(0, fade);
+    }
     for (const w of this.waves) {
       if (!calm) w.map.offset.x = ((time * w.flow) / TILE) % 1;
       const bob = calm ? 0 : Math.sin(time * 0.8 + w.phase) * 0.05;
@@ -473,6 +837,82 @@ export default class PaperCity {
       const sx = ((((s.offset * span) - time * 0.55) % span) + span) % span - 30;
       s.mesh.position.x = sx;
     }
+    // The Seaway span goes up for a ship now and then, and comes down.
+    for (const l of this.lifts) {
+      const c = calm ? 0 : ((time + l.phase) % 44) / 44;
+      const up = c < 0.3 ? 0 : c < 0.42 ? (c - 0.3) / 0.12 : c < 0.7 ? 1 : c < 0.82 ? 1 - (c - 0.7) / 0.12 : 0;
+      l.mesh.position.y = l.y + l.rise * up * up * (3 - 2 * up);
+    }
+    // Refinery smoke.
+    for (const s of this.puffs) {
+      const u = calm ? (s.offset % 1) : (time * s.speed + s.offset) % 1;
+      const k = s.source.scale;
+      s.mesh.position.set(s.source.x + u * 3.2 * k, s.source.y + 0.1 + u * 3.4 * k, s.source.z + u * 0.2);
+      s.mesh.scale.setScalar(k * (0.3 + u * 0.85));
+      s.mesh.material.opacity = Math.min(1, u / 0.06) * (1 - u) ** 1.6 * 0.9;
+    }
+    // People walking and cycling along the sidewalk.
+    for (const pp of this.people) {
+      const dir = Math.sign(pp.speed);
+      const travel = calm ? 0 : time * pp.speed;
+      const x = ((((pp.x + travel + 20) % this.peopleSpan) + this.peopleSpan) % this.peopleSpan) - 20;
+      const f = calm ? 0 : Math.floor(Math.abs(travel) * pp.step) % 2;
+      const map = pp.maps[f];
+      if (pp.mesh.material.map !== map) { pp.mesh.material.map = map; pp.mesh.customDepthMaterial.map = map; }
+      pp.group.position.x = x;
+      pp.group.position.y = QUAY_TOP - 0.03 + (pp.wheels.length || calm ? 0 : Math.abs(Math.sin(Math.abs(travel) * pp.step * Math.PI)) * 0.035);
+      pp.group.scale.set(dir * pp.size, pp.size, 1);
+      for (const wh of pp.wheels) wh.rotation.z = -Math.abs(travel) / pp.wheelR;
+    }
+    // Clouds drift slowly with the wind.
+    for (const c of this.clouds) {
+      const span = this.length + 200;
+      c.mesh.position.x = ((((c.x + (calm ? 0 : time * c.speed)) % span) + span) % span) - 60;
+      c.mesh.position.y = c.y + (calm ? 0 : Math.sin(time * 0.08 + c.phase) * 0.4);
+    }
+    // The turtles: heads in while the boat is close, out again after it
+    // has gone by (a little later, and slowly, as if checking first).
+    if (this.raft) {
+      const near = Math.abs(bx - this.raft.x) < this.raft.reach || time - (this.pokedAt ?? -Infinity) < 2.2;
+      const dt = calm ? 1 : Math.min(0.1, Math.max(0, time - (this.turtleTime ?? time)));
+      this.turtleTime = time;
+      for (const tu of this.turtles) {
+        if (near) tu.hiddenAt = time;
+        const wait = time - tu.hiddenAt;
+        let target = near ? 0 : wait < 1.4 + tu.delay * 4 ? 0 : wait < 2.6 + tu.delay * 4 ? 0.35 : 1; // peek, then come out
+        if (calm) tu.out = near ? 0 : 1;
+        else if (target < tu.out) tu.out = Math.max(target, tu.out - dt * (3.2 + tu.delay * 4)); // quick in
+        else tu.out = Math.min(target, tu.out + dt * 0.7); // slow out
+        const e = tu.out * tu.out * (3 - 2 * tu.out);
+        const bob = calm ? 0 : Math.sin(time * 0.9 + tu.phase) * 0.06 * e - (Math.sin(time * 0.23 + tu.phase) > 0.85 ? 0.12 * e : 0);
+        tu.head.position.set(tu.socket.x + (1 - e) * 0.88, tu.socket.y - (1 - e) * 0.05, tu.socket.z);
+        tu.head.rotation.z = bob - (1 - e) * 0.05;
+      }
+      this.raft.group.position.y = this.raft.y + (calm ? 0 : Math.sin(time * 0.8 - 3.3) * 0.05);
+      this.raft.group.rotation.z = calm ? 0 : Math.sin(time * 0.6) * 0.012;
+    }
+    // Evening at the end: the light goes blue and low, windows light up one
+    // building after another, the lamps come on, the river carries the light.
+    const night = Math.max(0, Math.min(1, (p - (last - 1) - 0.12) / 0.6));
+    if (night !== this.lastNight) {
+      this.lastNight = night;
+      const n = night * night * (3 - 2 * night);
+      this.ambient.intensity = 1.22 - 0.6 * n;
+      this.ambient.color.set('#fffaf0').lerp(this.duskTint ??= new THREE.Color('#b9c3e6'), n);
+      this.sun.intensity = 0.5 - 0.4 * n;
+      this.scene.background.set('#e3dcc8').lerp(this.duskSky ??= new THREE.Color('#5d6684'), n);
+      this.scene.fog.color.set('#ebe5d3').lerp(this.duskFog ??= new THREE.Color('#6d7590'), n);
+      this.skyMaterial.color.set('#ffffff').lerp(this.duskSkyTint ??= new THREE.Color('#68708f'), n);
+      for (const c of this.clouds) c.mesh.material.emissive.set(c.tone).multiplyScalar(1 - 0.75 * n);
+      for (const l of this.lights) {
+        const o = Math.max(0, Math.min(1, (night - l.at) / 0.18));
+        l.mesh.visible = o > 0.001;
+        l.mesh.material.opacity = o * 0.95;
+      }
+      for (const g of this.glows) { g.visible = n > 0.05; g.material.opacity = Math.max(0, (n - 0.15) / 0.85) * 0.9; }
+      for (const g of this.riverGlow) { g.mesh.visible = n > 0.2; g.mesh.material.opacity = Math.max(0, (n - 0.3) / 0.7) * g.k; }
+    }
+    for (const g of this.riverGlow) if (g.mesh.visible && !calm) g.mesh.material.map.offset.x = ((time * 0.05) / TILE) % 1;
     const snow = Math.max(0, Math.min(1, (p - (last - 1) - 0.25) / 0.55));
     this.snowCaps.opacity = snow;
     this.snow.visible = snow > 0.01;
@@ -499,9 +939,19 @@ export default class PaperCity {
       item.object.rotation.x = -(1 - e) * Math.PI / 2;
     }
     for (const c of this.cards) {
-      const shown = Math.max(0, Math.min(1, (p - c.revealAt) / 0.12));
-      c.pivot.scale.y = shown < 1 ? Math.max(0.001, shown) : 1;
-      c.pivot.rotation.z = calm ? 0 : Math.sin(time * c.speed + c.phase) * 0.05;
+      const dur = c.anim === 'drop' ? 0.2 : c.anim === 'unroll' ? 0.12 : 0.15;
+      let s = Math.max(0, Math.min(1, (p - c.revealAt) / dur));
+      if (calm) s = s > 0 ? 1 : 0;
+      const e = 1 - (1 - s) ** 3;
+      const pv = c.pivot;
+      pv.visible = s > 0;
+      let swing = 0;
+      pv.scale.set(1, 1, 1); pv.rotation.y = 0; pv.position.y = c.baseY;
+      if (c.anim === 'unroll') pv.scale.y = Math.max(0.001, s);
+      else if (c.anim === 'pop') { const k = s < 1 ? 1 + 2.4 * (s - 1) ** 3 + 1.4 * (s - 1) ** 2 : 1; pv.scale.set(Math.max(0.001, k), Math.max(0.001, k), 1); }
+      else if (c.anim === 'flip') pv.rotation.y = (1 - e) * Math.PI * 0.5;
+      else if (c.anim === 'drop') { pv.position.y = c.baseY + (1 - e) * 2.4; swing = (1 - s) * 0.35 * Math.sin(s * 14); }
+      pv.rotation.z = (calm ? 0 : Math.sin(time * c.speed + c.phase) * 0.05) + swing;
     }
 
     // Steven Gull.
@@ -518,6 +968,7 @@ export default class PaperCity {
     const r = this.renderer;
     this.scene.traverse((o) => { if (o.material?.map) r.initTexture(o.material.map); });
     Object.values(this.gullTextures || {}).forEach((t) => r.initTexture(t));
+    (this.peopleTextures || []).forEach((t) => r.initTexture(t));
     const hidden = [];
     this.scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     r.compile(this.scene, this.camera);
@@ -613,6 +1064,32 @@ export default class PaperCity {
     this.gullMesh.scale.set(-g.face * size, size * squash, 1);
   }
 
+  // The turtles: tapped, they pull their heads in (and say a line, in the
+  // page); their screen point, for the speech bubble.
+  hitsTurtles(x, y) {
+    if (!this.raft) return false;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / this.width) * 2 - 1, -(y / this.height) * 2 + 1), this.camera);
+    const box = new THREE.Box3().setFromObject(this.raft.group).expandByScalar(0.15);
+    return ray.ray.intersectsBox(box);
+  }
+  pokeTurtles() { this.pokedAt = this.lastTime ?? 0; }
+  turtleScreen() {
+    if (!this.raft) return null;
+    const box = new THREE.Box3().setFromObject(this.raft.group);
+    const v = new THREE.Vector3((box.min.x + box.max.x) / 2 - 0.4, box.max.y + 0.15, box.max.z).project(this.camera);
+    if (v.x < -1 || v.x > 1 || v.y < -1 || v.y > 1) return null;
+    return [(v.x + 1) / 2 * this.width, (1 - v.y) / 2 * this.height];
+  }
+
+  // For the sound: how near the camera is to the refinery or the port (0-1),
+  // and how far into the evening.
+  industryNear() {
+    const x = this.camera.position.x;
+    return this.noisy.reduce((m, at) => Math.max(m, 1 - Math.min(1, Math.abs(x - at) / 26)), 0);
+  }
+  nightAmount() { return this.lastNight ?? 0; }
+
   // Screen position (CSS px) of the gull's head, for his speech bubble.
   gullScreen() {
     if (!this.gullSettled()) return null;
@@ -640,6 +1117,7 @@ export default class PaperCity {
       o.customDepthMaterial?.dispose();
     });
     Object.values(this.gullTextures || {}).forEach((t) => t.dispose());
+    (this.peopleTextures || []).forEach((t) => t.dispose());
     this.intro?.dispose();
     this.renderer.dispose();
   }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { UI, savedLanguage, fetchCredits, creditsIn } from '../components/credits/creditsData.js';
 import PaperCity from '../components/credits/paperCity.js';
+import CreditsSound from '../components/credits/creditsSound.js';
 import { FOLD_SECONDS } from '../components/credits/foldIntro.js';
 import { FOLD_URLS, coverBoxes, foldSheet, loadFoldImages } from '../components/credits/foldMap.js';
 import '../components/credits/credits.css';
@@ -27,8 +28,30 @@ function notched(w, h, inset) {
     ` V${Y0 + reach} A${radius} ${radius} 0 0 0 ${X0 + reach} ${top}`;
 }
 
+// The cards over the street (Dec 14): no longer the map's engraved
+// cartouche but a sheet of paper cut by hand, like everything on the
+// street: its edges a little uneven, a darker sheet under it as its shadow,
+// a fine printed border, the paper grain, and a wooden clothes-peg on top,
+// as on the names hung along the lines.
+function paperEdge(w, h, seed) {
+  let s = seed;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const pts = [];
+  const side = (x0, y0, x1, y1) => {
+    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / 36));
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      pts.push([x0 + (x1 - x0) * t + (rnd() - 0.5) * 1.6, y0 + (y1 - y0) * t + (rnd() - 0.5) * 1.6]);
+    }
+  };
+  const c = 3; // the corners clipped a hair, as with scissors
+  side(c, 0.8, w - c, 0.6); side(w - 0.7, c, w - 0.9, h - c);
+  side(w - c, h - 0.7, c, h - 0.9); side(0.8, h - c, 0.6, c);
+  return 'M' + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + 'Z';
+}
 function Framed({ className, children }) {
   const ref = useRef(null);
+  const id = useId().replace(/:/g, '');
   const [size, setSize] = useState([0, 0]);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -40,13 +63,30 @@ function Framed({ className, children }) {
     return () => observer.disconnect();
   }, []);
   const [w, h] = size;
+  const edge = w > 0 ? paperEdge(w, h, 7 + Math.round(w * 13 + h * 7)) : '';
   return (
     <section ref={ref} className={className}>
       {w > 0 && (
         <svg className="cr-frame" viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
-          <path className="cr-frame-paper" d={notched(w, h, 0) + 'Z'} />
-          <path className="cr-frame-line" d={notched(w, h, 0)} />
-          <path className="cr-frame-hair" d={notched(w, h, 4.5)} />
+          <defs>
+            <clipPath id={`clip-${id}`}><path d={edge} /></clipPath>
+            <filter id={`grain-${id}`} x="0" y="0" width="100%" height="100%">
+              <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="4" result="noise" />
+              <feColorMatrix in="noise" values="0 0 0 0 .35  0 0 0 0 .3  0 0 0 0 .22  0 0 0 .5 -.12" />
+            </filter>
+          </defs>
+          <path className="cr-sheet-under" d={edge} transform="translate(5 7)" />
+          <path className="cr-sheet" d={edge} />
+          <g clipPath={`url(#clip-${id})`}>
+            <rect width={w} height={h} filter={`url(#grain-${id})`} opacity=".55" />
+            <rect className="cr-sheet-light" width={w} height={h * 0.45} />
+          </g>
+          <rect className="cr-sheet-border" x="10" y="10" width={Math.max(0, w - 20)} height={Math.max(0, h - 20)} />
+          <g className="cr-peg" transform={`translate(${w / 2 - 7} -17)`}>
+            <rect width="14" height="40" rx="3" />
+            <rect className="cr-peg-side" x="9" width="5" height="40" rx="2" />
+            <rect className="cr-peg-spring" x="-1" y="15" width="16" height="4" rx="1" />
+          </g>
         </svg>
       )}
       {children}
@@ -66,6 +106,7 @@ export default function Credits() {
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [fontsReady, setFontsReady] = useState(false);
   const [gullLine, setGullLine] = useState(-1);
+  const [turtleLine, setTurtleLine] = useState(-1);
   const [phone, setPhone] = useState(() => innerWidth / innerHeight < 0.9);
   const [webglFailed, setWebglFailed] = useState(false);
   // Coming from the map (its Crédits link passes { fold: true }), the map
@@ -87,6 +128,28 @@ export default function Credits() {
   const canvasRef = useRef(null);
   const cityRef = useRef(null);
   const sayRef = useRef(null);
+  const turtleSayRef = useRef(null);
+  // Sound (Dec 14): off until the visitor turns it on.
+  const soundRef = useRef(null);
+  const [soundOn, setSoundOn] = useState(false);
+  // The voyage plays by itself (Dec 14): the boat sails on, stops a moment
+  // at each street, and goes on to the end; any scroll, key or swipe takes
+  // the helm back.
+  const autoplay = useRef({ on: false, wait: 0 });
+  const [voyaging, setVoyaging] = useState(false);
+  const startVoyage = () => {
+    const m = motion.current;
+    if (m.target >= m.max - 0.01) m.target = m.shown = 0;
+    autoplay.current = { on: true, wait: 0.6 };
+    setVoyaging(true);
+  };
+  const stopVoyage = () => { autoplay.current.on = false; setVoyaging(false); };
+  const toggleSound = () => {
+    const sound = (soundRef.current ??= new CreditsSound());
+    if (soundOn) sound.stop(); else sound.start();
+    setSoundOn(!soundOn);
+  };
+  useEffect(() => () => soundRef.current?.dispose(), []);
   const progressRef = useRef(null);
   const motion = useRef({ target: 0, shown: 0, max: 1, velocity: 0 });
   // The water and the boat always move, unless the system asks for reduced motion.
@@ -172,6 +235,17 @@ export default function Credits() {
         m.target = Math.max(0, Math.min(m.max, m.target + m.velocity * dt));
         m.velocity *= Math.exp(-dt * 3.2);
       }
+      const ap = autoplay.current;
+      if (ap.on && !(city.intro && !fold.current.done)) {
+        if (ap.wait > 0) ap.wait -= dt;
+        else {
+          const before = m.target;
+          m.target = Math.min(m.max, m.target + dt * 0.2);
+          // pause a moment at each street, to read the names
+          if (Math.floor(m.target + 1e-6) > Math.floor(before + 1e-6)) { m.target = Math.round(m.target); ap.wait = 2.6; }
+          if (m.target >= m.max) { ap.on = false; setVoyaging(false); }
+        }
+      }
       m.shown = calm ? m.target : m.shown + (m.target - m.shown) * (1 - Math.exp(-dt * 4.5));
       if (!calm) time += dt;
       // The fold: its clock starts once the names are in (or failed), and
@@ -205,6 +279,12 @@ export default function Credits() {
       if (progressRef.current) progressRef.current.style.transform = `scaleX(${done})`;
       const nearest = Math.round(m.shown);
       if (nearest !== shownStop) { shownStop = nearest; setStop(nearest); }
+      soundRef.current?.update({ industry: city.industryNear(), night: city.nightAmount() });
+      const shell = city.turtleScreen();
+      if (turtleSayRef.current) {
+        turtleSayRef.current.style.visibility = shell ? 'visible' : 'hidden';
+        if (shell) turtleSayRef.current.style.transform = `translate(${shell[0]}px, ${shell[1]}px)`;
+      }
       const head = city.gullScreen();
       if (sayRef.current) {
         sayRef.current.style.visibility = head ? 'visible' : 'hidden';
@@ -226,9 +306,18 @@ export default function Credits() {
   const sayGullRef = useRef(null);
   const sayGull = useCallback(() => {
     if (!credits?.gullLines.length) return;
+    soundRef.current?.gull(0.6);
     setGullLine(gullCount.current++ % credits.gullLines.length);
   }, [credits]);
   useEffect(() => { sayGullRef.current = sayGull; }, [sayGull]);
+  // The turtles: a tap makes them pull their heads in, and they say a line.
+  const turtleCount = useRef(0);
+  const sayTurtleRef = useRef(null);
+  const sayTurtle = useCallback(() => {
+    cityRef.current?.pokeTurtles();
+    setTurtleLine(turtleCount.current++ % UI[lang].turtleLines.length);
+  }, [lang]);
+  useEffect(() => { sayTurtleRef.current = sayTurtle; }, [sayTurtle]);
 
   // ---- Sailing: wheel, keys, and swipes along the boat's way.
   useEffect(() => {
@@ -242,9 +331,11 @@ export default function Credits() {
       return true;
     };
     const go = (stops) => { m.target = Math.max(0, Math.min(m.max, m.target + stops)); };
+    const takeHelm = () => { if (autoplay.current.on) { autoplay.current.on = false; setVoyaging(false); } };
     const wheel = (event) => {
       event.preventDefault();
       if (skipping()) return;
+      takeHelm();
       const unit = event.deltaMode === 1 ? 32 : event.deltaMode === 2 ? innerHeight : 1;
       const delta = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * unit;
       m.velocity = 0;
@@ -256,7 +347,7 @@ export default function Credits() {
       const step = { ArrowRight: 0.35, ArrowDown: 0.35, ArrowLeft: -0.35, ArrowUp: -0.35, PageDown: 1, PageUp: -1, ' ': event.shiftKey ? -1 : 1 }[event.key];
       if (event.key === 'Home') { m.target = 0; event.preventDefault(); }
       else if (event.key === 'End') { m.target = m.max; event.preventDefault(); }
-      else if (step) { event.preventDefault(); m.velocity = 0; go(step); }
+      else if (step) { event.preventDefault(); m.velocity = 0; takeHelm(); go(step); }
     };
     // Touch: the boat sails right, so a finger moving right (or up, as when
     // scrolling) moves it on; moving left or down sails back.
@@ -266,6 +357,7 @@ export default function Credits() {
       if (skipping()) return;
       const t = event.touches[0];
       touch = { x: t.clientX, y: t.clientY, time: performance.now(), lastX: t.clientX, lastY: t.clientY, moved: 0 };
+      takeHelm();
       m.velocity = 0;
     };
     const move = (event) => {
@@ -289,6 +381,7 @@ export default function Credits() {
         // A tap: did it land on the gull?
         const t = event.changedTouches[0];
         if (cityRef.current?.hitsGull(t.clientX, t.clientY)) sayGullRef.current?.();
+        else if (cityRef.current?.hitsTurtles(t.clientX, t.clientY)) sayTurtleRef.current?.();
       } else if (Math.abs(touch.speed || 0) > 0.2) {
         m.velocity = Math.max(-2.5, Math.min(2.5, touch.speed * 0.6));
       }
@@ -298,9 +391,11 @@ export default function Credits() {
       if (event.target.closest('button, a')) return;
       if (skipping()) return;
       if (cityRef.current?.hitsGull(event.clientX, event.clientY)) sayGullRef.current?.();
+      else if (cityRef.current?.hitsTurtles(event.clientX, event.clientY)) sayTurtleRef.current?.();
     };
     const hover = (event) => {
-      canvasRef.current?.classList.toggle('is-pointing', !!cityRef.current?.hitsGull(event.clientX, event.clientY));
+      const city = cityRef.current;
+      canvasRef.current?.classList.toggle('is-pointing', !!(city?.hitsGull(event.clientX, event.clientY) || city?.hitsTurtles(event.clientX, event.clientY)));
     };
     addEventListener('wheel', wheel, { passive: false });
     addEventListener('keydown', key);
@@ -327,6 +422,11 @@ export default function Credits() {
     return () => clearTimeout(timer);
   }, [gullLine]);
   const gullAboard = credits && stop >= (credits.sections.length || 0);
+  useEffect(() => {
+    if (turtleLine < 0) return undefined;
+    const timer = setTimeout(() => setTurtleLine(-1), 6500);
+    return () => clearTimeout(timer);
+  }, [turtleLine]);
 
   // ---- Cartouche: opening, the section of the street, ending.
   const stops = (credits?.sections.length ?? 0) + 2;
@@ -349,7 +449,11 @@ export default function Credits() {
         <h1 className="cr-title">{credits.page.title}</h1>
         <span className="cr-rule" />
         <p className="cr-intro">{credits.page.intro}</p>
-        <p className="cr-hint"><span className="cr-hint-arrow" aria-hidden="true">→</span>{phone ? ui.swipe : ui.scroll}</p>
+        <button type="button" className="cr-play" onClick={startVoyage}>
+          <span className="cr-play-icon" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7 4.5 L15.5 10 L7 15.5 Z" /></svg></span>
+          {ui.play}
+        </button>
+        <p className="cr-hint">{phone ? ui.orSwipe : ui.orScroll}</p>
       </Framed>
     );
   } else if (credits && stop >= stops - 1) {
@@ -379,6 +483,7 @@ export default function Credits() {
   }
 
   const gullText = gullLine >= 0 && gullAboard ? credits?.gullLines[gullLine] : '';
+  const turtleText = turtleLine >= 0 ? ui.turtleLines[turtleLine % ui.turtleLines.length] : '';
 
   return (
     <main ref={pageRef} className={folding ? 'cr-page is-folding' : 'cr-page'} id="top">
@@ -393,9 +498,16 @@ export default function Credits() {
       <div ref={sayRef} className="cr-say-anchor" aria-live="polite">
         {gullText && <p key={gullLine} className="cr-say">{gullText}</p>}
       </div>
+      <div ref={turtleSayRef} className="cr-say-anchor" aria-live="polite">
+        {turtleText && <p key={`t-${turtleLine}`} className="cr-say">{turtleText}</p>}
+      </div>
 
       <header className="cr-topbar">
         <Link className="cr-label cr-back" to="/map" onClick={leave}>{ui.backToMap}</Link>
+        <button type="button" className="cr-label cr-sound" aria-pressed={soundOn} onClick={toggleSound}
+          aria-label={soundOn ? ui.soundOff : ui.soundOn} title={soundOn ? ui.soundOff : ui.soundOn}>
+          <span aria-hidden="true">♪</span> {ui.sound}
+        </button>
         <div className="cr-label cr-lang" role="group" aria-label="Langue / Language">
           <button type="button" lang="fr" aria-pressed={lang === 'FR'} onClick={() => chooseLanguage('FR')}>
             <span className="cr-long">Français</span><span className="cr-short">FR</span>
@@ -408,7 +520,13 @@ export default function Credits() {
       </header>
 
       <div className="cr-cartouche-slot" aria-live="polite">{cartouche}</div>
+      {voyaging && (
+        <button type="button" className="cr-label cr-voyage-stop" onClick={stopVoyage}>
+          <span aria-hidden="true">❚❚</span> {ui.pause}
+        </button>
+      )}
 
+      {credits && <button type="button" className="cr-sr-only" onClick={() => sayTurtleRef.current()}>{ui.turtles}</button>}
       {gullAboard && credits?.gullLines.length > 0 && (
         <button type="button" className="cr-sr-only" onClick={() => sayGullRef.current()}>{ui.gull}</button>
       )}
