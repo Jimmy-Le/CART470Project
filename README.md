@@ -203,3 +203,21 @@ Things that were measured and changed, so they are not undone by accident:
 - **Island data is loaded once.** The map loads `/api/islands` once and shares it with the island page through `islandDataContext.js`, instead of fetching again every time a page opens. If the back end was down when the map loaded, refresh the page after starting it.
 - **Fixed projection** (`MAP_BOUNDS`), see above.
 - How it was measured: hide one layer at a time in the browser and record the frame rate of the same flight (overview → Île Perrot → overview). Measure the production build (`npm run preview`) with the browser window visible; the dev server and hidden windows give much worse numbers.
+
+---
+
+## On the use of AI
+
+This is a content-led project. AI tools were used as assistants during development, not as authors.
+
+### How AI was used
+
+- **Code:** AI coding assistants (Claude, ChatGPT and Gemini) helped debug problems, suggest solutions and write parts of the code. All code was reviewed, tested and adapted by the developer.
+
+### What was done by people
+
+- The concept, the research, the choice of islands, stories and places, and all editorial decisions.
+- The content of each island (descriptions, stories and connections), written by Liz Miller and the team.
+- The Indigenous content and land acknowledgement, guided by Liz Miller.
+
+No AI-generated images or audio were used.
