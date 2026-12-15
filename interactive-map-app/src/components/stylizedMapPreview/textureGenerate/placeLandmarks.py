@@ -72,6 +72,9 @@ FOOT = {  # symbol extents in symbol units (x0, y0, x1, y1), scaled by size/10
     # Added Dec 7: present-day landmarks and the town vignettes.
     'habitat': (-6, -5.8, 5.6, .1), 'clocktower': (-2.4, -10.3, 2.4, .1), 'airport': (-6.4, -8.8, 6.4, .8),
     'skyline': (-7.1, -12.7, 7.1, .1), 'rowhouses': (-6.2, -4.4, 6.2, .1), 'suburb': (-6.2, -5.4, 6.2, .1),
+    # Added Dec 15 (Liz's list): today's infrastructure.
+    'powerstation': (-5, -5.7, 5, .1), 'wastewater': (-6.6, -4.6, 6.6, .1), 'refinery': (-6.6, -10.4, 6.6, .1),
+    'containerport': (-6.6, -6.9, 6.6, .9), 'seaway': (-6.8, -5.6, 7.0, .9),
 }
 MARGIN = 1.0
 
@@ -207,6 +210,19 @@ MARKS += [
   {"id": "montreal-nord", "symbol": "suburb", "size": 8, "at": [-73.6100, 45.6000], "eras": ["today"]},
   {"id": "chomedey", "symbol": "suburb", "size": 8, "at": [-73.7500, 45.5400], "eras": ["today"]},
   {"id": "laval-est", "symbol": "suburb", "size": 8, "at": [-73.6500, 45.6250], "eras": ["today"]},
+]
+# Added Dec 15 (eras: today only), from Liz's notes: the infrastructure of
+# the archipelago today. Points: Wikipedia (the generating station; drawn on the Montréal end of its dam, which
+# data/mapOrnaments.js draws across the river as a 'dam' in bridges) and the
+# places' addresses (the wastewater plant, 12001 boul. Maurice-Duplessis;
+# the Montréal-Est refinery; the port's container terminals by Viau; the
+# Saint-Lambert lock of the Seaway on the south shore).
+MARKS += [
+  {"id": "centrale-rdp", "symbol": "powerstation", "size": 5.5, "at": [-73.6512, 45.5852], "name": "Centrale de la Rivière-des-Prairies", "max_move": 10, "eras": ["today"]},
+  {"id": "jean-r-marcotte", "symbol": "wastewater", "size": 5.5, "at": [-73.5108, 45.6735], "name": "Station Jean-R.-Marcotte", "max_move": 14, "eras": ["today"]},
+  {"id": "raffinerie", "symbol": "refinery", "size": 5.5, "at": [-73.513, 45.640], "name": "Raffinerie de Montréal-Est", "max_move": 14, "eras": ["today"]},
+  {"id": "port", "symbol": "containerport", "size": 5.5, "at": [-73.5265, 45.5655], "name": "Port de Montréal", "max_move": 14, "margin": .5, "eras": ["today"]},
+  {"id": "voie-maritime", "symbol": "seaway", "size": 5.5, "at": [-73.5113, 45.5000], "name": "Voie maritime du Saint-Laurent", "max_move": 16, "margin": .5, "name_in_water": True, "eras": ["today"]},
 ]
 # Eras of the earlier marks, as in data/mapOrnaments.js.
 EARLIER_ERAS = {'hochelaga': ['1535'], 'fort-montagne': ['today'], 'senneville': ['today'],
