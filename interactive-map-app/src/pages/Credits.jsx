@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { UI, savedLanguage, fetchCredits, creditsIn } from '../components/credits/creditsData.js';
 import PaperCity from '../components/credits/paperCity.js';
-import CreditsSound from '../components/credits/creditsSound.js';
 import { FOLD_SECONDS } from '../components/credits/foldIntro.js';
 import { FOLD_URLS, coverBoxes, foldSheet, loadFoldImages } from '../components/credits/foldMap.js';
 import '../components/credits/credits.css';
@@ -129,9 +128,6 @@ export default function Credits() {
   const cityRef = useRef(null);
   const sayRef = useRef(null);
   const turtleSayRef = useRef(null);
-  // Sound (Dec 14): off until the visitor turns it on.
-  const soundRef = useRef(null);
-  const [soundOn, setSoundOn] = useState(false);
   // The voyage plays by itself (Dec 14): the boat sails on, stops a moment
   // at each street, and goes on to the end; any scroll, key or swipe takes
   // the helm back.
@@ -144,12 +140,6 @@ export default function Credits() {
     setVoyaging(true);
   };
   const stopVoyage = () => { autoplay.current.on = false; setVoyaging(false); };
-  const toggleSound = () => {
-    const sound = (soundRef.current ??= new CreditsSound());
-    if (soundOn) sound.stop(); else sound.start();
-    setSoundOn(!soundOn);
-  };
-  useEffect(() => () => soundRef.current?.dispose(), []);
   const progressRef = useRef(null);
   const motion = useRef({ target: 0, shown: 0, max: 1, velocity: 0 });
   // The water and the boat always move, unless the system asks for reduced motion.
@@ -279,7 +269,6 @@ export default function Credits() {
       if (progressRef.current) progressRef.current.style.transform = `scaleX(${done})`;
       const nearest = Math.round(m.shown);
       if (nearest !== shownStop) { shownStop = nearest; setStop(nearest); }
-      soundRef.current?.update({ industry: city.industryNear(), night: city.nightAmount() });
       const shell = city.turtleScreen();
       if (turtleSayRef.current) {
         turtleSayRef.current.style.visibility = shell ? 'visible' : 'hidden';
@@ -306,7 +295,6 @@ export default function Credits() {
   const sayGullRef = useRef(null);
   const sayGull = useCallback(() => {
     if (!credits?.gullLines.length) return;
-    soundRef.current?.gull(0.6);
     setGullLine(gullCount.current++ % credits.gullLines.length);
   }, [credits]);
   useEffect(() => { sayGullRef.current = sayGull; }, [sayGull]);
@@ -504,10 +492,6 @@ export default function Credits() {
 
       <header className="cr-topbar">
         <Link className="cr-label cr-back" to="/map" onClick={leave}>{ui.backToMap}</Link>
-        <button type="button" className="cr-label cr-sound" aria-pressed={soundOn} onClick={toggleSound}
-          aria-label={soundOn ? ui.soundOff : ui.soundOn} title={soundOn ? ui.soundOff : ui.soundOn}>
-          <span aria-hidden="true">♪</span> {ui.sound}
-        </button>
         <div className="cr-label cr-lang" role="group" aria-label="Langue / Language">
           <button type="button" lang="fr" aria-pressed={lang === 'FR'} onClick={() => chooseLanguage('FR')}>
             <span className="cr-long">Français</span><span className="cr-short">FR</span>
