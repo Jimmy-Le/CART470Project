@@ -568,7 +568,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
 // ribbons): to 0 when leaving for the credits, back to 1 on the way back.
 // Web Animations, so the parts' own CSS transitions are left alone.
 // Resolves once the map's camera has stopped moving (its transform the same
-// two checks in a row), or after 1.4 s at most.
+// two checks in a row, at the opening view), or after 1.6 s at most.
 function cameraSettled(svg) {
   const camera = svg?.querySelector('.smp-camera');
   if (!camera) return Promise.resolve();
@@ -579,7 +579,11 @@ function cameraSettled(svg) {
       const now = getComputedStyle(camera).transform + (camera.getAttribute('transform') ?? '');
       same = now === last ? same + 1 : 0;
       last = now;
-      if (same >= 2 || performance.now() - started > 1400) resolve();
+      // Back at the opening view: no zoom, no pan (the reset may not have
+      // started yet at the first checks, so standing still is not enough).
+      const m = new DOMMatrix(getComputedStyle(camera).transform === 'none' ? undefined : getComputedStyle(camera).transform);
+      const home = Math.abs(m.a - 1) < 1e-3 && Math.abs(m.e) < 0.5 && Math.abs(m.f) < 0.5;
+      if ((same >= 2 && home) || performance.now() - started > 1600) resolve();
       else setTimeout(check, 90);
     };
     setTimeout(check, 60);
