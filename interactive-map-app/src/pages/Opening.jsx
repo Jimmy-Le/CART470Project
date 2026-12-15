@@ -94,9 +94,11 @@ function Opening() {
                 islands and islets form the Hochelaga Archipelago.
               </p>
 
+              {/* Dec 14 (Liz): replaces "Together, they create a landscape of
+                  waterways, places, and stories waiting to be explored." */}
               <p>
-                Together, they create a landscape of waterways, places, and
-                stories waiting to be explored.
+                Explore the stories, the islands, and the <em>connections</em> between
+                them.
               </p>
             </div>
 
