@@ -157,6 +157,15 @@ export function ornamentObstacles(project) {
         reveal: entry.reveal, focus: entry.focus, eras: entry.eras });
     }
   }
+  // The Seaway lock (Dec 15): small, in a narrow channel, where an island
+  // name would otherwise sit on top of it.
+  for (const bridge of bridges) {
+    if (bridge.kind !== 'lock') continue;
+    const pts = bridge.segments.flat().map(project);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    obstacles.push({ at: pts[0], box: [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1],
+      reveal: bridge.reveal, focus: false, eras: bridge.eras });
+  }
   return obstacles;
 }
 

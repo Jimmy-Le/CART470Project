@@ -14,8 +14,8 @@ import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark,
 // Each credits section is a stretch of street: a blue street sign with the
 // section's name, and the names hung on clotheslines between the balconies.
 // Between the streets, Montréal landmarks stand behind the roofs. At the
-// last section Steven Gull leaves his perch on the street sign and lands on
-// the boat. At the end the camera pulls back to the whole street.
+// land acknowledgement Steven Gull leaves his perch on the street sign and
+// lands on the boat, and rides it to the end. At the end the camera pulls back to the whole street.
 
 const Z = {
   sky: -90, mountain: -62, far: -40, back: -22, quay: -10.6, front: -10, line: -9.3, trees: -8.4, sign: -7.6,
@@ -503,8 +503,8 @@ export default class PaperCity {
           this.cards.push({ pivot, anim, baseY: pivot.position.y, phase: r() * 6, speed: 0.9 + r() * 0.5, revealAt: station.k + 1 - 0.32 + li * 0.05 + ci * 0.06 });
           cx += art.w + 0.5;
         });
-        // Folded flat on the ground until the boat comes, then it stands up
-        // like a page of a pop-up book (it turns on its bottom edge).
+        // Hidden until the boat comes, then it springs up from the sidewalk
+        // (grows from its foot: the reveal loop in update()).
         const fold = new THREE.Group();
         fold.position.set(0, QUAY_TOP, Z.line);
         group.position.set(0, -QUAY_TOP, -Z.line);
@@ -711,8 +711,12 @@ export default class PaperCity {
     // His own touch of light, so his white stays white (like the boat's paper).
     gullMesh.material.emissive = new THREE.Color('#2a2620');
     scene.add(this.gull);
-    const last = stations[stations.length - 1];
-    // Where he can be: on the last street sign, on the sail, or away in the
+    // Dec 15: he waits on the land acknowledgement's street sign (or the
+    // third street if there is none) and rides the boat from there to the
+    // end. Before: on the last sign, so most people never met him; the first
+    // sign was tried and was too early. Original: stations[stations.length - 1].
+    const last = this.landStation ?? stations[Math.min(2, stations.length - 1)];
+    // Where he can be: on that street sign, on the sail, or away in the
     // sky (off to the upper left) while the sign is still folded down.
     this.gullHome = last ? new THREE.Vector3(last.sign.x + 0.2, last.sign.top + 0.02, Z.sign + 0.05) : new THREE.Vector3(0, -50, 0);
     this.gullAway = this.gullHome.clone().add(new THREE.Vector3(-16, 11, 0));
@@ -932,11 +936,18 @@ export default class PaperCity {
     this.lastTime = time;
 
     // Names: hung when the boat comes near, swinging a little in the wind.
+    // Dec 15: signs and clotheslines spring up out of the sidewalk, growing
+    // from their foot with a little overshoot, like a pop-up shooting up and
+    // settling. Before, they lay flat and turned up on their bottom edge,
+    // but lying flat they reached back through the houses (and the sign
+    // through the clotheslines), so they cut through them as they rose.
     for (const item of this.reveal) {
       const f = Math.max(0, Math.min(1, (p - item.at) / 0.2));
-      const e = calm ? (f > 0 ? 1 : 0) : 1 - (1 - f) ** 3;
-      item.object.visible = e > 0.001;
-      item.object.rotation.x = -(1 - e) * Math.PI / 2;
+      const u = f - 1;
+      const s = calm ? (f > 0 ? 1 : 0) : 1 + 2.6 * u * u * u + 1.6 * u * u; // ease out, ~8% past full height
+      item.object.visible = s > 0.002;
+      item.object.rotation.x = 0;
+      item.object.scale.y = Math.max(0.002, s);
     }
     for (const c of this.cards) {
       const dur = c.anim === 'drop' ? 0.2 : c.anim === 'unroll' ? 0.12 : 0.15;

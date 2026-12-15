@@ -38,6 +38,11 @@ html.cr-street #root { width: auto; max-width: none; margin: 0; border: 0; displ
 .cr-say::before, .cr-say::after { content: ''; position: absolute; left: 18px; width: 0; height: 0; border-style: solid; }
 .cr-say::before { bottom: -15px; border-width: 15px 14px 0 2px; border-color: var(--cr-ink) transparent transparent transparent; }
 .cr-say::after { bottom: -11.5px; left: 19.8px; border-width: 12px 11px 0 1.6px; border-color: #fbf7ec transparent transparent transparent; }
+/* Near the right edge (is-left, set in Credits.jsx) the bubble opens to the
+   left of the speaker, its tail mirrored. Dec 15. */
+.is-left > .cr-say { left: auto; right: -26px; transform-origin: calc(100% - 26px) 100%; }
+.is-left > .cr-say::before { left: auto; right: 18px; border-width: 15px 2px 0 14px; }
+.is-left > .cr-say::after { left: auto; right: 19.8px; border-width: 12px 1.6px 0 11px; }
 @keyframes cr-pop { from { opacity: 0; transform: scale(.6); } }
 
 /* ---------- Small framed labels (as on the map's bottom neatline) ---------- */

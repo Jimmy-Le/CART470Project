@@ -205,12 +205,21 @@ export default class FoldIntro {
     this.outer.rotation.set(-0.12 * Math.sin(Math.PI * lift), 0, 0);
 
     // Fly down to the boat's place, spinning; edge-on, become the boat.
+    // Dec 15: it flies straight into the water. Before, it eased to a stop
+    // just above the water and only then fell, so it hung in the air for a
+    // moment. Now across and in size it eases as before, but its height
+    // follows a throw: up a little, then down ever faster, reaching the
+    // water at the end of the flight still falling, and the landing (below)
+    // takes over from there.
     const fly = phase(T.fly, t), flyE = ease(fly);
     const boatScale = 3.56 / HX;
-    const landing = new THREE.Vector3(boat.position.x, boat.position.y + 0.45 + 0.55, boat.position.z);
+    const landing = new THREE.Vector3(boat.position.x, boat.position.y + 0.55, boat.position.z);
     if (fly > 0) {
+      const startY = pos.y;
       pos.lerp(landing, flyE);
-      pos.y += Math.sin(Math.PI * fly) * 0.9;
+      // height: from where it was to the water, the drop gathering speed
+      // (fly² at the end), plus a small rise at the start of the throw
+      pos.y = startY + (landing.y - startY) * (0.55 * flyE + 0.45 * fly * fly) + Math.sin(Math.PI * fly) * 0.55;
       scale += (boatScale - scale) * flyE;
       spin = fly * Math.PI;
     }
@@ -234,15 +243,14 @@ export default class FoldIntro {
     if (dropT > 0) {
       boat.rotation.y = 0;
       const base = boat.position.y; // set by the city this frame
-      const h = 0.45, fall = 0.3; // height, and time to the water
+      // Dec 15: it arrives falling (see the flight above), so the water takes
+      // it at once. Before: a fall of 0.45 from rest over 0.3 s.
+      const fall = 0;
       let y, tilt = 0;
-      if (dropT < fall) {
-        const k = dropT / fall;
-        y = h * (1 - k * k);
-      } else {
+      {
         const u = dropT - fall;
         const fade = 1 - smooth(Math.max(0, (u - (span - fall - 0.3)) / 0.3)); // last 0.3 s: to rest
-        y = -0.14 * Math.exp(-3.4 * u) * Math.sin(8.2 * u) * fade;
+        y = -0.2 * Math.exp(-3.2 * u) * Math.sin(7.6 * u) * fade; // Dec 15: deeper, it lands with speed (was 0.14, 3.4, 8.2)
         tilt = 0.05 * Math.exp(-3 * u) * Math.sin(6.5 * u + 0.6) * fade;
       }
       boat.position.y = base + y;

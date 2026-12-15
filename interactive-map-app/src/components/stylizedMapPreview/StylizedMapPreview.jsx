@@ -50,7 +50,7 @@ function obstaclesFor(project) {
   return obstacleCache.get(project);
 }
 import IslandDecorLayer from "./IslandDecorLayer.jsx";
-import { DEFAULT_ERA } from "./eras.js";
+import { DEFAULT_ERA, ERAS } from "./eras.js";
 import { ChartMargins } from "./ChartMarginalia.jsx";
 // The compass and margins do not depend on the camera; memo keeps them from
 // re-rendering at the end of every zoom (about 7 ms each time).
@@ -134,9 +134,26 @@ export default function StylizedMapPreview({
   const [selectedId, setSelectedId] = useState(null);
   // Level of detail for island names, set on the compass's outer ring
   // (I = principal islands ... V = every island). Starts at II.
-  const [detailTier, setDetailTier] = useState(2);
+  // Both are kept for this visit (sessionStorage, Dec 15), so the map is the
+  // same when it unfolds again from the credits page; a new visit still
+  // opens on today. Original: useState(2) and useState(DEFAULT_ERA).
+  const [detailTier, setDetailTierState] = useState(() => {
+    const saved = Number(sessionStorage.getItem("atlas-tier"));
+    return saved >= 1 && saved <= 5 ? saved : 2;
+  });
+  const setDetailTier = useCallback((tier) => {
+    setDetailTierState(tier);
+    try { sessionStorage.setItem("atlas-tier", String(tier)); } catch { /* storage unavailable */ }
+  }, []);
   // The chart's era, turned on the compass's outer ring (eras.js).
-  const [era, setEra] = useState(DEFAULT_ERA);
+  const [era, setEraState] = useState(() => {
+    try { return ERAS.some((entry) => entry.id === sessionStorage.getItem("atlas-era")) ? sessionStorage.getItem("atlas-era") : DEFAULT_ERA; }
+    catch { return DEFAULT_ERA; }
+  });
+  const setEra = useCallback((next) => {
+    setEraState(next);
+    try { sessionStorage.setItem("atlas-era", next); } catch { /* storage unavailable */ }
+  }, []);
   // The title cartouche belongs to the overview: hidden by the first zoom,
   // drag or click, shown again once the map is back at the overview.
   const [guideDismissed, setGuideDismissed] = useState(false);

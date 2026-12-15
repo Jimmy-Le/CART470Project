@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FOLD_URLS, coverBoxes, loadFoldImages } from '../credits/foldMap.js';
+import { FOLD_URLS, coverBoxes, loadFoldImages, captureFold, liveSheet, prepareCapture } from '../credits/foldMap.js';
 import './chartMarginalia.css';
 import { ERAS, DEFAULT_ERA, eraLabel } from './eras.js';
 import { useMapTransition } from '../mapTransition/mapTransitionContext.js';
@@ -348,8 +348,14 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   // fading back in.
   const location = useLocation();
   const [cover, setCover] = useState(() => (location.state?.unfold ? 'shown' : null));
+  // The picture of the map taken on the way out (foldMap.js captureFold),
+  // also used on the way back; without one, the two pictures made in advance.
+  const [shot, setShot] = useState(() => (location.state?.unfold ? liveSheet(window.innerWidth, window.innerHeight) : null));
   useEffect(() => {
     loadFoldImages().catch(() => {}); // ready for the Crédits link
+    // Fonts and textures for the live picture, fetched once ahead of time.
+    const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 1500));
+    idle(() => prepareCapture(document.querySelector('.smp-map > svg:not(.smp-chart-frame)')).catch(() => {}));
     if (!location.state?.unfold) return undefined;
     // A reload should not unfold again.
     if (window.history.state?.usr) window.history.replaceState({ ...window.history.state, usr: null }, '');
@@ -372,10 +378,17 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
       setLeaving(true);
       fadeChrome(0);
       window.dispatchEvent(new Event('smp:home')); // back to the opening view
-      loadFoldImages().then(() => {
-        setCover('in');
-        setTimeout(() => navigate(page.path, { state: { fold: true } }), 900);
-      }).catch(() => navigate(page.path));
+      // Dec 15: once the camera is back at the opening view, photograph the
+      // map as it is (language, era, names) for the fold, instead of using a
+      // picture made in advance. If that fails, the old pictures are used.
+      const svg = document.querySelector('.smp-map > svg:not(.smp-chart-frame)');
+      const go = (wait) => setTimeout(() => navigate(page.path, { state: { fold: true } }), wait);
+      const fallback = () => loadFoldImages().then(() => { setShot(null); setCover('in'); go(900); }).catch(() => navigate(page.path));
+      // The live picture is the map exactly as shown, and the credits page
+      // opens with that same picture over it, so it can go at once.
+      cameraSettled(svg).then(() => captureFold(svg, window.innerWidth, window.innerHeight))
+        .then((picture) => { setShot(picture); setCover('shown'); go(80); })
+        .catch((error) => { console.warn('Fold: live picture failed, using the saved one.', error); fallback(); });
       return;
     }
     if (reduce) {
@@ -455,8 +468,10 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   return <>
   {cover && createPortal(
     <div className={'smp-fold-cover is-' + cover} aria-hidden="true">
-      <img src={FOLD_URLS.wide} alt="" style={boxes.wide} />
-      <img src={FOLD_URLS.center} alt="" style={boxes.center} />
+      {shot ? <img src={shot.url} alt="" style={shot.box} /> : <>
+        <img src={FOLD_URLS.wide} alt="" style={boxes.wide} />
+        <img src={FOLD_URLS.center} alt="" style={boxes.center} />
+      </>}
     </div>, document.body)}
   <ChartFrame dialRef={navRef} />
   <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
@@ -552,6 +567,25 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
 // Fade everything on the map page but the map itself (frame, compass, guide,
 // ribbons): to 0 when leaving for the credits, back to 1 on the way back.
 // Web Animations, so the parts' own CSS transitions are left alone.
+// Resolves once the map's camera has stopped moving (its transform the same
+// two checks in a row), or after 1.4 s at most.
+function cameraSettled(svg) {
+  const camera = svg?.querySelector('.smp-camera');
+  if (!camera) return Promise.resolve();
+  return new Promise((resolve) => {
+    const started = performance.now();
+    let last = null, same = 0;
+    const check = () => {
+      const now = getComputedStyle(camera).transform + (camera.getAttribute('transform') ?? '');
+      same = now === last ? same + 1 : 0;
+      last = now;
+      if (same >= 2 || performance.now() - started > 1400) resolve();
+      else setTimeout(check, 90);
+    };
+    setTimeout(check, 60);
+  });
+}
+
 function fadeChrome(to) {
   const parts = document.querySelectorAll('.smp-map > :not(svg[role="group"])');
   parts.forEach((el) => el.animate([{ opacity: 1 - to }, { opacity: to }], { duration: 380, easing: 'ease', fill: to ? 'none' : 'forwards' }));

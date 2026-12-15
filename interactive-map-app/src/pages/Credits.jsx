@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { UI, savedLanguage, fetchCredits, creditsIn } from '../components/credits/creditsData.js';
 import PaperCity from '../components/credits/paperCity.js';
 import { FOLD_SECONDS } from '../components/credits/foldIntro.js';
-import { FOLD_URLS, coverBoxes, foldSheet, loadFoldImages } from '../components/credits/foldMap.js';
+import { FOLD_URLS, coverBoxes, foldSheet, loadFoldImages, liveSheet } from '../components/credits/foldMap.js';
 import '../components/credits/credits.css';
 
 // The credits (Dec 8, fifth version): a paper-cut Montréal street seen from
@@ -102,6 +102,7 @@ export default function Credits() {
   const [raw, setRaw] = useState(null);
   const [failed, setFailed] = useState(false);
   const [stop, setStop] = useState(0);
+  const [gullStop, setGullStop] = useState(Infinity); // the stop where Steven Gull boards (paperCity.js)
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [fontsReady, setFontsReady] = useState(false);
   const [gullLine, setGullLine] = useState(-1);
@@ -175,12 +176,14 @@ export default function Credits() {
   // Back to the map: fold the boat back into the map, then go.
   function leave(event) {
     const city = cityRef.current, f = fold.current;
-    if (reduce || !city || !chart || event.metaKey || event.ctrlKey || event.shiftKey) return; // plain link
+    // Dec 15: the picture taken on the map, when there is one for this screen.
+    const live = liveSheet(innerWidth, innerHeight);
+    if (reduce || !city || !(chart || live) || event.metaKey || event.ctrlKey || event.shiftKey) return; // plain link
     event.preventDefault();
     if (f.leave) { f.skip = true; return; }
     f.done = true; f.skip = false;
     f.leave = { clock: 0 };
-    city.startLeaving(foldSheet(chart, innerWidth, innerHeight));
+    city.startLeaving(live ?? foldSheet(chart, innerWidth, innerHeight));
   }
 
   function chooseLanguage(next) {
@@ -199,7 +202,8 @@ export default function Credits() {
     const sections = credits?.sections ?? [];
     let city;
     try {
-      const sheet = folding && chart && !fold.current.done ? foldSheet(chart, innerWidth, innerHeight) : null;
+      const live = liveSheet(innerWidth, innerHeight);
+      const sheet = folding && (live || chart) && !fold.current.done ? (live ?? foldSheet(chart, innerWidth, innerHeight)) : null;
       city = new PaperCity(canvasRef.current, { sections, phone, gullLines: credits?.gullLines, width: innerWidth, height: innerHeight, chart: chart?.center, sheet });
     } catch (error) {
       console.error('Credits: WebGL', error);
@@ -207,6 +211,7 @@ export default function Credits() {
       return undefined;
     }
     cityRef.current = city;
+    setGullStop(Math.ceil(city.gullState?.boardAt ?? Infinity));
     const m = motion.current;
     if (import.meta.env.DEV) Object.assign(window, { __credits: m, __city: city, __fold: fold.current }); // for checking in the browser
     m.max = city.stops.length - 1;
@@ -273,11 +278,15 @@ export default function Credits() {
       if (turtleSayRef.current) {
         turtleSayRef.current.style.visibility = shell ? 'visible' : 'hidden';
         if (shell) turtleSayRef.current.style.transform = `translate(${shell[0]}px, ${shell[1]}px)`;
+        // Near the right edge the bubble opens to the left, so it is never cut off.
+        if (shell) turtleSayRef.current.classList.toggle('is-left', shell[0] > window.innerWidth - 320);
       }
       const head = city.gullScreen();
       if (sayRef.current) {
         sayRef.current.style.visibility = head ? 'visible' : 'hidden';
         if (head) sayRef.current.style.transform = `translate(${head[0]}px, ${head[1]}px)`;
+        // Near the right edge the bubble opens to the left, so it is never cut off.
+        if (head) sayRef.current.classList.toggle('is-left', head[0] > window.innerWidth - 320);
       }
       frame = requestAnimationFrame(loop);
     };
@@ -409,7 +418,8 @@ export default function Credits() {
     const timer = setTimeout(() => setGullLine(-1), 6500);
     return () => clearTimeout(timer);
   }, [gullLine]);
-  const gullAboard = credits && stop >= (credits.sections.length || 0);
+  // Dec 15: he boards at the land acknowledgement now (paperCity.js). Original: stop >= sections.length.
+  const gullAboard = credits && credits.sections.length > 0 && stop >= gullStop;
   useEffect(() => {
     if (turtleLine < 0) return undefined;
     const timer = setTimeout(() => setTurtleLine(-1), 6500);
@@ -478,8 +488,10 @@ export default function Credits() {
       <canvas ref={canvasRef} className="cr-stage" aria-hidden="true" />
       {folding && (
         <div ref={coverRef} className="cr-fold-cover" aria-hidden="true">
-          <img src={FOLD_URLS.wide} alt="" style={coverBoxes(innerWidth, innerHeight).wide} />
-          <img src={FOLD_URLS.center} alt="" style={coverBoxes(innerWidth, innerHeight).center} />
+          {liveSheet(innerWidth, innerHeight) ? <img src={liveSheet(innerWidth, innerHeight).url} alt="" style={liveSheet(innerWidth, innerHeight).box} /> : <>
+            <img src={FOLD_URLS.wide} alt="" style={coverBoxes(innerWidth, innerHeight).wide} />
+            <img src={FOLD_URLS.center} alt="" style={coverBoxes(innerWidth, innerHeight).center} />
+          </>}
         </div>
       )}
 

@@ -378,6 +378,21 @@ function canopy(ctx, r, cx, cy, rx, ry, n, colour, light) {
     const a = r() * Math.PI * 2, d = Math.sqrt(r());
     blobs.push([cx + Math.cos(a) * d * rx * 0.62, cy + Math.sin(a) * d * ry * 0.62, Math.min(rx, ry) * (0.42 + r() * 0.22)]);
   }
+  // Dec 15: keep the whole crown on its sheet. The blobs could reach past
+  // the sheet's edge (up to 1.26 × rx from the centre), and the part outside
+  // was cut off in a straight line, so some trees had flat sides or a flat
+  // top. Now the crown is drawn in a little toward its centre when it would
+  // not fit.
+  const m = ctx.getTransform();
+  const sheetW = ctx.canvas.width / m.a, sheetH = ctx.canvas.height / m.d, pad = 0.04;
+  let k = 1;
+  for (const [x, y, rr] of blobs) {
+    const reach = rr + 0.1; // with the shaded sheet behind
+    if (x + reach > sheetW - pad) k = Math.min(k, (sheetW - pad - cx) / (x - cx + reach));
+    if (x - reach < pad) k = Math.min(k, (cx - pad) / (cx - x + reach));
+    if (y - reach < pad) k = Math.min(k, (cy - pad) / (cy - y + reach));
+  }
+  if (k < 1) for (const blob of blobs) { blob[0] = cx + (blob[0] - cx) * k; blob[1] = cy + (blob[1] - cy) * k; blob[2] *= k; }
   const fill = (dx, dy, grow, style) => {
     ctx.fillStyle = style; ctx.beginPath();
     for (const [x, y, rr] of blobs) { ctx.moveTo(x + dx + rr + grow, y + dy); ctx.arc(x + dx, y + dy, rr + grow, 0, Math.PI * 2); }
@@ -866,19 +881,29 @@ export function boat(chart = null) {
     ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     const poly = (pts) => { const p = new Path2D(); pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y))); p.closePath(); return p; };
     // Hull: brim from peak to peak, the folded flanks, the keel.
-    const sail = { l: poly([[-0.78, -0.64], [0, -1.87], [0, -0.64]]), r: poly([[0, -1.87], [0.78, -0.64], [0, -0.64]]) };
+    // Dec 15: the sail now reaches down behind the brim (it stopped 0.02
+    // above it, leaving a thin gap), and every face is laid over a solid
+    // underlay of the whole boat and drawn a hair larger than itself, so no
+    // seam of the river shows between faces.
+    const sail = { l: poly([[-0.78, -0.58], [0, -1.87], [0, -0.58]]), r: poly([[0, -1.87], [0.78, -0.58], [0, -0.58]]) };
     const hull = poly([[-1.78, -0.9], [-1.5, -0.62], [1.5, -0.62], [1.78, -0.9], [1.12, 0.3], [-1.12, 0.3]]);
     const flankL = poly([[-1.78, -0.9], [-1.5, -0.62], [-0.78, -0.62], [-1.12, 0.3]]);
     const flankR = poly([[1.78, -0.9], [1.5, -0.62], [0.78, -0.62], [1.12, 0.3]]);
     const brim = poly([[-1.5, -0.62], [1.5, -0.62], [1.42, -0.44], [-1.42, -0.44]]);
-    // Faces, back to front.
-    ctx.fillStyle = PAPER.deep; ctx.fill(poly([[0, -1.87], [0.12, -1.62], [0.86, -0.64], [0.78, -0.64]])); // far side of the sail, peeking
-    ctx.fillStyle = PAPER.lit; ctx.fill(sail.l);
-    ctx.fillStyle = PAPER.shade; ctx.fill(sail.r);
-    ctx.fillStyle = PAPER.mid; ctx.fill(hull);
-    ctx.fillStyle = PAPER.lit; ctx.fill(flankL);
-    ctx.fillStyle = PAPER.shade; ctx.fill(flankR);
-    ctx.fillStyle = PAPER.lit; ctx.fill(brim);
+    const farSail = poly([[0, -1.87], [0.12, -1.62], [0.86, -0.58], [0.78, -0.58]]);
+    const face = (path, colour) => { ctx.fillStyle = colour; ctx.strokeStyle = colour; ctx.lineWidth = 0.014; ctx.fill(path); ctx.stroke(path); };
+    // The underlay: the whole boat in one piece.
+    const whole = new Path2D(); [farSail, sail.l, sail.r, hull].forEach((p) => whole.addPath(p));
+    ctx.fillStyle = PAPER.mid; ctx.fill(whole);
+    // Faces, back to front, each lit a little unevenly, as folded paper is.
+    const lean = (y0, y1, a, b) => { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+    face(farSail, PAPER.deep);
+    face(sail.l, lean(-1.87, -0.6, '#f8f2e3', '#ece3cd'));
+    face(sail.r, lean(-1.87, -0.6, '#d9ccb0', '#cbbd9e'));
+    face(hull, PAPER.mid);
+    face(flankL, lean(-0.9, 0.3, '#f6efdd', '#e9dfc8'));
+    face(flankR, lean(-0.9, 0.3, '#d6c9ac', '#c8b998'));
+    face(brim, PAPER.lit);
     // The atlas page it was folded from, still printed on it: the chart
     // itself (the same one that folds into it on the way in), or, without
     // it, a few contour lines; and the dotted route of the journey.
@@ -921,8 +946,15 @@ export function boat(chart = null) {
     // Creases, then the bright cut edges catching the light.
     ctx.strokeStyle = PAPER.crease; ctx.lineWidth = 0.022;
     ctx.stroke(new Path2D('M0 -1.87 L0 -0.64 M-0.78 -0.62 L-1.12 0.3 M0.78 -0.62 L1.12 0.3 M-1.42 -0.44 L1.42 -0.44 M-1.5 -0.62 L1.5 -0.62'));
-    ctx.strokeStyle = PAPER.edge; ctx.lineWidth = 0.02;
-    ctx.stroke(new Path2D('M-0.78 -0.64 L0 -1.87 M-1.78 -0.9 L-1.5 -0.62 M1.5 -0.62 L1.78 -0.9 M-1.5 -0.6 L-0.8 -0.6'));
+    // A soft shadow the sail casts on the brim.
+    ctx.fillStyle = 'rgba(92, 78, 60, .1)'; ctx.fill(poly([[0, -0.62], [0.78, -0.62], [0.9, -0.5], [0.05, -0.5]]));
+    // The bright cut edges, kept fine (Dec 15: they read as gaps when wide
+    // and bright), then a thin ink edge round the whole boat, as the other
+    // cut-outs have.
+    ctx.strokeStyle = 'rgba(255, 253, 246, .55)'; ctx.lineWidth = 0.014;
+    ctx.stroke(new Path2D('M-0.76 -0.62 L0 -1.84 M-1.74 -0.88 L-1.5 -0.64 M1.5 -0.64 L1.74 -0.88'));
+    ctx.strokeStyle = 'rgba(75, 66, 54, .45)'; ctx.lineWidth = 0.018;
+    ctx.stroke(poly([[-1.78, -0.9], [-1.5, -0.62], [-0.78, -0.62], [0, -1.87], [0.12, -1.62], [0.86, -0.62], [1.5, -0.62], [1.78, -0.9], [1.12, 0.3], [-1.12, 0.3]]));
   }, { grainy: true, res: 2.2 });
   return { ...art, waterline: H - WL, tip: 1.87 };
 }
