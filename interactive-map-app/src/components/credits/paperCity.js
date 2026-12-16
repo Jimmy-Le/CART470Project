@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import FoldIntro from './foldIntro.js';
-import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, card, sign, boat, gull, waves, sky, wheelRim, wheelBase, ship, snowflake,
+import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, card, pennant, sign, boat, gull, waves, sky, wheelRim, wheelBase, ship, snowflake,
   REFINERY_CHIMNEYS, LIFT, liftSpan, puff, cloud, turtleBody, turtleHead, turtleLog, TURTLE_BODY, TURTLE_NECK, TURTLE_HEAD, TURTLE_LOG, maisonRonde, friendshipCentre, waterLap, foam, foamStroke, windowLights, glow, riverLights,
   person, dogWalker, cyclist, bikeWheel, PERSON, DOG_WALKER, BIKE, RONDE,
   wheelchair, chairWheel, CHAIR, strollerWalker, STROLLER, bixiStation, BIXI, benchReader, BENCH } from './paperArt.js';
@@ -16,6 +16,16 @@ import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark,
 // Between the streets, Montréal landmarks stand behind the roofs. At the
 // land acknowledgement Steven Gull leaves his perch on the street sign and
 // lands on the boat, and rides it to the end. At the end the camera pulls back to the whole street.
+
+// Names that are run up a flagpole above the roofs instead of hung on the
+// line (Dec 16): the AI coding assistants. Their card on the line was too
+// big and broke up the street.
+const onFlag = (p) => /\b(AI|IA)\b|ChatGPT|Claude|Gemini/i.test(`${p.name} ${p.role ?? ''}`);
+const FLAGPOLE = 10.4; // height of a flagpole above the sidewalk (the plexes are about 7)
+const FLAG_Z = -11.4; // behind the front houses (-10), in front of the back row (-22)
+
+// The wind: 0..1, gusting now and then (several slow waves together).
+const wind = (time) => Math.max(0, Math.min(1, 0.45 + 0.3 * Math.sin(time * 0.37) + 0.2 * Math.sin(time * 1.13 + 1.7) + 0.12 * Math.sin(time * 2.9)));
 
 const Z = {
   sky: -90, mountain: -62, far: -40, back: -22, quay: -10.6, front: -10, line: -9.3, trees: -8.4, sign: -7.6,
@@ -135,7 +145,7 @@ export default class PaperCity {
     x += SEGMENT * 0.9;
     const perLine = this.phone ? 2 : 3;
     const stations = sections.map((section, k) => {
-      const lines = Math.max(1, Math.ceil(section.people.length / perLine));
+      const lines = Math.max(1, Math.ceil(section.people.filter((p) => !onFlag(p)).length / perLine));
       const length = SEGMENT + Math.max(0, lines - 2) * 9;
       const centre = x + length / 2;
       x += length;
@@ -457,12 +467,14 @@ export default class PaperCity {
     // ---- The credits: a street sign and clotheslines at each station.
     this.cards = [];
     this.reveal = [];
+    this.flags = [];
     stations.forEach((station) => {
       const { section, centre } = station;
-      const people = section.people;
+      const people = section.people.filter((p) => !onFlag(p));
+      const flagged = section.people.filter(onFlag);
       const lines = [];
       for (let i = 0; i < people.length; i += perLine) lines.push(people.slice(i, i + perLine));
-      if (!lines.length) lines.push([]);
+      if (!lines.length && !flagged.length) lines.push([]);
       const lineGap = this.phone ? 0.6 : 1.2;
       // Each name on its own kind of paper, and each comes onto the line its
       // own way (unrolling, dropping onto it, flipping round, popping up).
@@ -494,13 +506,18 @@ export default class PaperCity {
           const t = (cx + art.w / 2 - lx) / width;
           const [px, py] = at(t);
           const mesh = cutout(art);
-          mesh.geometry.translate(-art.w / 2, -art.h + 0.05, 0);
+          // In a grid, so the paper can bend in the wind (update()). Same
+          // place as before: hung from its peg, the top edge at the line.
+          mesh.geometry.dispose();
+          mesh.geometry = new THREE.PlaneGeometry(art.w, art.h, 8, 4);
+          mesh.geometry.translate(0, -art.h / 2 + 0.05, 0);
           const pivot = new THREE.Group();
           pivot.position.set(px, py + 0.02, Z.line + 0.04);
           pivot.add(mesh);
           group.add(pivot);
           const anim = ['unroll', 'drop', 'flip', 'pop'][(this.cards.length * 3 + station.k) % 4];
-          this.cards.push({ pivot, anim, baseY: pivot.position.y, phase: r() * 6, speed: 0.9 + r() * 0.5, revealAt: station.k + 1 - 0.32 + li * 0.05 + ci * 0.06 });
+          this.cards.push({ pivot, anim, baseY: pivot.position.y, phase: r() * 6, speed: 0.9 + r() * 0.5, revealAt: station.k + 1 - 0.32 + li * 0.05 + ci * 0.06,
+            mesh, rest: mesh.geometry.attributes.position.array.slice(), w: art.w, h: art.h });
           cx += art.w + 0.5;
         });
         // Hidden until the boat comes, then it springs up from the sidewalk
@@ -513,6 +530,55 @@ export default class PaperCity {
         this.reveal.push({ object: fold, at: station.k + 1 - 0.5 + li * 0.05 });
         lx += width + lineGap;
       });
+      // A flagpole after the lines, taller than the roofs, for the names
+      // that go up a flag (onFlag), one flag above the other. The pole
+      // springs up with the lines; the flags are run up it when the boat
+      // comes (update()), and wave a little.
+      if (flagged.length) {
+        const poleX = (lines.length ? lx - lineGap : centre) + 1.4;
+        const pole = new THREE.Group();
+        const iron = new THREE.MeshLambertMaterial({ color: COLOURS.iron });
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, FLAGPOLE, 8), iron);
+        shaft.position.set(poleX, QUAY_TOP + FLAGPOLE / 2, 0);
+        shaft.castShadow = true;
+        pole.add(shaft);
+        const knob = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshLambertMaterial({ color: '#b08a4a' }));
+        knob.position.set(poleX, QUAY_TOP + FLAGPOLE + 0.08, 0);
+        pole.add(knob);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.34), iron);
+        foot.position.set(poleX, QUAY_TOP + 0.15, 0);
+        pole.add(foot);
+        // The halyard, the rope the flags are run up on.
+        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, FLAGPOLE - 0.4, 4), new THREE.MeshLambertMaterial({ color: '#8a7a62' }));
+        rope.position.set(poleX + 0.09, QUAY_TOP + FLAGPOLE / 2 + 0.1, 0);
+        pole.add(rope);
+        const fold = new THREE.Group();
+        // Behind the front row of houses (Dec 16): only the top of the pole
+        // and the flag show over the roofs. Was in front, at the lines.
+        fold.position.set(0, QUAY_TOP, FLAG_Z);
+        pole.position.set(0, -QUAY_TOP, 0);
+        fold.add(pole);
+        scene.add(fold);
+        this.reveal.push({ object: fold, at: station.k + 1 - 0.5 });
+        let top = QUAY_TOP + FLAGPOLE - 0.25;
+        flagged.forEach((p, i) => {
+          const art = pennant(p.name, p.role);
+          const map = texture(art);
+          // In strips, so it can wave.
+          const geometry = new THREE.PlaneGeometry(art.w, art.h, 16, 1);
+          geometry.translate(art.w / 2, -art.h / 2, 0);
+          const mesh = new THREE.Mesh(geometry, paperMaterial(map));
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
+          mesh.position.set(poleX + 0.05, QUAY_TOP + 1.4, FLAG_Z + 0.03);
+          mesh.visible = false;
+          scene.add(mesh);
+          this.flags.push({ mesh, rest: geometry.attributes.position.array.slice(), w: art.w,
+            low: QUAY_TOP + 1.2 + art.h, high: top, shown: station.k + 1 - 0.42, at: station.k + 1 - 0.32 + i * 0.08, phase: r() * 6 });
+          top -= art.h + 0.25;
+        });
+      }
       // The street sign, before the lines.
       const signArt = sign(section.number, section.label);
       const signMesh = place(cutout(signArt), centre - total / 2 - signArt.w - 0.8, QUAY_TOP - 0.05, Z.sign);
@@ -962,7 +1028,54 @@ export default class PaperCity {
       else if (c.anim === 'pop') { const k = s < 1 ? 1 + 2.4 * (s - 1) ** 3 + 1.4 * (s - 1) ** 2 : 1; pv.scale.set(Math.max(0.001, k), Math.max(0.001, k), 1); }
       else if (c.anim === 'flip') pv.rotation.y = (1 - e) * Math.PI * 0.5;
       else if (c.anim === 'drop') { pv.position.y = c.baseY + (1 - e) * 2.4; swing = (1 - s) * 0.35 * Math.sin(s * 14); }
-      pv.rotation.z = (calm ? 0 : Math.sin(time * c.speed + c.phase) * 0.05) + swing;
+      // Swinging on the peg, harder in the gusts, and the paper itself
+      // bending: ripples run across it and its bottom edge lifts, more the
+      // further from the peg (Dec 16).
+      const gust = wind(time + c.phase * 0.3);
+      pv.rotation.z = (calm ? 0 : Math.sin(time * c.speed + c.phase) * (0.025 + 0.025 * gust) - 0.012 * gust) + swing; // Dec 16: was (0.04 + 0.06 * gust) - 0.03 * gust, too much
+      if (pv.visible && !calm) {
+        const pos = c.mesh.geometry.attributes.position;
+        const a = pos.array, rest = c.rest;
+        for (let i = 0; i < a.length; i += 3) {
+          const down = Math.max(0, (0.05 - rest[i + 1]) / c.h); // 0 at the peg's edge, 1 at the bottom
+          const ripple = Math.sin(rest[i] * 2.2 + time * (2.6 + c.speed) + c.phase) + 0.4 * Math.sin(rest[i] * 4.7 - time * 4.3 + c.phase);
+          a[i + 2] = (ripple * (0.03 + 0.035 * gust) + 0.06 * gust) * down ** 1.3; // was 0.05 + 0.07, 0.12
+          a[i + 1] = rest[i + 1] + 0.025 * gust * down * down; // was 0.05
+        }
+        pos.needsUpdate = true;
+        c.mesh.geometry.computeVertexNormals();
+        c.bent = true;
+      } else if (c.bent) {
+        c.mesh.geometry.attributes.position.array.set(c.rest);
+        c.mesh.geometry.attributes.position.needsUpdate = true;
+        c.mesh.geometry.computeVertexNormals();
+        c.bent = false;
+      }
+    }
+
+    // Flags: run up their pole when the boat comes (easing out at the top),
+    // and wave.
+    for (const f of this.flags) {
+      f.mesh.visible = p > f.shown;
+      let s = Math.max(0, Math.min(1, (p - f.at) / 0.3));
+      if (calm) s = s > 0 ? 1 : 0;
+      const e = s < 1 ? 1 - (1 - s) ** 3 : 1;
+      f.mesh.position.y = f.low + (f.high - f.low) * e;
+      const pos = f.mesh.geometry.attributes.position;
+      const a = pos.array, rest = f.rest;
+      // Waves running out from the pole to the fly, stronger in the gusts,
+      // the fly end lifting and falling; the normals follow, so the folds
+      // catch the light.
+      const gust = wind(time);
+      for (let i = 0; i < a.length; i += 3) {
+        const along = rest[i] / f.w; // 0 at the pole, 1 at the fly
+        const wave = calm ? 0 : Math.sin(rest[i] * 2.6 - time * (3 + gust) + f.phase) + 0.35 * Math.sin(rest[i] * 5.3 - time * 5.1 + f.phase * 2);
+        a[i] = rest[i] * (calm ? 1 : 1 - 0.04 * (1 - gust) * along);
+        a[i + 2] = wave * (0.12 + 0.14 * gust) * along;
+        a[i + 1] = rest[i + 1] - (calm ? 0 : (0.6 - 0.45 * gust + 0.25 * wave) * 0.12 * along * along);
+      }
+      pos.needsUpdate = true;
+      f.mesh.geometry.computeVertexNormals();
     }
 
     // Steven Gull.

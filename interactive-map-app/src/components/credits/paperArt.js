@@ -845,7 +845,43 @@ export function card(name, role, style = 0, seed = 1) {
 }
 
 
-// A Montréal street sign: white letters on blue, on its post.
+// A paper flag with a swallowtail, for a name run up a flagpole above the
+// roofs (Dec 16: the AI coding assistants, which as a card on the line was
+// too big for the street). A red band at the hoist, a fine printed border,
+// the name and its role smaller than on the cards. Drawn with the hoist at
+// the left edge, which goes against the pole.
+export function pennant(name, role) {
+  const nameSize = 0.36, roleSize = 0.22;
+  const nameW = measure(name, `${nameSize * 100}px ${NAME_FONT}`) / 100;
+  const roleW = role ? measure(role, `italic 500 ${roleSize * 100}px ${ROLE_FONT}`) / 100 : 0;
+  const band = 0.22, notch = 0.42;
+  const w = Math.max(nameW, roleW) + band + notch + 0.55;
+  const h = role ? 1.0 : 0.78;
+  return piece(w, h, (ctx) => {
+    const sheet = new Path2D();
+    sheet.moveTo(0, 0); sheet.lineTo(w, 0); sheet.lineTo(w - notch, h / 2); sheet.lineTo(w, h); sheet.lineTo(0, h); sheet.closePath();
+    ctx.fillStyle = '#f1e7cf'; ctx.fill(sheet);
+    ctx.save(); ctx.clip(sheet);
+    rect(ctx, 0, 0, band, h, '#a8473a');
+    ctx.strokeStyle = 'rgba(75, 67, 56, .35)'; ctx.lineWidth = 0.018;
+    ctx.beginPath(); ctx.moveTo(band + 0.07, 0.07); ctx.lineTo(w - 0.1, 0.07); ctx.lineTo(w - notch - 0.06, h / 2); ctx.lineTo(w - 0.1, h - 0.07); ctx.lineTo(band + 0.07, h - 0.07); ctx.closePath(); ctx.stroke();
+    ctx.restore();
+    // Text in pixels (fonts below 1px are not drawn reliably).
+    const tx = band + (w - band - notch) / 2;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = COLOURS.ink;
+    ctx.font = `${nameSize * PX}px ${NAME_FONT}`;
+    ctx.fillText(name, tx * PX, (role ? 0.47 : 0.5) * PX);
+    if (role) {
+      ctx.fillStyle = '#6a5b49';
+      ctx.font = `italic 500 ${roleSize * PX}px ${ROLE_FONT}`;
+      ctx.fillText(role, tx * PX, 0.78 * PX);
+    }
+    ctx.restore();
+  });
+}
 export function sign(numeral, label) {
   const textW = measure(label, `bold 40px Helvetica, Arial, sans-serif`) / 100;
   const w = Math.max(2.4, textW + 1.2);
