@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FOLD_URLS, coverBoxes, loadFoldImages, captureFold, liveSheet, prepareCapture } from '../credits/foldMap.js';
 import './chartMarginalia.css';
 import { ERAS, DEFAULT_ERA, eraLabel } from './eras.js';
 import { useMapTransition } from '../mapTransition/mapTransitionContext.js';
-import { matches, typedLetter, wheelOrder } from './searchRing.js';
+import { matches, typedLetter, wheelOrder, wheelPlace } from './searchRing.js';
 
 // nameEN: the page's name in the English interface (Dec 7).
 const pages = [
@@ -59,9 +59,9 @@ const TIER_RING = { inner: 44, outer: 65 };
 const NEEDLE = TIER_RING.inner - 2;
 // One island name per 40 degrees: the chosen name in the reading window,
 // the ends of its neighbours at the edges of the dial's visible quarter.
-const NAME_PITCH = 40;
+const NAME_PITCH = 50; // Was 40: a wider window, for larger names and hints.
 const NAME_RADIUS = 54.5;
-const NAME_SIZE = 6.2;
+const NAME_SIZE = 6.6; // Was 6.2.
 const NAME_MIN_SIZE = 4.2;
 // Usable length of the arc in the window, in dial units.
 const NAME_ROOM = NAME_PITCH * .86 * Math.PI / 180 * NAME_RADIUS;
@@ -79,7 +79,25 @@ const KEY_TRACKS = [
   { inner: 65.5, outer: 81, from: -96, keys: ['U', 'V', 'W', 'X', 'Y', 'Z', 'back', 'close'] },
 ];
 const KEY_SPAN = { from: 180, to: 270 };
-const QUERY_RADIUS = 25;
+// What has been typed is printed on a paper tape, as by a telegraph printer:
+// a print head near the top of the housing (inside the name band, over the
+// compass rose) stamps each letter on the tape, and the tape feeds one step
+// down and round, so the word runs out from under the head. The tape's
+// sprocket holes move with it.
+// Earlier tries: the letters in an arc over the rose (QUERY_RADIUS 25), then
+// a row of seven letter tumblers, each rolling in from A
+// (TUMBLER = { count: 7, pitch: 11, radius: 31.5, ... }).
+// The housing is a full plate (inner 0) that turns in over the compass rose
+// while the rose spins away under it. Was inner 22.5, with the rose faded.
+const TAPE = { head: 256, pitch: 7.6, radius: 31.5, half: 4.6, max: 24, housing: { inner: 0, outer: 41 } };
+// The tape, on the turning group: from its cut end, a little before the head
+// (lead), to past the reel; drawn in pieces under 60° (sector() and arc()
+// draw arcs under a half turn).
+const tapeStart = TAPE.head - TAPE.pitch * .55;
+const tapeEnd = TAPE.head + (TAPE.max + 1) * TAPE.pitch + 30;
+const tapePieces = Array.from({ length: Math.ceil((tapeEnd - tapeStart) / 60) }, (_, i) =>
+  [tapeStart + i * 60, Math.min(tapeEnd, tapeStart + (i + 1) * 60)]);
+
 // Outermost ring: the chart's era (eras.js), around the page dial.
 // The dial grew from 100 to VIEW units (and the CSS size with it), so the
 // page dial and the detail ring keep their size on screen.
@@ -153,11 +171,47 @@ function nameWidth(text, size) {
   return (measureContext.measureText(text).width / 100 + text.length * .04) * size;
 }
 // Font size (and, for the longest names, a squeeze) so a name fits the window.
+const fitCache = new Map();
 function nameFit(text) {
+  if (!fitCache.has(text)) fitCache.set(text, measureFit(text));
+  return fitCache.get(text);
+}
+function measureFit(text) {
   const width = nameWidth(text, NAME_SIZE);
   if (width <= NAME_ROOM) return { size: NAME_SIZE };
   const size = Math.max(NAME_MIN_SIZE, NAME_SIZE * NAME_ROOM / width);
   return nameWidth(text, size) <= NAME_ROOM ? { size } : { size, length: NAME_ROOM };
+}
+
+// The band's hints ("Search an island", ...) fitted inside the window's inner
+// frame, a little smaller than the names; squeezed if still too long.
+const HINT_SIZE = 6.4;
+function hintFit(text) {
+  const room = NAME_ROOM * .9;
+  const width = nameWidth(text, HINT_SIZE) * 1.08;
+  if (width <= room) return { size: HINT_SIZE, squeeze: {} };
+  const size = Math.max(4.4, HINT_SIZE * room / width);
+  return nameWidth(text, size) * 1.08 <= room ? { size, squeeze: {} }
+    : { size, squeeze: { textLength: room, lengthAdjust: 'spacingAndGlyphs' } };
+}
+
+// Puts the search wheel at a position (a float index of names): turns the
+// names and the ticks, and sets the motion-blur copies from the speed
+// (degrees the names turned since the last frame).
+function applyWheel({ names, ticks, ghost0, ghost1 }, position, speed = 0) {
+  const angle = -position * NAME_PITCH;
+  if (names) names.setAttribute('transform', 'rotate(' + angle.toFixed(3) + ')');
+  if (ticks) ticks.setAttribute('transform', 'rotate(' + (angle / 4).toFixed(3) + ')');
+  const trail = Math.max(-16, Math.min(16, speed * .9));
+  const strength = Math.min(1, Math.abs(speed) / 6);
+  [ghost0, ghost1].forEach((ghost, i) => {
+    if (!ghost) return;
+    const opacity = strength * (i ? .14 : .3);
+    // Hidden (display none) when still, so they cost nothing.
+    ghost.setAttribute('display', opacity < .01 ? 'none' : 'inline');
+    ghost.setAttribute('transform', 'rotate(' + (angle + trail * (i + 1) / 2).toFixed(3) + ')');
+    ghost.setAttribute('opacity', opacity.toFixed(3));
+  });
 }
 
 function keyPoint(radius, angle) {
@@ -176,10 +230,25 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
   // Which match is chosen (Tab / arrows / scrolling go through the matches).
   const [choice, setChoice] = useState(0);
   const target = found.length ? found[Math.min(choice, found.length - 1)] : null;
-  // The wheel's position (a float index into `wheel`), turned towards the
-  // target over a moment, faster for short turns.
-  const [pos, setPos] = useState(0);
-  const spin = useRef({ frame: 0, from: 0, to: 0, start: 0, duration: 0 });
+  // Where the wheel turns: the chosen match or, with none (no letters, or no
+  // island for them), the place the letters fall in the alphabet. So every
+  // change of the letters turns the wheel, as a machine would.
+  // Original: the wheel turned only to a match, and stood still otherwise.
+  const place = useMemo(() => wheelPlace(wheel, query), [wheel, query]);
+  const wheelTarget = target ?? place;
+  // The wheel's position (a float index into `wheel`, not wrapped), turned
+  // towards the target over a moment, faster for short turns. It moves in
+  // the animation frames only, straight on the elements (applyPos): React
+  // renders again only when another name comes to the window (`base`).
+  // Two faint copies of the names trail behind while the wheel spins fast,
+  // as a motion blur. Original: the position was state, so every frame was a
+  // React render of the band.
+  const posRef = useRef(0);
+  const [base, setBase] = useState(0);
+  const spin = useRef({ frame: 0 });
+  // The elements the frames move: { names, ticks, ghost0, ghost1 }.
+  const parts = useRef({});
+  const wasOpen = useRef(false);
   const [pressed, setPressed] = useState(null);
   const [shake, setShake] = useState(0);
   const [, setFontsReady] = useState(0);
@@ -190,28 +259,43 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
     document.fonts?.ready.then(() => setFontsReady((v) => v + 1));
   }, []);
 
+  // After each render, put the names where the wheel is.
+  useLayoutEffect(() => applyWheel(parts.current, posRef.current));
+
   // Turn to the target the shortest way round, like a dial.
   useEffect(() => {
-    if (target == null || !n) return undefined;
+    if (!n) return undefined;
     const state = spin.current;
     cancelAnimationFrame(state.frame);
-    const from = pos;
-    const delta = mod(target - from + n / 2, n) - n / 2;
+    // Just opened: start two names back, so the names spin into place
+    // while the face turns away.
+    if (open && !wasOpen.current) posRef.current = wheelTarget - 2;
+    wasOpen.current = open;
+    const from = posRef.current;
+    const delta = mod(wheelTarget - from + n / 2, n) - n / 2;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // A far jump lets many names pass: the wheel spins. None if reduced motion.
-    const duration = reduce || Math.abs(delta) < 1e-3 ? 0 : Math.min(1100, 260 + 34 * Math.abs(delta));
+    const duration = reduce || Math.abs(delta) < 1e-3 ? 0 : Math.min(1100, 300 + 30 * Math.abs(delta));
     const start = performance.now();
+    let last = from;
     function step(now) {
       const t = duration ? Math.min(1, (now - start) / duration) : 1;
+      // Ease out with a little overshoot at the end, as a dial settling.
+      // Ease out, then pass the stop by a little (a sixth of a name) and settle.
       const eased = 1 - Math.pow(1 - t, 3);
-      setPos(t < 1 ? from + delta * eased : mod(target, n));
+      const late = (t - .6) / .4;
+      const overshoot = t >= 1 || late <= 0 ? 0 : Math.sin(Math.PI * late) * (1 - late) * .3 * Math.sign(delta);
+      const position = from + delta * eased + overshoot;
+      posRef.current = position;
+      applyWheel(parts.current, position, t >= 1 ? 0 : (position - last) * NAME_PITCH);
+      last = position;
+      const rounded = Math.round(position);
+      setBase((current) => (current === rounded ? current : rounded));
       if (t < 1) state.frame = requestAnimationFrame(step);
     }
     state.frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(state.frame);
-    // pos is where it starts from, not a reason to restart.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target, n]);
+  }, [wheelTarget, query, n, open]);
 
   // Closing clears the search; a new query starts at its best match.
   function close() {
@@ -228,7 +312,7 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
     flash(letter.toUpperCase());
     setChoice(0);
     setQuery((current) => {
-      const next = (current + letter.toLowerCase()).slice(0, 24);
+      const next = (current + letter.toLowerCase()).slice(0, TAPE.max);
       if (!matches(wheel, next).length) setShake((v) => v + 1);
       return next;
     });
@@ -309,23 +393,24 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
   }
 
   // The names around the window, at their place on the turning wheel.
+  // On the turning group: each at its own place (step * NAME_PITCH); the
+  // group turns by the wheel's position.
   const names = [];
-  if (open && query && n) {
-    const base = Math.round(pos);
+  // Also while closed (under the face's cover), so they never pop in or out.
+  if (n) {
     for (let offset = -2; offset <= 2; offset++) {
-      const index = mod(base + offset, n);
-      const angle = (base + offset - pos) * NAME_PITCH;
-      if (Math.abs(angle) > 70) continue;
-      names.push({ index, angle, island: wheel[index] });
+      const step = base + offset;
+      names.push({ step, index: mod(step, n), island: wheel[mod(step, n)] });
     }
   }
   const status = !open ? words.search : !query ? words.type : target == null ? words.none : wheel[target]?.name;
   const queryText = query.toUpperCase();
+  const hint = hintFit(!open || !query ? words.type : words.none);
+  const closedHint = hintFit(words.search);
 
   return <g ref={groupRef} className={'smp-search' + (open ? ' is-open' : '')} data-search>
     <defs>
       <path id="smp-search-arc" d={arc(NAME_RADIUS, BEARING - NAME_PITCH * .6, BEARING + NAME_PITCH * .6)} />
-      <path id="smp-search-query-arc" d={arc(QUERY_RADIUS, BEARING - 40, BEARING + 40)} />
     </defs>
     {/* The band, raised over the page dial, where the numerals were. */}
     <g className="smp-search-band" role="button" tabIndex={0} aria-label={words.label} aria-expanded={open}
@@ -334,46 +419,81 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
       <circle r={TIER_RING.outer + .4} className="smp-tier-shadow" />
       <path className="smp-tier-paper smp-search-band-hit"
         d={sector(TIER_RING.inner, TIER_RING.outer, 0, 180) + sector(TIER_RING.inner, TIER_RING.outer, 180, 360)} />
-      <circle r={TIER_RING.inner} className="smp-dial-line smp-dial-line--fine" />
+      <circle r={TIER_RING.inner} className="smp-dial-line" />
+      <circle r={TIER_RING.inner + 1.3} className="smp-dial-line smp-dial-line--fine" />
       <circle r={TIER_RING.outer} className="smp-dial-line" />
-      <g className="smp-search-ticks" style={{ transform: 'rotate(' + (-pos * NAME_PITCH / 4) + 'deg)' }}>
+      <circle r={TIER_RING.outer - 2.4} className="smp-dial-line smp-dial-line--fine" />
+      {/* A row of beads along the inner edge, like the bezel of an instrument. */}
+      {Array.from({ length: 90 }, (_, i) => {
+        const [x, y] = keyPoint(TIER_RING.inner + 2.4, i * 4 + 2);
+        return <circle key={i} className="smp-search-bead" cx={x.toFixed(2)} cy={y.toFixed(2)} r=".42" />;
+      })}
+      <g ref={(element) => { parts.current.ticks = element; }} className="smp-search-ticks">
         {Array.from({ length: 60 }, (_, i) => <path key={i} className="smp-dial-tick"
           transform={'rotate(' + i * 6 + ')'} d={'M' + (TIER_RING.outer - 1.8) + ' 0h1.8'} />)}
       </g>
-      {!open && <g className="smp-search-idle">
-        <text className="smp-search-hint"><textPath href="#smp-search-arc" startOffset="50%">{words.search}</textPath></text>
-        {/* A small lens at the start of the band's visible quarter. */}
-        <g transform={'translate(' + keyPoint(NAME_RADIUS, 190).join(' ') + ')'} className="smp-search-lens">
-          <circle r="2.6" cx="-.8" cy="-.8" />
-          <path d="M1.1 1.1L3.4 3.4" />
-        </g>
-      </g>}
-      {open && !query && <text className="smp-search-hint"><textPath href="#smp-search-arc" startOffset="50%">{words.type}</textPath></text>}
-      {open && query && target == null && <text key={shake} className="smp-search-hint smp-search-none">
-        <textPath href="#smp-search-arc" startOffset="50%">{words.none}</textPath></text>}
-      {target != null && names.map(({ index, angle, island }) => {
-        const fit = nameFit(island.name);
-        const chosen = index === target && Math.abs(angle) < NAME_PITCH / 2;
-        return <g key={index} data-wheel={index} transform={'rotate(' + angle + ')'}
-          className={'smp-search-name' + (chosen ? ' is-chosen' : '') + (found.includes(index) ? ' is-match' : '')}>
-          <path className="smp-dial-hit" d={sector(TIER_RING.inner, TIER_RING.outer, BEARING - NAME_PITCH / 2, BEARING + NAME_PITCH / 2)} />
-          <path className="smp-dial-divider" transform={'rotate(' + (BEARING - NAME_PITCH / 2) + ')'} d={'M' + TIER_RING.inner + ' 0H' + (TIER_RING.outer - 1.8)} />
-          <text style={{ fontSize: fit.size + 'px' }}>
-            <textPath href="#smp-search-arc" startOffset="50%"
-              {...(fit.length ? { textLength: fit.length, lengthAdjust: 'spacingAndGlyphs' } : {})}>{island.name}</textPath>
-          </text>
-        </g>;
-      })}
+      {/* The names, and two faint copies trailing behind them while the
+          wheel spins fast (the motion blur). Real copies: <use> copies were
+          rebuilt on every frame. */}
+      {['ghost1', 'ghost0', 'names'].map((part) => <g key={part}
+        ref={(element) => { parts.current[part] = element; }}
+        className={part === 'names' ? 'smp-search-names' : 'smp-search-names smp-search-ghost'}
+        aria-hidden={part === 'names' ? undefined : true}>
+        {names.map(({ step, index, island }) => {
+          const fit = nameFit(island.name);
+          const chosen = index === target && mod(base, n) === target;
+          return <g key={step} data-wheel={index} transform={'rotate(' + step * NAME_PITCH + ')'}
+            className={'smp-search-name' + (chosen ? ' is-chosen' : '') + (found.includes(index) ? ' is-match' : '')}>
+            <path className="smp-dial-hit" d={sector(TIER_RING.inner, TIER_RING.outer, BEARING - NAME_PITCH / 2, BEARING + NAME_PITCH / 2)} />
+            <path className="smp-dial-divider" transform={'rotate(' + (BEARING - NAME_PITCH / 2) + ')'} d={'M' + TIER_RING.inner + ' 0H' + (TIER_RING.outer - 1.8)} />
+            <text style={{ fontSize: fit.size + 'px' }}>
+              <textPath href="#smp-search-arc" startOffset="50%"
+                {...(fit.length ? { textLength: fit.length, lengthAdjust: 'spacingAndGlyphs' } : {})}>{island.name}</textPath>
+            </text>
+          </g>;
+        })}
+      </g>)}
+      {/* The band's face, closed: "Search an island" on a plaque, with the
+          printer's hand. Opening, it turns away down the band (CSS), the
+          names spin past, and the plate with "Type a letter" turns into
+          the window after it. Closing, the other way round.
+          Original: the hint text just changed in place. */}
+      <g className="smp-search-face" aria-hidden={open}>
+        {/* A cover over the whole visible quarter of the band (between the
+            beads and the ticks), so the names behind it show only as it
+            turns away, from the top down; closing, it turns back over them. */}
+        <path className="smp-search-plaque" d={sector(TIER_RING.inner + 3, TIER_RING.outer - 2.6, BEARING - 52, BEARING + 52)} />
+        <text className="smp-search-hint" style={{ fontSize: closedHint.size + 'px' }}><textPath href="#smp-search-arc" startOffset="50%" {...closedHint.squeeze}>{words.search}</textPath></text>
+          {/* A printer's hand (manicule) pointing along the band at the hint.
+              It turns away with the face when the search opens.
+              Original: a magnifying-glass lens, a circle and a handle. */}
+          <g transform={'rotate(193) translate(' + NAME_RADIUS + ' 0) rotate(90)'} className="smp-search-hand">
+            <path className="smp-search-hand-cuff" d="M-4.9 -2.3H-3.3V2.3H-4.9Z" />
+            <path className="smp-search-hand-body" d="M-3.3 -1.9C-2.1 -2.3 -.6 -2.1 .4 -1.9L4.4 -1.9C5.1 -1.9 5.1 -.8 4.4 -.8L1 -.8C1.7 -.7 1.7 .3 1 .3C1.6 .4 1.6 1.3 .9 1.3C1.4 1.4 1.3 2.2 .6 2.2L-1 2.2C-2 2.2 -2.6 2 -3.3 1.9Z" />
+            <path className="smp-search-hand-line" d="M-1.3 -1.9C-.7 -1.2 .2 -1 1 -.8M1 .3H-.1M.9 1.3H-.2M-4.4 -2.3V2.3" />
+          </g>
+      </g>
+      {/* The hints while searching, in the window: over a paper plaque while
+          names turn under it (no letters yet, or no island for them). */}
+      <g className={'smp-search-plate' + (open && query && target != null ? ' is-away' : '')}>
+        <path className="smp-search-plaque" d={sector(TIER_RING.inner + 1.8, TIER_RING.outer - 1.8, BEARING - NAME_PITCH / 2 + 2.2, BEARING + NAME_PITCH / 2 - 2.2)} />
+        {open && !query && <text className="smp-search-hint" style={{ fontSize: hint.size + 'px' }}><textPath href="#smp-search-arc" startOffset="50%" {...hint.squeeze}>{words.type}</textPath></text>}
+        {open && query && target == null && <text key={shake} className="smp-search-hint smp-search-none" style={{ fontSize: hint.size + 'px' }}>
+          <textPath href="#smp-search-arc" startOffset="50%" {...hint.squeeze}>{words.none}</textPath></text>}
+        {!open && <text className="smp-search-hint" style={{ fontSize: hint.size + 'px' }}><textPath href="#smp-search-arc" startOffset="50%" {...hint.squeeze}>{words.type}</textPath></text>}
+      </g>
+      {/* The reading window as a cartouche: a double frame, with a little
+          diamond finial on the rim at each end. Original: one thin frame. */}
       <path className="smp-tier-window" d={sector(TIER_RING.inner + .6, TIER_RING.outer - .6, BEARING - NAME_PITCH / 2 + 1, BEARING + NAME_PITCH / 2 - 1)} />
+      <path className="smp-tier-window smp-search-window-inner" d={sector(TIER_RING.inner + 1.8, TIER_RING.outer - 1.8, BEARING - NAME_PITCH / 2 + 2.2, BEARING + NAME_PITCH / 2 - 2.2)} />
+      {[-1, 1].map((side) => <path key={side} className="smp-search-finial"
+        transform={'rotate(' + (BEARING + side * (NAME_PITCH / 2 - 1)) + ') translate(' + (TIER_RING.outer - .7) + ' 0)'}
+        d="M-1.9 0L0 -1.1L1.9 0L0 1.1Z" />)}
       {/* Matches beyond the first: a little count under the window. */}
       {open && found.length > 1 && <text className="smp-search-count"
         transform={'translate(' + keyPoint(TIER_RING.inner - 4.5, BEARING + NAME_PITCH / 2 - 4).join(' ') + ')'}>
         {(Math.min(choice, found.length - 1) + 1) + '/' + found.length}</text>}
     </g>
-    {/* What has been typed, in the middle of the compass (the rose fades). */}
-    {open && <text className="smp-search-query" aria-hidden="true">
-      <textPath href="#smp-search-query-arc" startOffset="50%">{queryText}<tspan className="smp-search-caret">_</tspan></textPath>
-    </text>}
     {/* The ring keyboard. Always there, so its tracks can turn in; hidden when closed. */}
     <g className="smp-keyboard" role="group" aria-label={words.keyboard} aria-hidden={!open}
       onPointerDown={(event) => event.stopPropagation()}>
@@ -408,6 +528,79 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
           <path className="smp-dial-divider" transform={'rotate(' + KEY_SPAN.to + ')'} d={'M' + (track.inner + .3) + ' 0H' + (track.outer - 1.6)} />
         </g>;
       })}
+      {/* The telegraph printer, turning in from below once the rose has spun
+          away (--in 330ms: the rose has left the window by then), and out first. */}
+      <g className="smp-key-track smp-printer" aria-hidden="true" style={{ '--from': '96deg', '--in': '330ms', '--out': '0ms' }}>
+        <path className="smp-key-track-shadow" d={sector(TAPE.housing.inner, TAPE.housing.outer + .9, 176, 274)} />
+        <path className="smp-key-track-plate" d={sector(TAPE.housing.inner, TAPE.housing.outer, 176, 274)} />
+        <path className="smp-dial-line" d={arc(TAPE.housing.outer, 176, 274)} />
+        <path className="smp-dial-line smp-dial-line--fine" d={arc(TAPE.housing.outer - 1.4, 176, 274)} />
+        {/* The hub: a boss with a screw, at the compass's centre. */}
+        <circle className="smp-printer-hub" r="8.5" />
+        <circle className="smp-dial-line smp-dial-line--fine" r="6.6" />
+        <circle className="smp-tumbler-rivet" r="2.2" />
+        <path className="smp-printer-slot" transform="rotate(205)" d="M-1.6 0H1.6" />
+        {/* Fine engine-turned rings between the hub and the tape. */}
+        {[11, 14, 17, 20.5].map((radius) => <path key={radius} className="smp-dial-line smp-dial-line--fine" d={arc(radius, 176, 274)} />)}
+        {/* The groove the tape runs in. */}
+        <path className="smp-tape-groove" d={sector(TAPE.radius - TAPE.half - .9, TAPE.radius + TAPE.half + .9, 176, 274)} />
+        {/* The tape: it turns one pitch per letter, so the letters run out
+            from under the head. It comes off a reel under the cover beyond
+            the head, so only what has been printed is out: a stub in the
+            head at first, one more pitch per letter (back in on delete).
+            Paper and sprocket holes turn with it.
+            Original: a whole ring of tape, there as soon as the plate was. */}
+        {/* Clipped to the plate, so the tape (longer than the plate) turns in
+            with it and never shows beside it. */}
+        <clipPath id="smp-tape-clip"><path d={sector(0, TAPE.housing.outer, 176, 274)} /></clipPath>
+        <g clipPath="url(#smp-tape-clip)">
+        <g className="smp-tape" style={{ transform: 'rotate(' + (-query.length * TAPE.pitch) + 'deg)' }}>
+          {tapePieces.map(([from, to]) => <path key={'paper' + from} className="smp-tape-paper"
+            d={sector(TAPE.radius - TAPE.half, TAPE.radius + TAPE.half, from - (from > tapeStart ? .3 : 0), to)} />)}
+          {tapePieces.flatMap(([from, to]) => [TAPE.radius - TAPE.half, TAPE.radius + TAPE.half].map((radius) => <path key={'edge' + from + radius}
+            className="smp-tape-edge" d={arc(radius, from, to)} />))}
+          {/* The cut end of the tape. */}
+          <path className="smp-tape-edge" transform={'rotate(' + tapeStart + ')'} d={'M' + (TAPE.radius - TAPE.half) + ' 0H' + (TAPE.radius + TAPE.half)} />
+          {Array.from({ length: Math.floor((tapeEnd - tapeStart) / (TAPE.pitch / 2)) }, (_, i) => {
+            const [x, y] = keyPoint(TAPE.radius - TAPE.half + 1.1, tapeStart + TAPE.pitch / 4 + i * TAPE.pitch / 2);
+            return <circle key={i} className="smp-tape-hole" cx={x.toFixed(2)} cy={y.toFixed(2)} r=".42" />;
+          })}
+          {queryText.split('').map((glyph, i) => <g key={i + glyph}
+            transform={'rotate(' + (TAPE.head + i * TAPE.pitch) + ') translate(' + (TAPE.radius + .9) + ' 0) rotate(90)'}>
+            <text className="smp-tape-glyph">{glyph}</text>
+          </g>)}
+        </g>
+        </g>
+        {/* The reel's cover, beyond the head: the blank tape waits under it. */}
+        <path className="smp-printer-cover" d={sector(TAPE.radius - TAPE.half - 2.4, TAPE.radius + TAPE.half + 2.8, TAPE.head + 4.2, 280)} />
+        <path className="smp-dial-line smp-dial-line--fine" d={arc(TAPE.radius - TAPE.half - 1.4, TAPE.head + 4.2, 280)} />
+        <path className="smp-dial-line smp-dial-line--fine" d={arc(TAPE.radius + TAPE.half + 1.8, TAPE.head + 4.2, 280)} />
+        {(() => {
+          const [x, y] = keyPoint(TAPE.radius, TAPE.head + 10.5);
+          return <g transform={'translate(' + x.toFixed(2) + ' ' + y.toFixed(2) + ')'} className="smp-printer-reel">
+            <circle r="3.4" /><circle r="1" className="smp-tumbler-rivet" />
+            {[0, 120, 240].map((angle) => <path key={angle} transform={'rotate(' + angle + ')'} d="M1.3 0H3" />)}
+          </g>;
+        })()}
+        {/* The print head: a bridge over the tape, with its hammer. It
+            strikes (key = letters typed) on every letter. */}
+        <g transform={'rotate(' + TAPE.head + ')'}>
+          <path className="smp-printer-bridge" d={sector(TAPE.radius - TAPE.half - 2.2, TAPE.radius + TAPE.half + 2.6, -4.4, -3.2) + sector(TAPE.radius - TAPE.half - 2.2, TAPE.radius + TAPE.half + 2.6, 3.2, 4.4)} transform="rotate(0)" />
+          <g key={query.length} className={'smp-printer-hammer' + (query.length ? ' is-striking' : '')}>
+            <path className="smp-printer-arm" d={'M' + (TAPE.housing.outer - 1.6) + ' 0H' + (TAPE.radius + TAPE.half + 1.4)} />
+            <path className="smp-printer-face" d={sector(TAPE.radius + TAPE.half + .2, TAPE.radius + TAPE.half + 2.2, -3, 3)} />
+          </g>
+          <circle className="smp-tumbler-rivet" cx={TAPE.housing.outer - 1.6} cy="0" r="1" />
+        </g>
+        {/* The next letter's place, under the head: a blinking ink mark. */}
+        {query.length < TAPE.max && <path className="smp-tape-caret" transform={'rotate(' + TAPE.head + ')'}
+          d={'M' + (TAPE.radius - 2.4) + ' 0H' + (TAPE.radius + 2.6)} />}
+        {/* Rivets at the housing's ends. */}
+        {[183, 267].flatMap((angle) => [TAPE.radius - TAPE.half - 3.4, TAPE.housing.outer - 2.8].map((radius) => {
+          const [x, y] = keyPoint(radius, angle);
+          return <circle key={angle + '-' + radius} className="smp-tumbler-rivet" cx={x.toFixed(2)} cy={y.toFixed(2)} r=".9" />;
+        }))}
+      </g>
     </g>
     <text className="smp-dial-status" aria-live="polite" x="-1000" y="-1000">{open ? status : ''}</text>
   </g>;

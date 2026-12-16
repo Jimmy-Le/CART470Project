@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import StylizedMapPreview from "../StylizedMapPreview.jsx";
 import { useMapTransition } from "../../mapTransition/mapTransitionContext.js";
 import { getIntroLanguage } from "../../opening/introLanguage.js";
+import { useRootMark } from "../../../rootMark.js";
 
 // Set false to show the page title and footer around the map.
 const PRESENTATION_ONLY = true;
@@ -12,6 +13,8 @@ export default function StylizedMapPage() {
   const locked = phase !== "idle";
   const page = useRef(null);
   const arrivedUnderCover = useRef(false);
+  // #root fills the screen (stylizedMapPreview.css, #root.has-smp-presentation).
+  useRootMark(PRESENTATION_ONLY ? 'has-smp-presentation' : null);
 
   useLayoutEffect(() => {
     if (locked) {

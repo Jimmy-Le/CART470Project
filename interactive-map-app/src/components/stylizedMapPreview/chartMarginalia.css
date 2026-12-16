@@ -208,12 +208,30 @@
 .smp-search-band { pointer-events: visiblePainted; cursor: pointer; outline: none; }
 .smp-search.is-open .smp-search-band { cursor: default; }
 .smp-search-band:focus-visible .smp-tier-window { stroke: #824d38; stroke-width: .9; }
-.smp-search-ticks { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
-.smp-search-hint { font-size: 6px; letter-spacing: .08em; fill: #4b4338; fill-opacity: .78; text-anchor: middle; dominant-baseline: central; font-style: italic; }
+.smp-search-ticks { }
+.smp-search-hint { font-size: 5.6px; letter-spacing: .08em; fill: #4b4338; fill-opacity: .78; text-anchor: middle; dominant-baseline: central; font-style: italic; }
 .smp-search-band:hover .smp-search-hint { fill: #824d38; fill-opacity: 1; }
 .smp-search-none { fill: #824d38; fill-opacity: 1; }
-.smp-search-lens { fill: none; stroke: #4b4338; stroke-width: .7; stroke-linecap: round; stroke-opacity: .78; }
-.smp-search-band:hover .smp-search-lens { stroke: #824d38; stroke-opacity: 1; }
+/* The printer's hand (it replaced a magnifying-glass lens). */
+.smp-search-hand path { stroke: #4b4338; stroke-width: .38; stroke-linejoin: round; stroke-linecap: round; }
+.smp-search-hand-body, .smp-search-hand-cuff { fill: #e2dbc7; }
+.smp-search-hand-line { fill: none; stroke-width: .28 !important; }
+.smp-search-band:hover .smp-search-hand path { stroke: #824d38; }
+.smp-search-bead { fill: #4b4338; fill-opacity: .55; pointer-events: none; }
+.smp-search-plaque { fill: #d3cdbd; pointer-events: none; }
+/* The face turns away down the band when the search opens; the plate with
+   the hints turns in from the other side after it. They pass off screen
+   (the band's visible quarter is 180-270 degrees). */
+.smp-search-face { transition: transform 420ms cubic-bezier(.5, 0, .75, .4), visibility 0s; }
+.smp-search.is-open .smp-search-face { transform: rotate(-95deg); visibility: hidden; transition: transform 420ms cubic-bezier(.5, 0, .75, .4), visibility 0s 420ms; }
+.smp-search.is-open .smp-search-face { pointer-events: none; }
+.smp-search-plate { transform: rotate(95deg); visibility: hidden; pointer-events: none; transition: transform 380ms cubic-bezier(.5, 0, .75, .4), visibility 0s 380ms; }
+.smp-search.is-open .smp-search-plate { transform: rotate(0deg); visibility: visible; transition: transform 560ms cubic-bezier(.25, 1.3, .5, 1) 260ms, visibility 0s 260ms; }
+/* A match chosen: the plate turns back out the way it came, showing the names. */
+.smp-search.is-open .smp-search-plate.is-away { transform: rotate(95deg); visibility: hidden; transition: transform 300ms cubic-bezier(.5, 0, .75, .4), visibility 0s 300ms; }
+.smp-search-face, .smp-search-plate { transform-origin: 0 0; }
+.smp-search-window-inner { stroke-width: .3; stroke-opacity: .75; }
+.smp-search-finial { fill: #824d38; stroke: #4b4338; stroke-width: .3; pointer-events: none; }
 .smp-search-name { cursor: pointer; }
 .smp-search-name text { letter-spacing: .04em; fill: #4b4338; fill-opacity: .38; text-anchor: middle; dominant-baseline: central; transition: fill 200ms ease, fill-opacity 200ms ease; }
 .smp-search-name.is-match text { fill-opacity: .62; }
@@ -221,12 +239,35 @@
 .smp-search-name.is-chosen:hover text { fill: #824d38; }
 .smp-search-count { font-size: 3.6px; letter-spacing: .06em; fill: #4b4338; fill-opacity: .7; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 /* What has been typed, where the rose was; the rose fades while searching. */
-.smp-dial-rose { transition: opacity 260ms ease; }
-.is-searching .smp-dial-rose { opacity: .14; pointer-events: none; }
+/* While searching, the rose spins away and the printer's plate turns in over
+   it. Original: the rose faded to .14. */
+/* Opening, the rose spins first and the plate turns in after it (330ms, once the rose is out of view);
+   closing, the plate turns out first and the rose spins back after it. */
+.smp-dial-rose { transition: transform 760ms cubic-bezier(.3, 1.25, .5, 1) 300ms; }
+.is-searching .smp-dial-rose { transform: rotate(-225deg); pointer-events: none; transition-duration: 620ms; transition-delay: 0ms; transition-timing-function: cubic-bezier(.4, .9, .45, 1.08); }
+.smp-search-ghost { pointer-events: none; }
 .is-searching .smp-dial-open { pointer-events: none; }
-.smp-search-query { font-size: 8.5px; letter-spacing: .22em; fill: #3b3127; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-.smp-search-caret { fill: #824d38; animation: smp-caret 1s steps(1) infinite; }
-@keyframes smp-caret { 50% { fill-opacity: 0; } }
+/* The telegraph printer: the query stamped on a paper tape that feeds round. */
+.smp-tumbler-rivet { fill: #b7ad96; stroke: #4b4338; stroke-width: .35; }
+.smp-printer-cover { fill: #b9af98; stroke: #4b4338; stroke-width: .4; }
+.smp-printer-reel circle { fill: #a99f88; stroke: #4b4338; stroke-width: .35; }
+.smp-printer-reel path { stroke: #4b4338; stroke-width: .5; stroke-linecap: round; }
+.smp-printer-hub { fill: #b9af98; stroke: #4b4338; stroke-width: .4; }
+.smp-printer-slot { stroke: #4b4338; stroke-width: .5; stroke-linecap: round; }
+.smp-tape-groove { fill: #a99f88; stroke: #4b4338; stroke-width: .3; }
+.smp-tape { transition: transform 200ms cubic-bezier(.3, 1.5, .55, 1); }
+.smp-tape-paper { fill: #f1ebd9; }
+.smp-tape-edge { fill: none; stroke: #6d6253; stroke-width: .25; }
+.smp-tape-hole { fill: #8f846d; }
+.smp-tape-glyph { font-size: 6.2px; letter-spacing: 0; fill: #2c241c; text-anchor: middle; dominant-baseline: central; font-weight: 600; }
+.smp-tape-caret { stroke: #824d38; stroke-width: .7; animation: smp-tape-wait 1s steps(1) infinite; }
+@keyframes smp-tape-wait { 50% { stroke-opacity: 0; } }
+.smp-printer-bridge { fill: #b9af98; stroke: #4b4338; stroke-width: .35; }
+.smp-printer-arm { stroke: #4b4338; stroke-width: 1.1; stroke-linecap: round; }
+.smp-printer-face { fill: #6d6253; stroke: #2e271f; stroke-width: .3; }
+.smp-printer-hammer.is-striking { animation: smp-strike 170ms ease-out; }
+@keyframes smp-strike { 35% { transform: translate(-2.6px, 0); } }
+
 @media (prefers-reduced-motion: no-preference) {
   .smp-search-none { animation: smp-search-shake 360ms ease-out; transform-box: fill-box; transform-origin: center; }
   @keyframes smp-search-shake { 20% { transform: rotate(-2.4deg); } 45% { transform: rotate(2deg); } 70% { transform: rotate(-1.2deg); } }
@@ -258,6 +299,7 @@
 .is-searching .smp-dial-pointer { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .smp-key-track, .is-searching .smp-key-track, .smp-search-ticks { transition: none; }
+  .smp-tape, .smp-printer-hammer.is-striking, .smp-dial-rose, .smp-search-face, .smp-search-plate { transition: none !important; animation: none; }
 }
 /* The language plate on the neatline steps aside while the keyboard is out
    (the A and N keys come down to it on smaller screens). */

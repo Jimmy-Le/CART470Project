@@ -53,3 +53,13 @@ export function typedLetter(key) {
   const letter = fold(key);
   return /^[a-z]$/.test(letter) ? letter : null;
 }
+
+// Where a query falls on the wheel: the first island whose sort key comes at
+// or after it (wrapping to the start), so the wheel can always turn there,
+// even when nothing matches. An empty query is the start of the wheel.
+export function wheelPlace(wheel, query) {
+  const q = fold(query);
+  if (!q || !wheel.length) return 0;
+  const index = wheel.findIndex((island) => island.key.localeCompare(q) >= 0);
+  return index < 0 ? 0 : index;
+}

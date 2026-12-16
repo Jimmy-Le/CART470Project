@@ -6,6 +6,7 @@ import IslandInformation from '../components/ComponentIslandInformation.jsx';
 import ZoomButtons from '../components/ComponentZoomButtons.jsx';
 import WaterMap from '../components/water/WaterMap.jsx';
 import { useDatabase } from '../components/Database.jsx';
+import { useRootMark } from '../rootMark.js';
 
 
 const fakeIslands = [{
@@ -38,6 +39,7 @@ export default function IslandsPageBase() {
     }
   }
 
+  useRootMark('has-water-map-page');
   return (
     <main className="water-map-page">
       <App />

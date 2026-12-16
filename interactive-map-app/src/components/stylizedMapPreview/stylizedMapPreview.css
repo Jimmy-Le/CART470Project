@@ -241,7 +241,7 @@
 }
 
 /* Fill the screen when we only want to show the map. */
-#root:has(> .smp-page--presentation) {
+#root.has-smp-presentation {
   width: 100%;
   max-width: none;
   margin: 0;

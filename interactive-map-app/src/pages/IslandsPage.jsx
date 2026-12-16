@@ -7,6 +7,7 @@ import IslandPreview from '../components/IslandPreview.jsx';
 import IslandInformation from '../components/ComponentIslandInformation.jsx';
 import ZoomButtons from '../components/ComponentZoomButtons.jsx';
 import WaterMap from '../components/water/WaterMap.jsx';
+import { useRootMark } from '../rootMark.js';
 
 export default function IslandsPage() {
   const [positions, setPositions] = useState(defaults);
@@ -35,6 +36,7 @@ export default function IslandsPage() {
       setNotice(`${name}: this island has not been added to the map yet.`);
     }
   }
+  useRootMark('has-water-map-page');
   return (
     <main className="water-map-page">
       <App />
