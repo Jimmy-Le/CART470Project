@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import './riverNames.css';
+import { noteHidden, parkHiddenLater, unpark } from './parking.js';
 
 // The waterways list lives in data/riverNames.js (shared with generateIslandDecor.mjs).
 import { waterways } from './data/riverNames.js';
@@ -25,11 +26,20 @@ export default function RiverNames({ project, zoom }) {
   const layerRef = useRef(null);
   const visibility = reaches.map(({ reveal }) => String(zoom >= reveal));
   const visibilityKey = visibility.join();
+  // Faded-out names leave the render tree, and come back before fading in
+  // (parking.js, Dec 15).
   useLayoutEffect(() => {
+    const changes = [];
     for (const element of layerRef.current?.querySelectorAll('[data-reveal]') ?? []) {
       const value = visibility[element.dataset.reveal];
-      if (element.getAttribute('data-visible') !== value) element.setAttribute('data-visible', value);
+      if (element.getAttribute('data-visible') !== value) changes.push([element, value]);
     }
+    unpark(changes.filter(([, value]) => value === 'true').map(([element]) => element));
+    for (const [element, value] of changes) {
+      if (value !== 'true') noteHidden(element);
+      element.setAttribute('data-visible', value);
+    }
+    parkHiddenLater(layerRef.current);
   }, [visibilityKey, reaches]); // eslint-disable-line react-hooks/exhaustive-deps
   return useMemo(() => <g ref={layerRef} className="smp-printed-water" pointerEvents="none" aria-hidden="true">
     {reaches.map(({ name, path, length, size = 1, tier = 1 }, i) =>

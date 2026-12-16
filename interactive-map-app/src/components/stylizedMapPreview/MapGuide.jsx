@@ -20,6 +20,9 @@ import './mapGuide.css';
 // term, dot leaders, meaning.
 // Dec 14 (Liz): 'Crown' / 'Ring' renamed 'Outer Ring' / 'Middle Ring'
 // (FR: 'Couronne' / 'Cercle' -> 'Cercle extérieur' / 'Cercle du milieu').
+// Dec 15 (Liz): the numerals I - V became the island search, 'Inner Ring'
+// (FR 'Cercle intérieur'). Original: 'Numerals I – V' / 'Chiffres I – V',
+// 'detail of the names' / 'le détail des noms'.
 const TEXT = {
   FR: {
     kicker: 'Carte des îles', title: 'Archipel d’Hochelaga', hint: 'Choisissez une île à explorer',
@@ -27,7 +30,7 @@ const TEXT = {
     legend: [
       { term: 'Cercle extérieur', meaning: 'l’époque' },
       { term: 'Cercle du milieu', meaning: 'les pages' },
-      { term: 'Chiffres I – V', meaning: 'le détail des noms' },
+      { term: 'Cercle intérieur', meaning: 'chercher une île' },
     ],
   },
   EN: {
@@ -36,7 +39,7 @@ const TEXT = {
     legend: [
       { term: 'Outer Ring', meaning: 'the era' },
       { term: 'Middle Ring', meaning: 'the pages' },
-      { term: 'Numerals I – V', meaning: 'detail of the names' },
+      { term: 'Inner Ring', meaning: 'search an island' },
     ],
   },
 };

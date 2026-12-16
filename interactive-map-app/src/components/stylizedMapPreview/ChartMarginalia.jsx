@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { FOLD_URLS, coverBoxes, loadFoldImages, captureFold, liveSheet, prepareCapture } from '../credits/foldMap.js';
 import './chartMarginalia.css';
 import { ERAS, DEFAULT_ERA, eraLabel } from './eras.js';
 import { useMapTransition } from '../mapTransition/mapTransitionContext.js';
+import { matches, typedLetter, wheelOrder } from './searchRing.js';
 
 // nameEN: the page's name in the English interface (Dec 7).
 const pages = [
@@ -46,20 +47,39 @@ function sector(inner, outer, from, to) {
 }
 const WINDOW = { inner: 64, outer: 84, from: BEARING - PITCH / 2, to: BEARING + PITCH / 2 };
 
-// Inner ring: level of detail for island names, I (largest islands) to V
-// (every island). It turns inside the page dial, around the compass rose, and
-// the rose's long needle points at the chosen numeral. IslandLabelLayer.jsx
-// decides which islands each level names.
-const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
-const TIER_PITCH = 18;
-// The detail ring sits on top of the page dial: its outer edge (65) overlaps
-// the page dial's inner edge (62) and the reading window's inner rim (64), with
-// a soft shadow under it. Original: outer 60, beside the page dial.
+// Inner ring: the island search (Dec 15, from the meeting with Liz). It
+// replaced the ring of numerals I-V (level of detail of the names); the map
+// now always names every island. Same band as before, raised over the page
+// dial: it reads "Search an island"; clicked, a ring keyboard opens around
+// the compass and the band becomes a wheel of island names that turns to
+// the first match as letters are typed (searchRing.js).
+// Original: the TierRing (numerals I-V, TIER_PITCH 18, TIER_LABEL_RADIUS 52).
 const TIER_RING = { inner: 44, outer: 65 };
-// Numerals stay where they were, centred in the original 44-60 band.
-const TIER_LABEL_RADIUS = 52;
-// The needle stops just short of the numerals so it never covers them.
+// The needle stops just short of the band so it never covers it.
 const NEEDLE = TIER_RING.inner - 2;
+// One island name per 40 degrees: the chosen name in the reading window,
+// the ends of its neighbours at the edges of the dial's visible quarter.
+const NAME_PITCH = 40;
+const NAME_RADIUS = 54.5;
+const NAME_SIZE = 6.2;
+const NAME_MIN_SIZE = 4.2;
+// Usable length of the arc in the window, in dial units.
+const NAME_ROOM = NAME_PITCH * .86 * Math.PI / 180 * NAME_RADIUS;
+// The ring keyboard: three tracks of keys, laid over the page dial and the
+// era ring (r 66-112) while searching, like the rings of a combination lock.
+// Each track is a quarter ring (the dial's visible quarter, bearings
+// 180-270) that turns in from off screen, outer one first, alternately
+// from above and from below, and clicks into place. Outer track A-K,
+// middle L-T, inner U-Z, delete and close.
+// Original (first try, same evening): two rows of round typewriter keys on a
+// plate around the era ring (r 122-172), over the map.
+const KEY_TRACKS = [
+  { inner: 96.5, outer: 112, from: -96, keys: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'] },
+  { inner: 81, outer: 96.5, from: 96, keys: ['L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T'] },
+  { inner: 65.5, outer: 81, from: -96, keys: ['U', 'V', 'W', 'X', 'Y', 'Z', 'back', 'close'] },
+];
+const KEY_SPAN = { from: 180, to: 270 };
+const QUERY_RADIUS = 25;
 // Outermost ring: the chart's era (eras.js), around the page dial.
 // The dial grew from 100 to VIEW units (and the CSS size with it), so the
 // page dial and the detail ring keep their size on screen.
@@ -116,104 +136,280 @@ function ChartFrame({ dialRef }) {
   </svg>;
 }
 
-// Turns the inner ring: drag it, click a numeral, scroll over it, or use the
-// arrow keys once it has focus. Its gestures never reach the page dial.
-function TierRing({ tier, onTier, lang = 'FR' }) {
-  const ringRef = useRef(null);
-  const gesture = useRef(null);
-  const wheel = useRef({ travel: 0, time: 0, rest: 0 });
-  const [drag, setDrag] = useState(0);
-  const set = value => onTier?.(Math.max(1, Math.min(ROMAN.length, value)));
+// ---- Island search (Dec 15) ----
+
+const SEARCH_WORDS = {
+  FR: { search: 'Chercher une île', type: 'Tapez une lettre', none: 'Aucune île', label: 'Chercher une île sur la carte',
+    keyboard: 'Clavier de recherche', back: 'Effacer', close: 'Fermer', go: 'Aller à' },
+  EN: { search: 'Search an island', type: 'Type a letter', none: 'No island', label: 'Search an island on the chart',
+    keyboard: 'Search keyboard', back: 'Delete', close: 'Close', go: 'Go to' },
+};
+
+// Width of a name on the wheel, in dial units, at a given size.
+let measureContext = null;
+function nameWidth(text, size) {
+  measureContext ??= document.createElement('canvas').getContext('2d');
+  measureContext.font = `100px 'IM Fell English', Georgia, serif`;
+  return (measureContext.measureText(text).width / 100 + text.length * .04) * size;
+}
+// Font size (and, for the longest names, a squeeze) so a name fits the window.
+function nameFit(text) {
+  const width = nameWidth(text, NAME_SIZE);
+  if (width <= NAME_ROOM) return { size: NAME_SIZE };
+  const size = Math.max(NAME_MIN_SIZE, NAME_SIZE * NAME_ROOM / width);
+  return nameWidth(text, size) <= NAME_ROOM ? { size } : { size, length: NAME_ROOM };
+}
+
+function keyPoint(radius, angle) {
+  const rad = angle * Math.PI / 180;
+  return [radius * Math.cos(rad), radius * Math.sin(rad)];
+}
+
+// The search band (in place of the numerals), the query in the middle of the
+// compass and, while searching, the ring keyboard. islands: [{ id, name }].
+// onChoose(id): fly to that island.
+function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose }) {
+  const words = SEARCH_WORDS[lang] ?? SEARCH_WORDS.FR;
+  const wheel = useMemo(() => wheelOrder(islands ?? []), [islands]);
+  const [query, setQuery] = useState('');
+  const found = useMemo(() => matches(wheel, query), [wheel, query]);
+  // Which match is chosen (Tab / arrows / scrolling go through the matches).
+  const [choice, setChoice] = useState(0);
+  const target = found.length ? found[Math.min(choice, found.length - 1)] : null;
+  // The wheel's position (a float index into `wheel`), turned towards the
+  // target over a moment, faster for short turns.
+  const [pos, setPos] = useState(0);
+  const spin = useRef({ frame: 0, from: 0, to: 0, start: 0, duration: 0 });
+  const [pressed, setPressed] = useState(null);
+  const [shake, setShake] = useState(0);
+  const [, setFontsReady] = useState(0);
+  const groupRef = useRef(null);
+  const n = wheel.length;
 
   useEffect(() => {
-    const ring = ringRef.current;
+    document.fonts?.ready.then(() => setFontsReady((v) => v + 1));
+  }, []);
+
+  // Turn to the target the shortest way round, like a dial.
+  useEffect(() => {
+    if (target == null || !n) return undefined;
+    const state = spin.current;
+    cancelAnimationFrame(state.frame);
+    const from = pos;
+    const delta = mod(target - from + n / 2, n) - n / 2;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // A far jump lets many names pass: the wheel spins. None if reduced motion.
+    const duration = reduce || Math.abs(delta) < 1e-3 ? 0 : Math.min(1100, 260 + 34 * Math.abs(delta));
+    const start = performance.now();
+    function step(now) {
+      const t = duration ? Math.min(1, (now - start) / duration) : 1;
+      const eased = 1 - Math.pow(1 - t, 3);
+      setPos(t < 1 ? from + delta * eased : mod(target, n));
+      if (t < 1) state.frame = requestAnimationFrame(step);
+    }
+    state.frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(state.frame);
+    // pos is where it starts from, not a reason to restart.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, n]);
+
+  // Closing clears the search; a new query starts at its best match.
+  function close() {
+    setQuery('');
+    setChoice(0);
+    onClose?.();
+  }
+
+  function flash(key) {
+    setPressed(key);
+    setTimeout(() => setPressed((current) => (current === key ? null : current)), 140);
+  }
+  function type(letter) {
+    flash(letter.toUpperCase());
+    setChoice(0);
+    setQuery((current) => {
+      const next = (current + letter.toLowerCase()).slice(0, 24);
+      if (!matches(wheel, next).length) setShake((v) => v + 1);
+      return next;
+    });
+  }
+  function back() { flash('back'); setChoice(0); setQuery((current) => current.slice(0, -1)); }
+  function choose(index) {
+    const island = wheel[index];
+    if (!island) return;
+    close();
+    onChoose?.(island.id);
+  }
+  function stepChoice(direction) {
+    if (!found.length) return;
+    setChoice((current) => mod(Math.min(current, found.length - 1) + direction, found.length));
+  }
+
+  // The physical keyboard while the search is open.
+  useEffect(() => {
+    if (!open) return undefined;
+    function onKey(event) {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const letter = typedLetter(event.key);
+      let handled = true;
+      if (letter) type(letter);
+      else if (event.key === 'Backspace') back();
+      else if (event.key === 'Escape') { flash('close'); close(); }
+      else if (event.key === 'Enter') { if (target != null) choose(target); }
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowRight' || (event.key === 'Tab' && !event.shiftKey)) stepChoice(1);
+      else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft' || (event.key === 'Tab' && event.shiftKey)) stepChoice(-1);
+      else handled = false;
+      if (handled) { event.preventDefault(); event.stopPropagation(); }
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
+
+  // A click anywhere else closes the search.
+  useEffect(() => {
+    if (!open) return undefined;
+    function onDown(event) {
+      if (!groupRef.current?.contains(event.target)) close();
+    }
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  });
+
+  // Scrolling over the band goes through the matches.
+  const wheelRest = useRef(0);
+  useEffect(() => {
+    const element = groupRef.current?.querySelector('.smp-search-band-hit');
+    if (!element) return undefined;
     function onWheel(event) {
       event.preventDefault();
       event.stopPropagation();
+      if (!open || !found.length) return;
       const now = performance.now();
-      const state = wheel.current;
-      if (now - state.time > 260) state.travel = 0;
-      state.time = now;
-      if (now < state.rest) return;
-      state.travel += event.deltaY * (event.deltaMode === 1 ? 16 : 1);
-      if (Math.abs(state.travel) >= 50) {
-        set(tier + Math.sign(state.travel));
-        state.travel = 0;
-        state.rest = now + 280;
-      }
+      if (now < wheelRest.current || Math.abs(event.deltaY) < 4) return;
+      wheelRest.current = now + 220;
+      stepChoice(Math.sign(event.deltaY));
     }
-    ring.addEventListener('wheel', onWheel, { passive: false });
-    return () => ring.removeEventListener('wheel', onWheel);
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => element.removeEventListener('wheel', onWheel);
   });
 
-  function down(event) {
+  function onBandDown(event) {
     event.stopPropagation();
     if (!event.isPrimary || event.button !== 0) return;
-    const svg = ringRef.current.ownerSVGElement;
-    const angle = angleAt(svg, event);
-    gesture.current = { last: angle, turned: 0, x: event.clientX, y: event.clientY, moved: false, target: event.target };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }
-  function move(event) {
-    event.stopPropagation();
-    const state = gesture.current;
-    if (!state) return;
-    const angle = angleAt(ringRef.current.ownerSVGElement, event);
-    state.turned += mod(angle - state.last + 180, 360) - 180;
-    state.last = angle;
-    if (Math.hypot(event.clientX - state.x, event.clientY - state.y) > 6) state.moved = true;
-    if (state.moved) setDrag(state.turned);
-  }
-  function up(event) {
-    event.stopPropagation();
-    const state = gesture.current;
-    if (!state) return;
-    gesture.current = null;
-    setDrag(0);
-    if (event.type !== 'pointerup') return;
-    if (state.moved) {
-      const steps = Math.round(-state.turned / TIER_PITCH);
-      if (steps) set(tier + steps);
-      return;
+    if (!open) { onOpen?.(); return; }
+    // A name on the wheel: the chosen one flies there, another one is chosen.
+    const slot = event.target.closest?.('[data-wheel]');
+    if (!slot) return;
+    const index = Number(slot.dataset.wheel);
+    if (index === target) choose(index);
+    else {
+      const at = found.indexOf(index);
+      if (at >= 0) setChoice(at);
     }
-    const target = state.target.closest?.('[data-tier]');
-    if (target) set(Number(target.dataset.tier));
   }
 
-  const rotation = -TIER_PITCH * (tier - 1) + drag;
-  return <g ref={ringRef} className={'smp-tier-ring' + (drag ? ' is-turning' : '')}
-    role="slider" tabIndex={0} aria-label={WORDS[lang].detail}
-    aria-valuemin={1} aria-valuemax={ROMAN.length} aria-valuenow={tier} aria-valuetext={'Niveau ' + ROMAN[tier - 1]}
-    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-    onKeyDown={event => {
-      const keys = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
-      if (!keys[event.key]) return;
-      event.preventDefault();
-      event.stopPropagation();
-      set(tier + keys[event.key]);
-    }}>
-    {/* Shadow cast on the page dial by the raised ring. */}
-    <circle r={TIER_RING.outer + .4} className="smp-tier-shadow" />
-    <g className="smp-tier-band" style={{ transform: 'rotate(' + rotation + 'deg)' }}>
-      <path className="smp-tier-paper" d={sector(TIER_RING.inner, TIER_RING.outer, 0, 180) + sector(TIER_RING.inner, TIER_RING.outer, 180, 360)} />
+  // The names around the window, at their place on the turning wheel.
+  const names = [];
+  if (open && query && n) {
+    const base = Math.round(pos);
+    for (let offset = -2; offset <= 2; offset++) {
+      const index = mod(base + offset, n);
+      const angle = (base + offset - pos) * NAME_PITCH;
+      if (Math.abs(angle) > 70) continue;
+      names.push({ index, angle, island: wheel[index] });
+    }
+  }
+  const status = !open ? words.search : !query ? words.type : target == null ? words.none : wheel[target]?.name;
+  const queryText = query.toUpperCase();
+
+  return <g ref={groupRef} className={'smp-search' + (open ? ' is-open' : '')} data-search>
+    <defs>
+      <path id="smp-search-arc" d={arc(NAME_RADIUS, BEARING - NAME_PITCH * .6, BEARING + NAME_PITCH * .6)} />
+      <path id="smp-search-query-arc" d={arc(QUERY_RADIUS, BEARING - 40, BEARING + 40)} />
+    </defs>
+    {/* The band, raised over the page dial, where the numerals were. */}
+    <g className="smp-search-band" role="button" tabIndex={0} aria-label={words.label} aria-expanded={open}
+      onPointerDown={onBandDown}
+      onKeyDown={(event) => { if (!open && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen?.(); } }}>
+      <circle r={TIER_RING.outer + .4} className="smp-tier-shadow" />
+      <path className="smp-tier-paper smp-search-band-hit"
+        d={sector(TIER_RING.inner, TIER_RING.outer, 0, 180) + sector(TIER_RING.inner, TIER_RING.outer, 180, 360)} />
       <circle r={TIER_RING.inner} className="smp-dial-line smp-dial-line--fine" />
       <circle r={TIER_RING.outer} className="smp-dial-line" />
-      {Array.from({ length: 60 }, (_, i) => <path key={i} className="smp-dial-tick"
-        transform={'rotate(' + i * 6 + ')'} d={'M' + (TIER_RING.outer - 1.8) + ' 0h1.8'} />)}
-      {ROMAN.map((numeral, index) => {
-        const angle = BEARING + index * TIER_PITCH;
-        return <g key={numeral} data-tier={index + 1}
-          className={'smp-tier-slot' + (index + 1 === tier ? ' is-selected' : '')}
-          transform={'rotate(' + angle + ')'}>
-          <path className="smp-dial-hit" d={sector(TIER_RING.inner, TIER_RING.outer, -TIER_PITCH / 2, TIER_PITCH / 2)} />
-          <path className="smp-dial-divider" transform={'rotate(' + (-TIER_PITCH / 2) + ')'} d={'M' + TIER_RING.inner + ' 0H' + (TIER_RING.outer - 1.8)} />
-          {/* Upright for the dial's visible quarter (bearings 180-270). */}
-          <text className="smp-tier-label" transform={'translate(' + TIER_LABEL_RADIUS + ' 0) rotate(90)'}>{numeral}</text>
+      <g className="smp-search-ticks" style={{ transform: 'rotate(' + (-pos * NAME_PITCH / 4) + 'deg)' }}>
+        {Array.from({ length: 60 }, (_, i) => <path key={i} className="smp-dial-tick"
+          transform={'rotate(' + i * 6 + ')'} d={'M' + (TIER_RING.outer - 1.8) + ' 0h1.8'} />)}
+      </g>
+      {!open && <g className="smp-search-idle">
+        <text className="smp-search-hint"><textPath href="#smp-search-arc" startOffset="50%">{words.search}</textPath></text>
+        {/* A small lens at the start of the band's visible quarter. */}
+        <g transform={'translate(' + keyPoint(NAME_RADIUS, 190).join(' ') + ')'} className="smp-search-lens">
+          <circle r="2.6" cx="-.8" cy="-.8" />
+          <path d="M1.1 1.1L3.4 3.4" />
+        </g>
+      </g>}
+      {open && !query && <text className="smp-search-hint"><textPath href="#smp-search-arc" startOffset="50%">{words.type}</textPath></text>}
+      {open && query && target == null && <text key={shake} className="smp-search-hint smp-search-none">
+        <textPath href="#smp-search-arc" startOffset="50%">{words.none}</textPath></text>}
+      {target != null && names.map(({ index, angle, island }) => {
+        const fit = nameFit(island.name);
+        const chosen = index === target && Math.abs(angle) < NAME_PITCH / 2;
+        return <g key={index} data-wheel={index} transform={'rotate(' + angle + ')'}
+          className={'smp-search-name' + (chosen ? ' is-chosen' : '') + (found.includes(index) ? ' is-match' : '')}>
+          <path className="smp-dial-hit" d={sector(TIER_RING.inner, TIER_RING.outer, BEARING - NAME_PITCH / 2, BEARING + NAME_PITCH / 2)} />
+          <path className="smp-dial-divider" transform={'rotate(' + (BEARING - NAME_PITCH / 2) + ')'} d={'M' + TIER_RING.inner + ' 0H' + (TIER_RING.outer - 1.8)} />
+          <text style={{ fontSize: fit.size + 'px' }}>
+            <textPath href="#smp-search-arc" startOffset="50%"
+              {...(fit.length ? { textLength: fit.length, lengthAdjust: 'spacingAndGlyphs' } : {})}>{island.name}</textPath>
+          </text>
+        </g>;
+      })}
+      <path className="smp-tier-window" d={sector(TIER_RING.inner + .6, TIER_RING.outer - .6, BEARING - NAME_PITCH / 2 + 1, BEARING + NAME_PITCH / 2 - 1)} />
+      {/* Matches beyond the first: a little count under the window. */}
+      {open && found.length > 1 && <text className="smp-search-count"
+        transform={'translate(' + keyPoint(TIER_RING.inner - 4.5, BEARING + NAME_PITCH / 2 - 4).join(' ') + ')'}>
+        {(Math.min(choice, found.length - 1) + 1) + '/' + found.length}</text>}
+    </g>
+    {/* What has been typed, in the middle of the compass (the rose fades). */}
+    {open && <text className="smp-search-query" aria-hidden="true">
+      <textPath href="#smp-search-query-arc" startOffset="50%">{queryText}<tspan className="smp-search-caret">_</tspan></textPath>
+    </text>}
+    {/* The ring keyboard. Always there, so its tracks can turn in; hidden when closed. */}
+    <g className="smp-keyboard" role="group" aria-label={words.keyboard} aria-hidden={!open}
+      onPointerDown={(event) => event.stopPropagation()}>
+      {KEY_TRACKS.map((track, t) => {
+        const pitch = (KEY_SPAN.to - KEY_SPAN.from) / track.keys.length;
+        const middle = (track.inner + track.outer) / 2;
+        return <g key={t} className="smp-key-track"
+          style={{ '--from': track.from + 'deg', '--in': t * 90 + 'ms', '--out': (KEY_TRACKS.length - 1 - t) * 60 + 'ms' }}>
+          {/* A quarter ring, a little longer than the visible quarter. */}
+          <path className="smp-key-track-shadow" d={sector(track.inner, track.outer + .9, KEY_SPAN.from - 4, KEY_SPAN.to + 4)} />
+          <path className="smp-key-track-plate" d={sector(track.inner, track.outer, KEY_SPAN.from - 4, KEY_SPAN.to + 4)} />
+          <path className="smp-dial-line" d={arc(track.outer, KEY_SPAN.from - 4, KEY_SPAN.to + 4)} />
+          <path className="smp-dial-line smp-dial-line--fine" d={arc(track.outer - 1.6, KEY_SPAN.from - 4, KEY_SPAN.to + 4)} />
+          <path className="smp-dial-line smp-dial-line--fine" d={arc(track.inner + .3, KEY_SPAN.from - 4, KEY_SPAN.to + 4)} />
+          {/* Fine teeth along the outer rim, like a milled edge. */}
+          {Array.from({ length: Math.round((KEY_SPAN.to - KEY_SPAN.from + 8) / 2) + 1 }, (_, i) => <path key={i}
+            className="smp-dial-tick" transform={'rotate(' + (KEY_SPAN.from - 4 + i * 2) + ')'} d={'M' + (track.outer - 1.6) + ' 0h1.6'} />)}
+          {track.keys.map((key, i) => {
+            const angle = KEY_SPAN.from + pitch * (i + .5);
+            const label = key === 'back' ? '⌫' : key === 'close' ? '×' : key;
+            const name = key === 'back' ? words.back : key === 'close' ? words.close : key;
+            const act = () => (key === 'back' ? back() : key === 'close' ? (flash('close'), close()) : type(key));
+            return <g key={key} className={'smp-key' + (pressed === key ? ' is-pressed' : '') + (key.length > 1 ? ' smp-key--' + key : '')}
+              role="button" tabIndex={open ? 0 : -1} aria-label={name}
+              onPointerDown={(event) => { event.stopPropagation(); event.preventDefault(); if (open && event.button === 0) act(); }}
+              onKeyDown={(event) => { if (event.key === ' ') { event.preventDefault(); event.stopPropagation(); act(); } }}>
+              <path className="smp-key-face" d={sector(track.inner + 2, track.outer - 2.6, angle - pitch / 2 + .9, angle + pitch / 2 - .9)} />
+              <path className="smp-dial-divider" transform={'rotate(' + (angle - pitch / 2) + ')'} d={'M' + (track.inner + .3) + ' 0H' + (track.outer - 1.6)} />
+              <text className="smp-key-label" transform={'rotate(' + angle + ') translate(' + (middle - .4) + ' 0) rotate(90)'}>{label}</text>
+            </g>;
+          })}
+          <path className="smp-dial-divider" transform={'rotate(' + KEY_SPAN.to + ')'} d={'M' + (track.inner + .3) + ' 0H' + (track.outer - 1.6)} />
         </g>;
       })}
     </g>
-    {/* Fixed reading mark where the needle points. */}
-    <path className="smp-tier-window" d={sector(TIER_RING.inner + .6, TIER_RING.outer - .6, BEARING - TIER_PITCH / 2 + 1, BEARING + TIER_PITCH / 2 - 1)} />
+    <text className="smp-dial-status" aria-live="polite" x="-1000" y="-1000">{open ? status : ''}</text>
   </g>;
 }
 
@@ -327,7 +523,10 @@ function EraRing({ era, onEra, lang = 'FR' }) {
 
 // lang / onLang: the interface language ("FR" or "EN") and how to change it;
 // the title-piece on the bottom neatline switches it (Dec 7).
-export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, onEra, lang = 'FR', onLang }) {
+// searchIslands / onSearchIsland: the islands the search on the inner ring
+// can find ({ id, name }) and how to fly to one (Dec 15). Original:
+// detailTier / onDetailTier, for the ring of numerals I-V.
+export function ChartMargins({ searchIslands, onSearchIsland, era = DEFAULT_ERA, onEra, lang = 'FR', onLang }) {
   const words = WORDS[lang] ?? WORDS.FR;
   const navigate = useNavigate();
   const transition = useMapTransition();
@@ -337,6 +536,10 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   const [step, setStep] = useState(0);
   const [drag, setDrag] = useState(0);
   const [leaving, setLeaving] = useState(false);
+  // The island search is open: the ring keyboard is out (IslandSearch).
+  const [searching, setSearching] = useState(false);
+  const openSearch = useCallback(() => setSearching(true), []);
+  const closeSearch = useCallback(() => setSearching(false), []);
   const selected = mod(step, SLOTS);
   const page = pages[mod(step, pages.length)];
 
@@ -426,7 +629,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
   }, []);
 
   function down(event) {
-    if (!event.isPrimary || event.button !== 0 || leaving) return;
+    if (!event.isPrimary || event.button !== 0 || leaving || searching) return;
     const angle = angleAt(navRef.current, event);
     gesture.current = { last: angle, turned: 0, x: event.clientX, y: event.clientY, moved: false, target: event.target };
     event.target.setPointerCapture(event.pointerId);
@@ -474,7 +677,7 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
       </>}
     </div>, document.body)}
   <ChartFrame dialRef={navRef} />
-  <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '')}
+  <nav ref={navRef} className={'smp-chart-menu' + (drag ? ' is-turning' : '') + (leaving ? ' is-leaving' : '') + (searching ? ' is-searching' : '')}
     aria-label={words.compass} title={words.turn}
     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
     {/* Only the decorative parts are hidden from assistive tech: the inner ring is a slider. */}
@@ -533,7 +736,8 @@ export function ChartMargins({ detailTier = 5, onDetailTier, era = DEFAULT_ERA, 
         <path className="smp-dial-window-rim smp-dial-window-rim--inner"
           d={sector(WINDOW.inner + 1.6, WINDOW.outer - 1.6, WINDOW.from + 1.4, WINDOW.to - 1.4)} />
       </g>
-      <TierRing tier={detailTier} onTier={onDetailTier} lang={lang} />
+      <IslandSearch islands={searchIslands} onChoose={onSearchIsland} lang={lang}
+        open={searching} onOpen={openSearch} onClose={closeSearch} />
       {/* One pointer at the outer edge for all three rings.
           Original: d="M99 0l5 -3.2v6.4Z", at the page dial's edge. */}
       <path className="smp-dial-pointer" aria-hidden="true" transform={'rotate(' + BEARING + ')'} d={'M' + (ERA_RING.outer + 1) + ' 0l5 -3.2v6.4Z'} />

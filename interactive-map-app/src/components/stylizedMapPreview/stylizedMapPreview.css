@@ -112,6 +112,18 @@
   transition: fill 140ms ease, stroke 140ms ease, stroke-width 140ms ease;
 }
 
+/* A clickable island is a group (StylizedIslandLayer.jsx): the rules on
+   .smp-land set fill and pen on it, and its land and coast pieces inherit
+   them. The land is fill only, the coast pieces pen only (coastStrokes.js). */
+.smp-land-shape {
+  stroke: none;
+}
+
+.smp-coast path {
+  fill: none;
+  stroke-linecap: round;
+}
+
 /* Hover only changes the island under the mouse. */
 .smp-land:hover {
   fill: var(--smp-hover);

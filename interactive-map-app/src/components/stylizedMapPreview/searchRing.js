@@ -1,0 +1,55 @@
+// Island search on the compass (Dec 15, from the meeting with Liz).
+// Matching and ordering only; the rings are drawn in ChartMarginalia.jsx.
+
+// Lower case, without accents, œ / æ spelled out, one kind of apostrophe.
+export function fold(text) {
+  return String(text ?? '')
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/œ/gi, 'oe').replace(/æ/gi, 'ae')
+    .replace(/[’`]/g, "'")
+    .toLowerCase()
+    .trim();
+}
+
+// The part of a name the wheel is sorted by and a search first looks at:
+// "Île à l'Aigle" -> "aigle", "Îles de Varennes" -> "varennes",
+// "Les Sept-Sœurs" -> "sept-soeurs", "Montréal" -> "montreal".
+const PREFIX = /^(?:iles?|les)\s+(?:(?:de la|de l'|des|du|de|d'|aux|au|a la|a l'|a)\s*)?/;
+export function sortKey(name) {
+  const folded = fold(name);
+  return folded.replace(PREFIX, '') || folded;
+}
+
+// The islands in wheel order (by sortKey, then full name).
+export function wheelOrder(islands) {
+  return islands
+    .filter((island) => island?.id && island?.name)
+    .map((island) => ({ ...island, key: sortKey(island.name), folded: fold(island.name) }))
+    .sort((a, b) => a.key.localeCompare(b.key) || a.folded.localeCompare(b.folded));
+}
+
+// Little words a search by word skips ("a" should not find "Île aux Chats").
+const SMALL_WORDS = new Set(['a', 'au', 'aux', 'la', 'l', 'le', 'les', 'de', 'des', 'du', 'd', 'ile', 'iles', 'island']);
+
+// Wheel positions of the islands matching a query, best first: names whose
+// sort key starts with it (in wheel order), then names in which any word
+// starts with it. An empty query matches nothing.
+export function matches(wheel, query) {
+  const q = fold(query);
+  if (!q) return [];
+  const first = [];
+  const then = [];
+  wheel.forEach((island, index) => {
+    if (island.key.startsWith(q) || island.folded.startsWith(q)) first.push(index);
+    else if (island.folded.split(/[\s\-']+/).some((word) => !SMALL_WORDS.has(word) && word.startsWith(q))) then.push(index);
+  });
+  return [...first, ...then];
+}
+
+// A letter typed on a physical keyboard, as the search keeps it (a-z), or
+// null. Accented letters count as their base letter.
+export function typedLetter(key) {
+  if (typeof key !== 'string' || key.length !== 1) return null;
+  const letter = fold(key);
+  return /^[a-z]$/.test(letter) ? letter : null;
+}

@@ -201,3 +201,65 @@
 .smp-fold-cover.is-in { opacity: 1; transition: opacity .35s ease .5s; }
 .smp-fold-cover.is-shown { opacity: 1; }
 .smp-fold-cover.is-out { opacity: 0; transition: opacity .5s ease; }
+
+/* ---------- Island search on the inner ring (Dec 15, ChartMarginalia.jsx IslandSearch) ----------
+   The band where the numerals I-V were; clicked, the ring keyboard unfolds
+   around the compass and the band becomes a wheel of island names. */
+.smp-search-band { pointer-events: visiblePainted; cursor: pointer; outline: none; }
+.smp-search.is-open .smp-search-band { cursor: default; }
+.smp-search-band:focus-visible .smp-tier-window { stroke: #824d38; stroke-width: .9; }
+.smp-search-ticks { transition: transform 420ms cubic-bezier(.3, 1.35, .5, 1); }
+.smp-search-hint { font-size: 6px; letter-spacing: .08em; fill: #4b4338; fill-opacity: .78; text-anchor: middle; dominant-baseline: central; font-style: italic; }
+.smp-search-band:hover .smp-search-hint { fill: #824d38; fill-opacity: 1; }
+.smp-search-none { fill: #824d38; fill-opacity: 1; }
+.smp-search-lens { fill: none; stroke: #4b4338; stroke-width: .7; stroke-linecap: round; stroke-opacity: .78; }
+.smp-search-band:hover .smp-search-lens { stroke: #824d38; stroke-opacity: 1; }
+.smp-search-name { cursor: pointer; }
+.smp-search-name text { letter-spacing: .04em; fill: #4b4338; fill-opacity: .38; text-anchor: middle; dominant-baseline: central; transition: fill 200ms ease, fill-opacity 200ms ease; }
+.smp-search-name.is-match text { fill-opacity: .62; }
+.smp-search-name.is-chosen text { fill: #3b3127; fill-opacity: 1; }
+.smp-search-name.is-chosen:hover text { fill: #824d38; }
+.smp-search-count { font-size: 3.6px; letter-spacing: .06em; fill: #4b4338; fill-opacity: .7; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+/* What has been typed, where the rose was; the rose fades while searching. */
+.smp-dial-rose { transition: opacity 260ms ease; }
+.is-searching .smp-dial-rose { opacity: .14; pointer-events: none; }
+.is-searching .smp-dial-open { pointer-events: none; }
+.smp-search-query { font-size: 8.5px; letter-spacing: .22em; fill: #3b3127; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.smp-search-caret { fill: #824d38; animation: smp-caret 1s steps(1) infinite; }
+@keyframes smp-caret { 50% { fill-opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .smp-search-none { animation: smp-search-shake 360ms ease-out; transform-box: fill-box; transform-origin: center; }
+  @keyframes smp-search-shake { 20% { transform: rotate(-2.4deg); } 45% { transform: rotate(2deg); } 70% { transform: rotate(-1.2deg); } }
+}
+
+/* The ring keyboard: three quarter-ring tracks laid over the page dial and
+   the era ring while searching (ChartMarginalia.jsx KEY_TRACKS). They turn
+   in from off screen like the rings of a combination lock, outer first,
+   alternately from above and below, pass their stop a little and settle
+   back; closing, they turn out the way they came, inner first. */
+.smp-keyboard { visibility: hidden; pointer-events: none; transition: visibility 0s 560ms; }
+.is-searching .smp-keyboard { visibility: visible; pointer-events: visiblePainted; transition: visibility 0s; }
+.smp-key-track { transform: rotate(var(--from)); transition: transform 380ms cubic-bezier(.55, 0, .85, .45) var(--out); }
+.is-searching .smp-key-track { transform: rotate(0deg); transition: transform 620ms cubic-bezier(.2, 1.32, .42, 1) var(--in); }
+.smp-key-track-shadow { fill: #2e271f; fill-opacity: .2; filter: blur(1px); }
+.smp-key-track-plate { fill: #cfc8b6; }
+.smp-key { cursor: pointer; outline: none; }
+.smp-key-face { fill: #e2dbc7; stroke: #4b4338; stroke-width: .35; stroke-opacity: .7; transition: fill 120ms ease; }
+.smp-key-label { font-size: 7.2px; fill: #3b3127; text-anchor: middle; dominant-baseline: central; pointer-events: none; transition: fill 120ms ease; }
+.smp-key--back .smp-key-label, .smp-key--close .smp-key-label { font-family: Georgia, serif; font-size: 6.4px; }
+.smp-key:hover .smp-key-face { fill: #ede6d3; }
+.smp-key:hover .smp-key-label { fill: #824d38; }
+.smp-key:focus-visible .smp-key-face { stroke: #824d38; stroke-width: .9; stroke-opacity: 1; }
+/* Pressed: the key goes down into its track. */
+.smp-key.is-pressed .smp-key-face, .smp-key:active .smp-key-face { fill: #bdb39b; }
+.smp-key.is-pressed .smp-key-label, .smp-key:active .smp-key-label { fill: #824d38; }
+/* The era pointer is under the keyboard while it is out. */
+.smp-dial-pointer { transition: opacity 200ms ease; }
+.is-searching .smp-dial-pointer { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .smp-key-track, .is-searching .smp-key-track, .smp-search-ticks { transition: none; }
+}
+/* The language plate on the neatline steps aside while the keyboard is out
+   (the A and N keys come down to it on smaller screens). */
+.smp-lang-switch { transition: color 200ms ease, background 200ms ease, opacity 220ms ease; }
+.is-searching .smp-lang-switch { opacity: 0; pointer-events: none; }

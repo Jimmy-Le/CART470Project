@@ -145,14 +145,22 @@ function copyStyled(source, target, parent, scale, families) {
   if (cs.display === 'none') return null;
   const values = {};
   let style = '';
+  // A pen that keeps its screen width is always rescaled to the picture,
+  // even when its width is inherited (the coast pieces inherit theirs from
+  // the island, StylizedIslandLayer.jsx). Before Dec 15 it was skipped when
+  // equal to the parent's.
+  const fixedPen = cs.getPropertyValue('vector-effect') === 'non-scaling-stroke';
   for (const prop of STYLE_PROPS) {
     let value = cs.getPropertyValue(prop);
     values[prop] = value;
+    if (prop === 'stroke-width' && fixedPen) {
+      style += `stroke-width:${parseFloat(value) * scale}px;`;
+      continue;
+    }
     if (prop in INITIAL) {
       if (prop === 'transform-origin' || prop === 'transform-box') { if (values.transform === 'none' || values.transform === undefined) continue; }
       else if (value === INITIAL[prop]) continue;
     } else if (parent && parent[prop] === value) continue;
-    if (prop === 'stroke-width' && cs.getPropertyValue('vector-effect') === 'non-scaling-stroke') value = `${parseFloat(value) * scale}px`;
     if (prop === 'font-family') value.split(',').forEach((name) => families.add(name.replace(/["']/g, '').trim()));
     style += `${prop}:${localUrl(value)};`;
   }
