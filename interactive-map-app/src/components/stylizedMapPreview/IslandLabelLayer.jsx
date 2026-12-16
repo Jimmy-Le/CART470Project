@@ -615,12 +615,20 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
           <g className="smp-label-offset" style={{ transform: `translate(${island.dx ?? 0}px, ${island.dy ?? 0}px)` }}>
           {island.id !== selectedId || arrival !== 'island' ? (
             <text className={'smp-overview-name' + (island.id === selectedId ? ' smp-chosen' : '') + (island.inert ? ' smp-overview-name--minor' : '') + (quiet(island.id) ? ' smp-overview-name--landmark' : '') + (island.halo ? ' smp-overview-name--halo' : '')} key={island.id}
-              role={region?.members.includes(island.id) && !island.inert ? 'button' : undefined}
-              tabIndex={region?.members.includes(island.id) && !island.inert && phase === 'visible' ? 0 : undefined}
+              // Every island's name opens it, as a click on the island does,
+              // at any level (many people click the names). Hovering a name
+              // lights up its island. Original: names opened their island
+              // only inside a "Détail" group (region?.members).
+              role={!island.inert && island.id !== selectedId ? 'button' : undefined}
+              tabIndex={!island.inert && island.id !== selectedId && phase === 'visible' ? 0 : undefined}
+              aria-label={!island.inert && island.id !== selectedId ? (lang === "EN" ? `Open ${island.name}` : `Ouvrir ${island.name}`) : undefined}
+              onPointerEnter={island.inert ? undefined : () => showGroup([island.id])}
+              onPointerLeave={island.inert ? undefined : () => showGroup(null)}
               onKeyDown={activateWithKeyboard}
               onClick={event => {
                 // Name-only islands have no folio yet, so their names do nothing.
-                if (!region?.members.includes(island.id) || island.inert) return;
+                if (island.inert || island.id === selectedId) return;
+                showGroup(null);
                 event.stopPropagation();
                 const b = island.bounds;
                 onSelect(island.id, { x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top });

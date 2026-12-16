@@ -493,6 +493,9 @@
 .smp-map[data-pointer-input] .ink-rail input:focus + i { outline: none; }
 .smp-region-seal:active .smp-overview-name,
 .smp-region-seal:focus-visible .smp-overview-name { text-decoration: underline; }
+/* An island's name opens the island (IslandLabelLayer): it reddens on hover. */
+.smp-labels--visible text.smp-overview-name[role="button"]:hover,
+.smp-labels--visible text.smp-overview-name[role="button"]:focus-visible { fill: #824d38; }
 .smp-labels .smp-overview-name { stroke-width: 2.2; stroke-opacity: .88; }
 /* A name that found no spot clear of a landmark (IslandLabelLayer: halo)
    keeps its place with a wider paper halo, so the drawing's lines stop short
