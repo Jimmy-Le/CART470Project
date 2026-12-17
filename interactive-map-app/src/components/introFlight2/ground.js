@@ -34,18 +34,41 @@ const surface=`
   float aw=max(fwidth(sd)*.7,.01);
   float landA=smoothstep(-aw,aw,sd);
   float water=(1.-landA)*insideW;
-  vec3 paper=vec3(.584,.546,.446);
-  vec3 sampleInk=mix(texture2D(chartWide,wideUV).rgb,texture2D(chart,paperUV).rgb,onChart);
-  vec3 base=mix(paper,sampleInk,insideW*smoothstep(0.,.01,min(lipW.x,lipW.y)));
-  float inkWater=smoothstep(.055,.085,sampleInk.b-sampleInk.r)*insideW;
-  water=max(water,.66*inkWater);
-  // The raised land sheet fades out at the shore over one pixel; with MSAA
-  // (alpha to coverage) that edge is smooth.
-  float landAlpha=landA*(1.-inkWater);
+  // No pictures (Dec 17): the whole chart is drawn here from the shore's
+  // distance field, so it stays sharp at any distance. Land is paper, water
+  // a wash that deepens offshore, with an ink shoreline and engraved water
+  // lines that follow the coast (each at least a pixel wide, and fading out
+  // where they would get finer than the screen can show).
+  float fwd=max(fwidth(sd),1e-4);
+  vec3 landInk=vec3(.80,.775,.70);
+  vec3 wash=mix(vec3(.575,.655,.655),vec3(.43,.535,.555),smoothstep(.3,9.,-sd));
+  vec3 base=mix(wash,landInk,landA);
+  float lines=0.;
+  for(int i=1;i<=4;i++){
+    float fi=float(i),at=1.1*fi+.18*fi*fi;
+    float w=max(.07,fwd*.6);
+    float l=1.-smoothstep(w-fwd*.5,w+fwd*.5,abs(-sd-at));
+    lines+=l*(.07/w)*(1.15-.22*fi);
+  }
+  lines*=1.-smoothstep(.25,.9,fwd);
+  base=mix(base,vec3(.33,.42,.45),clamp(lines,0.,1.)*.55*(1.-landA));
+  float shoreW=max(.09,fwd*.65);
+  float shore=1.-smoothstep(shoreW-fwd*.5,shoreW+fwd*.5,abs(sd-.04));
+  base=mix(base,vec3(.26,.22,.18),shore*min(1.,.09/shoreW*1.4)*.9);
+  // Paper grain in world space, so close views have fibre, not blur.
+  vec2 g=chartXZ*vec2(31.,37.);
+  float grain=fract(sin(dot(floor(g),vec2(12.9898,78.233)))*43758.5453);
+  float grainFade=1.-smoothstep(.02,.06,fwidth(g.x)*.03);
+  float fib=sin(chartXZ.x*190.+sin(chartXZ.y*23.)*3.)*sin(chartXZ.y*61.+chartXZ.x*7.);
+  base*=1.+(.028*(grain-.5)+.02*fib)*(1.-smoothstep(.004,.03,fwidth(chartXZ.x)));
+  float landAlpha=landA;
   if(level>.5&&landAlpha<.004)discard;
   vec2 p=chartXZ;
   if(level<.5){
+    // The paper's cut edge, as a thin shadow on the water. Capped: at grazing
+    // views it grew into wide dark bands (Dec 17).
     vec2 shift=(cameraPosition.xz-chartXZ)*elevation/max(.02,cameraPosition.y);
+    shift*=min(1.,.03/max(1e-4,length(shift)));
     float sds=sdAt(chartXZ+shift*.5);
     float aws=max(fwidth(sds)*.7,.01);
     float side=smoothstep(-aws,aws,sds);
@@ -55,7 +78,7 @@ const surface=`
     vec3 viewDir=normalize(vec3(p.x,0.,p.y)-cameraPosition);
     float alignment=pow(max(0.,dot(viewDir,normalize(vec3(1.,-.19,-.34)))),8.);
     base+=vec3(1.,.82,.51)*shine*(.026+.62*alignment)*water*fine*fx;
-    base=mix(base,vec3(.309,.20,.114)+.019*sin(phase),side*(1.-landA)*fx*insideW);
+    base*=1.-.32*side*(1.-landA)*fx*insideW;
   }
   float fronts=sin(p.x*.48+p.y*.48-clockTime*.131+sin(p.y*.79))+.74*cos(p.y*.72-p.x*.23-clockTime*.178+cos(p.x*.88));
   // Drifting cloud shadows: softer, and gone before the camera climbs, where
@@ -76,7 +99,7 @@ function sheet(level,uniforms,hole=0){
   const mat=new THREE.MeshLambertMaterial({color:0xffffff,depthFunc:THREE.LessDepth})
   // Anti-aliased shore edge of the raised land (needs MSAA, stage.js).
   if(level>.5)mat.alphaToCoverage=true
-  mat.customProgramCacheKey=()=> 'intro-chart-v5-'+level+'-'+hole
+  mat.customProgramCacheKey=()=> 'intro-chart-v7-'+level+'-'+hole
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms,{level:{value:level},hole:{value:hole}})
     // Relief (terrain.js): the height field lifts the sheet, and its slope
@@ -84,8 +107,12 @@ function sheet(level,uniforms,hole=0){
     s.vertexShader=`varying vec2 chartXZ;varying float vRelief;uniform float roll;uniform vec2 rose;
       uniform sampler2D terrainMap;uniform float tScale,relief,tShade;uniform vec2 texel;uniform vec4 frame,wideFrame;
       uniform float roseFlat;
+      uniform sampler2D wet,wetWide;
+      // Height meets the water exactly on the vector shore (the coarse height
+      // grid alone left steps along the coast, Dec 17).
+`+shoreFn+`
       // Flat under the compass rose at the start (it stood buried in the relief).
-      float terrainH(vec2 xz){vec2 u=(xz-wideFrame.xy)/wideFrame.zw+0.5;float k=1.-roseFlat*(1.-smoothstep(1.4,3.,length(xz-rose)));return texture2D(terrainMap,vec2(u.x,1.0-u.y)).r*tScale*relief*k;}
+      float terrainH(vec2 xz){vec2 u=(xz-wideFrame.xy)/wideFrame.zw+0.5;float k=1.-roseFlat*(1.-smoothstep(1.4,3.,length(xz-rose)));return texture2D(terrainMap,vec2(u.x,1.0-u.y)).r*tScale*relief*k*smoothstep(0.,5.,sdAt(xz));}
     `+s.vertexShader.replace('#include <beginnormal_vertex>',
       `vec2 eps=texel*wideFrame.zw;
        float hx=terrainH(position.xz+vec2(eps.x,0.))-terrainH(position.xz-vec2(eps.x,0.));
@@ -143,7 +170,7 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
   const under=new THREE.Mesh(flat,sheet(0,U,1))
   under.position.y=-.004;under.receiveShadow=!low;under.visible=false;scene.add(under)
   return {
-    swap(tex){U.chart.value=tex},
+    swap(tex){U.wet.value=tex},
     draw(t){
       U.clockTime.value=t;U.fx.value=1-ramp(37,40,t)
       U.roll.value=1.33+104*Math.pow(ramp(2.43,7.95,t),2.25)

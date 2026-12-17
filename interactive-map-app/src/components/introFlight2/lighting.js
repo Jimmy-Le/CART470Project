@@ -94,7 +94,7 @@ export function makeLens(renderer,quality){
       renderer.setRenderTarget(target);renderer.render(world,cam);renderer.setRenderTarget(null)
       const aperture=1-ramp(19.9,24,t)
       // Less depth-of-field blur (Dec 17, sharper picture); was 4.3 / 2.5.
-      U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.8:1.2))
+      U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7))
       U.daylight.value=ramp(1.7,5.8,t);U.amount.value=1-ramp(37,40,t);U.seconds.value=t
       const [x,y,z]=view.eye,[a,b,d]=view.project(x+sun.x,y+sun.y,z+sun.z)
       const beam=ramp(3.75,4.82,t)*(1-ramp(6.35,9.2,t))

@@ -187,12 +187,14 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
         <div className="hf-actions">
           <button className="hf-explore" type="button" disabled={!done}
             onClick={e=>{e.stopPropagation();state.current.explore()}}>{text.explore}</button>
-          <button className="hf-replay" type="button" disabled={!done}
-            onClick={e=>{e.stopPropagation();setRun(n=>n+1)}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
         </div>
       </div>
-      {!done&&<button type="button" className="hf-skip"
-        onClick={e=>{e.stopPropagation();state.current.skip()}}>{text.skip}</button>}
+      {/* Top right: Skip during the flight, then Watch again in its place (Dec 17). */}
+      {done
+        ?<button type="button" className="hf-skip hf-replay"
+          onClick={e=>{e.stopPropagation();setRun(n=>n+1)}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
+        :<button type="button" className="hf-skip"
+          onClick={e=>{e.stopPropagation();state.current.skip()}}>{text.skip}</button>}
     </section>
   )
 }

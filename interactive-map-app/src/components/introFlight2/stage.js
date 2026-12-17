@@ -30,7 +30,7 @@ export function makeStage(host,atlas,opts){
   const overlay=document.createElement('canvas'),ctx=overlay.getContext('2d')
   host.append(renderer.domElement,overlay)
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(43,1,.012,340),ortho=new THREE.OrthographicCamera()
-  let disposed=false,active=quality,chart,mask,wide,maskWide,terrain,ground,light,lens,air,pieces=[],camAt,W,H,ratio
+  let disposed=false,active=quality,mask,maskWide,terrain,ground,light,lens,air,pieces=[],camAt,W,H,ratio
   const paper=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})
   const linear=new Float32Array(256)
   for(let i=0;i<256;i++)linear[i]=new THREE.Color().setRGB(i/255,0,0,THREE.SRGBColorSpace).r
@@ -59,7 +59,7 @@ export function makeStage(host,atlas,opts){
     renderer.shadowMap.enabled=!lean
     renderer.shadowMap.type=THREE.PCFSoftShadowMap
     camAt=planCamera(lean)
-    light=makeLight(scene,active);ground=makeGround(scene,atlas,active,chart,mask,terrain,wide,maskWide)
+    light=makeLight(scene,active);ground=makeGround(scene,atlas,active,null,mask,terrain,null,maskWide)
     lens=lean?null:makeLens(renderer,active)
     air=cutOuts(scene,active)
     pieces=paperModels(atlas,lean).map(part=>{
@@ -88,18 +88,18 @@ export function makeStage(host,atlas,opts){
   }
   let large=null
   function upgrade(){
-    if(active!=='high'||!atlas.big||renderer.capabilities.maxTextureSize<5600)return Promise.resolve(false)
-    if(!large)large=loadTex(base+atlas.big,true).then(tex=>{
+    if(active==='low'||!atlas.big||renderer.capabilities.maxTextureSize<5600)return Promise.resolve(false)
+    // The 5600-wide shore field (no chart picture any more, Dec 17).
+    if(!large)large=loadTex(base+atlas.big,false).then(tex=>{
       if(!tex)return false
       renderer.initTexture(tex)
-      ground.swap(tex);chart.dispose();chart=tex
+      ground.swap(tex);mask.dispose();mask=tex
       host.dataset.texture='5600'
       return true
     }).catch(err=>{console.warn(err);return false})
     return large
   }
-  const ready=Promise.all([loadTex(base+atlas.small,true).then(tex=>chart=tex),loadTex(base+atlas.mask,false).then(tex=>mask=tex),
-    loadTex(base+atlas.wide,true).then(tex=>wide=tex),loadTex(base+atlas.maskWide,false).then(tex=>maskWide=tex)]).then(()=>{
+  const ready=Promise.all([loadTex(base+atlas.mask,false).then(tex=>mask=tex),loadTex(base+atlas.maskWide,false).then(tex=>maskWide=tex)]).then(()=>{
     if(disposed)return
     host.dataset.texture='2800'
     terrain=makeTerrain(maskWide.image,atlas)
@@ -140,7 +140,7 @@ export function makeStage(host,atlas,opts){
     if(disposed)return
     disposed=true
     renderer.domElement.removeEventListener('webglcontextlost',lost)
-    clearScene();paper.dispose();chart?.dispose();mask?.dispose();wide?.dispose();maskWide?.dispose();terrain?.dispose()
+    clearScene();paper.dispose();mask?.dispose();maskWide?.dispose();terrain?.dispose()
     renderer.dispose();renderer.domElement.remove();overlay.remove()
   }
   return {ready,draw,plan,configure,upgrade,dispose,get quality(){return active}}
