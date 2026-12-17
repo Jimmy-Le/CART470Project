@@ -62,7 +62,10 @@ function preloadLater(pages) {
 
 const StylizedMapPage = page(() => import("./components/stylizedMapPreview/page/StylizedMapPage.jsx"), () => [Credits, Opening]);
 const Credits = page(() => import("./pages/Credits.jsx"), () => [StylizedMapPage, Opening]);
-const Opening = page(() => import("./pages/Opening.jsx"), () => [StylizedMapPage, Credits]);
+// The intro (Dec 17): IntroFlight, a 3D flight over the chart
+// (src/components/introFlight2, made with GPT-6.3 Astra). The MapLibre intro
+// before it is in archive/intro-maplibre (its README says how to restore it).
+const Opening = page(() => import("./pages/Opening.flight2.jsx"), () => [StylizedMapPage, Credits]);
 const IslandsPageBase = page(() => import("./pages/IslandsPageBase.jsx"));
 const Admin = page(() => import("./pages/Admin.jsx"));
 const HomePage = page(() => import("./pages/HomePage.jsx"));

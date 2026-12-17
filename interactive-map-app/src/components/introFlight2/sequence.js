@@ -1,0 +1,150 @@
+import { FLIGHT as F } from './flightConfig.js'
+import { frame, mix, clamp, ramp } from './channels.js'
+
+const rad = Math.PI/180
+
+export function planCamera(phone){
+  const keys=F.frames.filter(k=>!phone||![3,6.65,10,11.19,12.83,14.78,16.32,18,19.94].includes(k.time))
+  let yaw=0
+  // Unwrap bearing before interpolation. At the pole we explicitly return to north.
+  const rows=keys.map(k=>{
+    const p=k.position, q=k.target
+    const x=q[0]-p[0],z=q[2]-p[2]
+    let a=Math.hypot(x,z)<.00001?0:Math.atan2(x,-z)
+    while(a-yaw>Math.PI)a-=2*Math.PI
+    while(a-yaw< -Math.PI)a+=2*Math.PI
+    yaw=a
+    return [k.time,...p,a,Math.atan2(p[1]-q[1],Math.hypot(x,z))]
+  })
+  // Smooth the first bearing change while pointing straight down.
+  rows[1][4]=rows[2][4]*.38
+  const velocity=rows.map((r,i)=>r.map((v,k)=>{
+    if(!i||i===rows.length-1)return 0
+    const l=rows[i-1],n=rows[i+1],a=(v-l[k])/(r[0]-l[0]),b=(n[k]-v)/(n[0]-r[0])
+    return a*b<=0?0:2*a*b/(a+b)
+  }))
+  function raw(t){
+    let i=0
+    while(i<rows.length-2 && rows[i+1][0]<t)i++
+    const l=rows[i],r=rows[i+1],d=r[0]-l[0],s=clamp((t-l[0])/d)
+    return l.map((a,k)=>mix(a,r[k],s*s*(3-2*s))+d*s*(1-s)*((1-s)*velocity[i][k]-s*velocity[i+1][k]))
+  }
+  // Steadier camera (Dec 17): the key-to-key path is sampled at 60 Hz and
+  // smoothed with a Gaussian (sigma 0.45 s) through the low flight, so the
+  // turns between landmarks become one continuous glide instead of jerks.
+  // The opening over the compass and the climb/landing keep the raw path.
+  const HZ=60,N=Math.ceil(F.duration*HZ)+1,table=Array.from({length:N},(_,i)=>raw(i/HZ))
+  const sigma=.45*HZ,reach=Math.ceil(sigma*3),kernel=Array.from({length:2*reach+1},(_,i)=>Math.exp(-.5*((i-reach)/sigma)**2))
+  const smooth=table.map((row,i)=>{
+    const w=ramp(3.2,4.4,i/HZ)*(1-ramp(28.5,30,i/HZ))
+    if(!w)return row
+    const out=row.map(()=>0);let sum=0
+    for(let k=-reach;k<=reach;k++){
+      const q=table[Math.max(0,Math.min(N-1,i+k))],g=kernel[k+reach]
+      for(let c=1;c<row.length;c++)out[c]+=q[c]*g
+      sum+=g
+    }
+    return row.map((v,c)=>c?mix(v,out[c]/sum,w):v)
+  })
+  function path(t){
+    const f=Math.max(0,Math.min(N-1,t*HZ)),i=Math.min(N-2,Math.floor(f)),s=f-i
+    return smooth[i].map((v,c)=>mix(v,smooth[i+1][c],s))
+  }
+  return (t,aspect)=>{
+    const end=frame(aspect)
+    const [,x,y,z,az,pitch]=path(t)
+    const wide=Math.max(1,1/aspect), fov=2*Math.atan(Math.tan(F.fov*rad/2)*Math.min(wide,2))
+    const f=.5/Math.tan(fov*.5)
+    const fit=ramp(21,29.9,t), land=ramp(30.1,37,t)
+    const h=Math.max(46,58/aspect)*f
+    const drift=0 // handheld sway removed (Dec 17); was ramp(3,6,t)*(1-ramp(20,26,t)) on desktop
+    const a=mix(az,0,land)+.0025*Math.sin(t*2.7)*drift
+    const b=mix(pitch,Math.PI*.5,land)+.0017*Math.sin(t*3.4)*drift
+    const eye=[mix(x,end.x,land),mix(y+Math.max(0,h-56)*fit,end.height*f,land),mix(z,end.z,land)]
+    const sn=Math.sin(a),cs=Math.cos(a),sp=Math.sin(b),cp=Math.cos(b)
+    const right=[cs,0,sn],up=[sn*sp,cp,-cs*sp],forward=[sn*cp,-sp,-cs*cp]
+    return {eye,right,up,forward,f,fov,aspect,ortho:t>=37,end,project(x,y,z){
+      const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],depth=dx*forward[0]+dy*forward[1]+dz*forward[2]
+      return [.5+(dx*cs+dz*sn)*f/(depth*aspect),.5-(dx*up[0]+dy*cp+dz*up[2])*f/depth,depth]
+    }}
+  }
+}
+
+export function schedule(atlas){
+  const {first,last,stagger}=F.ink
+  const waves=[...new Set(atlas.routes.map(e=>e.wave))].sort((a,b)=>a-b)
+  const step=(last-first)/waves.length, arrivals={montreal:first}
+  const cues=Object.entries(F.cues).map(([name,t])=>({t,name}))
+  for(const [t] of Object.values(F.landmarks))cues.push({t,name:'landmark'})
+  const routes=atlas.routes.map((e,i)=>{
+    const order=waves.indexOf(e.wave)
+    const siblings=atlas.routes.filter(s=>s.wave===e.wave)
+    const delay=Math.min(stagger,step*.36/siblings.length)*siblings.indexOf(e)
+    const waveTime=k=>F.ink.starts[k]??last
+    const begin=waveTime(order)+delay
+    const end=Math.min(last,waveTime(order+1)-.16+delay*.42)
+    arrivals[e.b]=Math.min(arrivals[e.b]??Infinity,end)
+    arrivals[e.a]??=begin
+    cues.push({name:'connect',t:begin})
+    let total=0
+    const points=e.points.map(([x,z],j)=>{
+      if(j)total+=Math.hypot(x-e.points[j-1][0],z-e.points[j-1][1])
+      return [x,z,total]
+    })
+    for(const p of points)p[2]/=total||1
+    return {...e,points,begin,end,index:i}
+  })
+  // Notre-Dame has no edge in the supplied graph.
+  arrivals['notre-dame']=arrivals['sainte-helene']+.15
+  const coasts={}
+  for(const [id,loop] of Object.entries(atlas.coasts)){
+    const e=routes.find(e=>e.b===id)||routes.find(e=>e.a===id)
+    if(!loop.length)continue
+    const [x,z]=e?(e.b===id?e.points.at(-1):e.points[0]):loop[0]
+    let start=0,d=Infinity
+    for(let j=0;j<loop.length;j++){
+      const delta=Math.hypot(loop[j][0]-x,loop[j][1]-z)
+      if(delta<d){d=delta;start=j}
+    }
+    coasts[id]=loop.slice(start).concat(loop.slice(0,start+1))
+  }
+  return {routes,arrivals,coasts,cues:cues.sort((a,b)=>a.t-b.t)}
+}
+
+// Every moving paper part is rigid. Each matrix is also used by the still renderer.
+export function pose(part,t){
+  let [x,y,z]=part.center, rx=0,ry=part.yaw||0,s=1,leaf=1
+  const relief=1-ramp(...F.flatten,t)
+  if(part.kind==='rose'){
+    if(t>6.4)return null
+    const tick=v=>Math.floor(v)+ramp(.04,.68,v%1)+.095*Math.sin(Math.PI*ramp(.59,.98,v%1))
+    ry+=part.rate*tick(Math.min(t,3)*3)
+    if(part.needle)ry+=.75*Math.exp(-6*Math.max(0,t-2.52))*Math.sin(19*Math.max(0,t-2.52))
+    s=1-ramp(3.33,4.6,t)
+    if(s<.0001)return null
+    y*=s
+  } else if(part.kind==='hill'){
+    const amount=ramp(F.hills[0]+part.delay,F.hills[1]+part.delay,t)*relief
+    s=amount
+    // The layers rise from the ground under the hill (part.ground, the relief).
+    const g=.014+(part.ground||0)
+    y=g*relief+(y-g)*amount
+  } else {
+    const [start,duration]=F.landmarks[part.kind]
+    const open=ramp(start+part.delay,start+duration+part.delay,t)*relief
+    if(open<.002)return null
+    rx=-Math.PI*.49*(1-open)
+    s=ramp(0,.45,open)
+    leaf=ramp(.03,.94,open)
+    y*=relief
+    if(part.gate)ry+=part.gate*((1-ramp(...F.gates,t))*.32-ramp(...F.gates,t)*1.545)
+    if(part.lift)y+=.146*ramp(...F.lift,t)*relief
+    if(part.ship){
+      const slide=mix(.117,-.87,ramp(...F.ship,t))
+      x+=slide*Math.sin(ry);z+=slide*Math.cos(ry)
+    }
+  }
+  if(s<.0001)return null
+  const c=Math.cos(ry),u=Math.sin(ry),a=Math.cos(rx),b=Math.sin(rx)
+  return [c,0,-u,0, u*b*s,a*s,c*b*s,0, u*a*leaf,-b*leaf,c*a*leaf,0, x,y,z,1]
+}

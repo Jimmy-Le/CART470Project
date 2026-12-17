@@ -10,7 +10,7 @@ import "./components/water/placement/placement.css";
 import "./components/water/CoastShape.css";
 import "./components/water/WaterMap.css";
 import "./components/admin/admin.css";
-import "maplibre-gl/dist/maplibre-gl.css";
+// maplibre-gl.css: only for the old MapLibre intro, archived Dec 17 (archive/intro-maplibre).
 import "./components/opening/Opening.css";
 import "./components/credits/credits.css";
 import "./components/click_experiment/ExperimentMap.css";
