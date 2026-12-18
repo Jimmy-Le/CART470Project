@@ -10,6 +10,7 @@ import AdminCredits, {
 import { islandMapName } from "../components/stylizedMapPreview/islandCatalog.js";
 import { rowId } from "../components/admin/rowId.js";
 import { photosOf } from "../components/islandPhotos.js";
+import { soundsOf } from "../components/islandSounds.js";
 import "../components/admin/admin.css";
 
 // Dec 7: the page is set in the map's paper and lettering (admin.css), with a
@@ -86,6 +87,8 @@ function normalizeIsland(raw) {
     decorationImageID: data.decorationImageID ?? "",
     enabled: data.enabled ?? true,
     audio: data.audio ?? createEmptyAudio(),
+    // The recordings as a list (Dec 18, see islandSounds.js).
+    sounds: soundsOf(data),
     x: data.x ?? 0,
     y: data.y ?? 0,
     width: data.width ?? 300,
@@ -245,6 +248,7 @@ export default function Admin() {
     const newRow = normalizeIsland({
       identifier: "New Island",
       images: [],
+      sounds: [],
       decorationImageID: "",
       x: 0,
       y: 0,
@@ -291,9 +295,12 @@ export default function Admin() {
     const answer = await response.json();
     // A server started before Dec 18 does not know the photographs list and
     // drops it without an error, keeping only the first one: say so.
-    if ((island.images?.length ?? 0) > 0 && !Array.isArray(answer.images)) {
+    if (
+      ((island.images?.length ?? 0) > 0 && !Array.isArray(answer.images)) ||
+      ((island.sounds?.length ?? 0) > 0 && !Array.isArray(answer.sounds))
+    ) {
       alert(
-        "The server is still running its old version, so only the first photograph was saved. " +
+        "The server is still running its old version, so only the first photograph and the first recording were saved. " +
           "Restart the server, then save this island again.",
       );
     }

@@ -7,6 +7,7 @@
 import { FOLIO_SAMPLES } from "./folioSample.js";
 import { findLinkedRecord, islandMapName } from "./islandCatalog.js";
 import { photosOf, photoSrc } from "../islandPhotos.js";
+import { soundName, soundsOf, soundSrc } from "../islandSounds.js";
 
 // Split a description into a lead (its first sentence) and the following
 // paragraphs. Used while records have no separate summary field.
@@ -77,6 +78,14 @@ export function toFolioContent({ record, lang, feature, databaseIslands }) {
       key: photo.driveFileId,
       src: photoSrc(photo.driveFileId),
       caption: photo.caption?.[lang] || (index === 0 ? entry.imageCaption || sample.imageCaption || "" : ""),
+    })),
+    // Every recording, named in this language (Dec 18, SoundCard.jsx).
+    sounds: soundsOf(record).map((sound) => ({
+      key: sound.driveFileId,
+      src: soundSrc(sound.driveFileId),
+      name: soundName(sound, lang),
+      kind: sound.kind,
+      volume: sound.volume,
     })),
     vignette: record?.decorationImageID ? `/api/images/${record.decorationImageID}` : "",
     // With a written summary, the whole description is the story; without

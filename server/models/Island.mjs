@@ -69,6 +69,25 @@ const photoSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// One recording of the island, mixed with the others in the folio's
+// "Sounds of the island" card (Dec 18).
+// kind: "ambient" loops quietly the whole time; "occasional" is heard now
+// and then, at random. volume: 0 to 1, where the card starts it.
+const soundSchema = new mongoose.Schema(
+  {
+    driveFileId: { type: String, default: "" },
+    fileName: { type: String, default: "", trim: true },
+    name: {
+      FR: { type: String, default: "", trim: true },
+      EN: { type: String, default: "", trim: true },
+      IN: { type: String, default: "", trim: true },
+    },
+    kind: { type: String, enum: ["ambient", "occasional"], default: "ambient" },
+    volume: { type: Number, min: 0, max: 1, default: 0.8 },
+  },
+  { _id: false }
+);
+
 const localizedIslandSchema = new mongoose.Schema(
   {
     name: {
@@ -122,6 +141,13 @@ const islandSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // The island's recordings, in order (Dec 18).
+    sounds: {
+      type: [soundSchema],
+      default: [],
+    },
+    // The first recording, kept in step with sounds[0] so older records and
+    // older builds still find it. Original: the island's one recording.
     audio:{
       type: audioSchema,
       default: () => ({}),
@@ -169,4 +195,4 @@ const islandSchema = new mongoose.Schema(
   }
 );
 
-export default mongoose.model("Island", islandSchema);
+export default mongoose.model("Island", islandSchema);

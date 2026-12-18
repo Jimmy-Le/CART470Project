@@ -7,6 +7,7 @@ import IslandFolioConnections from "./IslandFolioConnections.jsx";
 import { storyLanguage } from "./islandCatalog.js";
 import { toFolioContent } from "./folioContent.js";
 import PhotoStack from "./PhotoStack.jsx";
+import SoundCard from "./SoundCard.jsx";
 
 // Languages the reader can switch between in the folio header.
 const LANGUAGES = ["FR", "EN"];
@@ -30,6 +31,24 @@ const LABELS = {
     previous: "Précédente",
     next: "Suivante",
     of: "sur",
+    sounds: "Les sons de l’île",
+    listen: "Écouter l’île",
+    listening: "L’île joue",
+    stop: "Toucher pour arrêter",
+    voice: "voix",
+    voices: "voix ensemble",
+    soundsHint: "Chaque étiquette est une voix de l’île. Touchez-en une pour l’entendre seule, ou écoutez-les toutes ensemble.",
+    soundsHintSolo: "Une voix seule. Touchez une autre étiquette, ou écoutez-les toutes ensemble.",
+    soundsHintPlaying: "Touchez une étiquette pour faire taire sa voix ou la rappeler ; tirez-la vers le bas pour la faire monter.",
+    tapSolo: "Toucher pour l’entendre seule",
+    tapSilence: "Toucher pour la faire taire",
+    tapBack: "Toucher pour la rappeler",
+    allSilenced: "Toutes les voix se taisent. Touchez une étiquette pour en rappeler une.",
+    loadingSound: "chargement…",
+    failedSound: "introuvable",
+    volume: "Volume",
+    ambient: "ambiance",
+    occasional: "par moments",
     unfold: "Déplier",
     fold: "Replier",
   },
@@ -51,6 +70,24 @@ const LABELS = {
     previous: "Previous",
     next: "Next",
     of: "of",
+    sounds: "Sounds of the island",
+    listen: "Listen to the island",
+    listening: "The island is playing",
+    stop: "Touch to stop",
+    voice: "voice",
+    voices: "voices together",
+    soundsHint: "Each tag is one of the island’s voices. Touch one to hear it alone, or listen to them all together.",
+    soundsHintSolo: "One voice alone. Touch another tag, or listen to them all together.",
+    soundsHintPlaying: "Touch a tag to silence its voice or call it back; pull it down to bring it up.",
+    tapSolo: "Touch to hear it alone",
+    tapSilence: "Touch to silence it",
+    tapBack: "Touch to call it back",
+    allSilenced: "Every voice is silent. Touch a tag to call one back.",
+    loadingSound: "loading…",
+    failedSound: "not found",
+    volume: "Volume",
+    ambient: "ambience",
+    occasional: "now and then",
     unfold: "Unfold",
     fold: "Fold",
   },
@@ -225,6 +262,10 @@ export default function IslandFolio({
                 <IslandChart feature={feature} islands={islands} water={water} lang={lang} />
               </FoldedChart>
             </div>
+            {/* Dec 18: the island's recordings, mixed live. */}
+            {content.sounds.length > 0 && (
+              <SoundCard key={islandId} sounds={content.sounds} labels={labels} closing={closing} />
+            )}
             {(content.body.length > 0 || content.vignette) && (
               <div className="smp-folio-copy">
                 {content.vignette && (

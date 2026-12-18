@@ -46,3 +46,35 @@ export function imageFilesOf(fileList) {
 export function adminLayer() {
   return document.querySelector("#root .adm") ?? document.body;
 }
+
+// The same for a recording (server/routes/audioRoutes.mjs), Dec 18:
+// answered as { _id, driveFileId, name }.
+export const MAX_AUDIO_BYTES = 40 * 1024 * 1024;
+
+export async function uploadAudio(file) {
+  if (!file.type.startsWith("audio/")) {
+    throw new UploadError(`${file.name} is not an audio file.`, 400);
+  }
+  if (file.size > MAX_AUDIO_BYTES) {
+    throw new UploadError(`${file.name} is larger than 40 MB.`, 413);
+  }
+
+  const formData = new FormData();
+  formData.append("audio", file);
+  const response = await fetch("/api/audio", { method: "POST", body: formData });
+
+  if (response.status === 401) {
+    throw new UploadError("Your session has ended. Sign in again, then upload the file again.", 401);
+  }
+  if (!response.ok) {
+    const answer = await response.json().catch(() => ({}));
+    throw new UploadError(answer.error || `Could not upload ${file.name}.`, response.status);
+  }
+
+  const audio = await response.json();
+  return { _id: audio.driveFileId, driveFileId: audio.driveFileId, name: audio.name };
+}
+
+export function audioFilesOf(fileList) {
+  return Array.from(fileList ?? []).filter((file) => file.type.startsWith("audio/"));
+}

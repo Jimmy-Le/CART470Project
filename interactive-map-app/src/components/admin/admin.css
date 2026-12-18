@@ -654,3 +654,139 @@
 #root[data-page=admin] .adm .adm-picker-progress { font-size: 12px; color: var(--adm-soft); }
 #root[data-page=admin] .adm .adm-picker-tile[data-state=error] { border-color: var(--adm-red); }
 #root[data-page=admin] .adm .adm-picker-tile[data-state=error] .adm-picker-progress { color: var(--adm-red); }
+
+/* ---------- Sounds of an island (IslandRow.jsx, SoundHub.jsx,
+   SoundPickerModal.jsx), Dec 18 ---------- */
+#root[data-page=admin] .adm .adm-sheet td:nth-child(5) > button.adm-sound-cell { max-width: 220px; }
+#root[data-page=admin] .adm .adm-sound-cell:not([data-empty]) { border-style: solid; background: #fff; color: var(--adm-ink); }
+#root[data-page=admin] .adm .adm-sound-cell b { display: block; font-weight: 600; }
+#root[data-page=admin] .adm .adm-sound-cell span { display: block; overflow: hidden; color: var(--adm-soft); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+#root[data-page=admin] .adm-panel-backdrop > .adm-sounds { max-width: 1080px; }
+#root[data-page=admin] .adm .adm-photos-part-head p b { font-weight: 600; color: var(--adm-ink); }
+#root[data-page=admin] .adm .adm-sound-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  border: 1px dashed transparent;
+  border-radius: 8px;
+}
+#root[data-page=admin] .adm .adm-sound-list[data-file-over] { border-color: var(--adm-green); background: #eef1e4; }
+#root[data-page=admin] .adm .adm-sound {
+  display: grid;
+  grid-template-columns: 18px 36px minmax(0, 1fr) 210px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 8px;
+  background: #fff;
+}
+#root[data-page=admin] .adm .adm-sound[data-dragging] { opacity: .4; }
+#root[data-page=admin] .adm .adm-sound[data-drop-before] { box-shadow: 0 -4px 0 var(--adm-red); }
+#root[data-page=admin] .adm .adm-sound[data-drop-after] { box-shadow: 0 4px 0 var(--adm-red); }
+#root[data-page=admin] .adm .adm-sound-grip { color: var(--adm-faint); cursor: grab; letter-spacing: -3px; user-select: none; }
+#root[data-page=admin] .adm .adm-sound-play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 50%;
+  background: #faf6ec;
+  color: var(--adm-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+#root[data-page=admin] .adm .adm-sound-play:hover { border-color: var(--adm-green); color: var(--adm-green); }
+#root[data-page=admin] .adm .adm-sound-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#root[data-page=admin] .adm .adm-sound-file { margin: 0; overflow: hidden; color: var(--adm-soft); font: 12px ui-monospace, Menlo, Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+#root[data-page=admin] .adm .adm-sound-names { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#root[data-page=admin] .adm .adm-sound-settings { display: flex; flex-direction: column; gap: 8px; }
+#root[data-page=admin] .adm .adm-sound-setting { display: flex; flex-direction: column; gap: 3px; }
+#root[data-page=admin] .adm .adm-sound-setting > span { color: var(--adm-soft); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+#root[data-page=admin] .adm .adm-sound-setting select {
+  padding: 4px 6px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 13px;
+}
+#root[data-page=admin] .adm .adm-sound-setting input[type=range] { width: 100%; accent-color: var(--adm-green); }
+#root[data-page=admin] .adm .adm-sound-actions { flex-direction: column; }
+#root[data-page=admin] .adm .adm-sound-actions .adm-btn--danger { margin-left: 0; }
+#root[data-page=admin] .adm .adm-sound--upload { grid-template-columns: 18px 36px minmax(0, 1fr) auto; }
+#root[data-page=admin] .adm .adm-sound--upload[data-state=error] { border-color: var(--adm-red); background: #fbf1ed; }
+#root[data-page=admin] .adm .adm-sound--upload[data-state=error] .adm-photo-progress { color: var(--adm-red); }
+#root[data-page=admin] .adm .adm-sound--add { display: block; padding: 0; border-style: dashed; background: transparent; }
+#root[data-page=admin] .adm .adm-sound--add button {
+  width: 100%;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--adm-soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+#root[data-page=admin] .adm .adm-sound--add button:hover { background: #f3ecdc; color: var(--adm-ink); }
+#root[data-page=admin] .adm .adm-sound--add span { margin-right: 6px; font-size: 18px; }
+@media (max-width: 900px) {
+  #root[data-page=admin] .adm .adm-sound { grid-template-columns: 18px 36px minmax(0, 1fr); }
+  #root[data-page=admin] .adm .adm-sound-settings,
+  #root[data-page=admin] .adm .adm-sound-actions { grid-column: 3; flex-direction: row; }
+}
+
+/* The sound library. */
+#root[data-page=admin] .adm .adm-sound-library { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 4px 0 8px; list-style: none; }
+#root[data-page=admin] .adm .adm-sound-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--adm-rule);
+  border-radius: 7px;
+  background: #fff;
+}
+#root[data-page=admin] .adm .adm-sound-option[aria-selected=true] { border-color: var(--adm-green); box-shadow: 0 0 0 2px var(--adm-green); }
+#root[data-page=admin] .adm .adm-sound-option[data-already] { opacity: .55; }
+#root[data-page=admin] .adm .adm-sound-option[data-state=error] { border-color: var(--adm-red); }
+#root[data-page=admin] .adm .adm-sound-option > span.adm-sound-play { cursor: default; }
+#root[data-page=admin] .adm .adm-sound-option-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--adm-ink);
+  font-size: 14px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#root[data-page=admin] .adm .adm-sound-option-name:disabled { cursor: default; }
+#root[data-page=admin] .adm .adm-sound-order {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--adm-green);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 22px;
+  text-align: center;
+}
+#root[data-page=admin] .adm .adm-sound-option-note { color: var(--adm-soft); font-size: 12px; }
+#root[data-page=admin] .adm .adm-sound-option[data-state=error] .adm-sound-option-note { color: var(--adm-red); }
