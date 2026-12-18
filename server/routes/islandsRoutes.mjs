@@ -3,6 +3,28 @@ import Island from "../models/Island.mjs";
 
 const router = express.Router();
 
+// The photographs as stored (Dec 18): a list of { driveFileId, caption }.
+// A record from before Dec 18 only has imageID, which becomes its first
+// photograph. imageID is then set from the first photograph, so it always
+// matches it.
+function photosFrom(body) {
+	const list = Array.isArray(body.images) ? body.images : [];
+	const images = list
+		.filter((photo) => photo && typeof photo.driveFileId === "string" && photo.driveFileId)
+		.map((photo) => ({
+			driveFileId: photo.driveFileId,
+			caption: {
+				FR: photo.caption?.FR ?? "",
+				EN: photo.caption?.EN ?? "",
+				IN: photo.caption?.IN ?? "",
+			},
+		}));
+	if (!images.length && !Array.isArray(body.images) && body.imageID) {
+		images.push({ driveFileId: body.imageID, caption: { FR: "", EN: "", IN: "" } });
+	}
+	return { images, imageID: images[0]?.driveFileId ?? "" };
+}
+
 // GET all islands
 router.get("/", async (req, res) => {
 	try {
@@ -31,14 +53,16 @@ router.get("/:_id", async (req, res) => {
 // CREATE an island
 router.post("/", async (req, res) => {
 	try {
-		const { identifier, mapID, islandImageID, imageID, svgImageID, decorationImageID, audio, enabled, EN, FR, IN, x, y, height, width, camera, label } = req.body;
+		const { identifier, mapID, decorationImageID, audio, enabled, EN, FR, IN, x, y, height, width, camera, label } = req.body;
+		// Dec 18: images (the photographs) instead of islandImageID, imageID
+		// and svgImageID.
+		const { images, imageID } = photosFrom(req.body);
 
 		const island = await Island.create({
 			identifier: identifier,
 			mapID: mapID,
-			islandImageID:  islandImageID ?? "",
-			imageID: imageID ?? "",
-			svgImageID: svgImageID ?? "",
+			images,
+			imageID,
 			decorationImageID: decorationImageID ?? "",
 			enabled: Boolean(enabled),
 			x: x,
@@ -66,7 +90,12 @@ router.put("/:id", async (req, res) => {
 		console.log("PUT island ID:", req.params.id);
 		console.log("PUT body:", req.body);
 
-		const { _id, ...islandData } = req.body;
+		// islandImageID and svgImageID are no longer kept (Dec 18).
+		const { _id, islandImageID, svgImageID, ...rest } = req.body;
+		// The photographs, checked, with imageID matching the first one; left
+		// alone when the request does not send them.
+		const sendsPhotos = "images" in rest || "imageID" in rest;
+		const islandData = sendsPhotos ? { ...rest, ...photosFrom(rest) } : rest;
 
 		const updatedIsland = await Island.findByIdAndUpdate(
 		req.params.id,

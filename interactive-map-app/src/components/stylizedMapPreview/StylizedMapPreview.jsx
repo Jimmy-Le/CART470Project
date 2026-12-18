@@ -621,7 +621,8 @@ export default function StylizedMapPreview({
       }}
       onKeyDownCapture={(e) => {
         delete e.currentTarget.dataset.pointerInput;
-        if (e.key === "Escape" && folioOpen) {
+        // Esc in a photograph seen large closes only that (PhotoStack.jsx).
+        if (e.key === "Escape" && folioOpen && !e.target.closest?.("[data-photo-viewer]")) {
           e.stopPropagation();
           closeFolio();
         }

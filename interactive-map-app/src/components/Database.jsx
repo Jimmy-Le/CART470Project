@@ -1,5 +1,6 @@
 import { useContext, useEffect, useMemo, useState } from "react";
 import { IslandDataContext } from "./islandDataContext.js";
+import { photosOf } from "./islandPhotos.js";
 
 
 function createEmptyConnection() {
@@ -37,9 +38,9 @@ function normalizeIsland(data) {
 		_id: data._id,
 		mapID: data.mapID,
 		identifier: data.identifier ?? "New Island",
-		islandImageID: data.islandImageID ?? "",
-		imageID: data.imageID ?? "",
-		svgImageID: data.svgImageID ?? "",
+		// The photographs as a list (Dec 18, see islandPhotos.js). Original:
+		// islandImageID, imageID and svgImageID.
+		images: photosOf(data),
 		decorationImageID: data.decorationImageID ?? "",
 		enabled: data.enabled ?? true,
 		audio: data.audio ?? createEmptyAudio(),

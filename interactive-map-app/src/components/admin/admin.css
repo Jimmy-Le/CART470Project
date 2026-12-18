@@ -452,3 +452,205 @@
   #root[data-page=admin] .adm-cr-pair { grid-template-columns: 1fr; }
   #root[data-page=admin] .adm-cr-label { padding-top: 0; }
 }
+
+/* ---------- Images of an island (ImageHub.jsx) and the image library
+   (ImagePickerModal.jsx), Dec 18 ---------- */
+#root[data-page=admin] .adm .adm-thumb { position: relative; }
+#root[data-page=admin] .adm .adm-thumb .adm-thumb-count {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(43, 38, 32, .82);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+#root[data-page=admin] .adm-panel-backdrop > .adm-photos { max-width: 1040px; }
+#root[data-page=admin] .adm-photos-part { display: flex; flex-direction: column; gap: 12px; }
+#root[data-page=admin] .adm-photos-part + .adm-photos-part { padding-top: 14px; border-top: 1px solid var(--adm-rule); }
+#root[data-page=admin] .adm-photos-part-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+#root[data-page=admin] .adm .adm-photos-part-head h3 { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--adm-soft); }
+#root[data-page=admin] .adm .adm-photos-part-head p { margin: 4px 0 0; color: var(--adm-soft); font-size: 13px; }
+#root[data-page=admin] .adm .adm-photos-foot { margin: 0; padding-top: 10px; border-top: 1px solid var(--adm-rule); color: var(--adm-soft); font-size: 13px; }
+
+#root[data-page=admin] .adm .adm-photo-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 10px;
+  list-style: none;
+  border: 1px dashed transparent;
+  border-radius: 8px;
+  transition: background-color 120ms, border-color 120ms;
+}
+#root[data-page=admin] .adm .adm-photo-list[data-file-over] { border-color: var(--adm-green); background: #eef1e4; }
+#root[data-page=admin] .adm .adm-photo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 8px;
+  background: #fff;
+  cursor: grab;
+}
+#root[data-page=admin] .adm .adm-photo[data-dragging] { opacity: .4; }
+#root[data-page=admin] .adm .adm-photo[data-drop-before] { box-shadow: -4px 0 0 var(--adm-red); }
+#root[data-page=admin] .adm .adm-photo[data-drop-after] { box-shadow: 4px 0 0 var(--adm-red); }
+#root[data-page=admin] .adm .adm-photo-image { position: relative; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 4px; background: #e6ece9; }
+#root[data-page=admin] .adm .adm-photo-image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#root[data-page=admin] .adm .adm-photo-plate,
+#root[data-page=admin] .adm .adm-photo-first {
+  position: absolute;
+  top: 6px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: rgba(253, 251, 246, .92);
+  color: var(--adm-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+#root[data-page=admin] .adm .adm-photo-plate { left: 6px; }
+#root[data-page=admin] .adm .adm-photo-first { right: 6px; background: var(--adm-green); color: #fff; }
+#root[data-page=admin] .adm .adm-photo-captions { display: flex; flex-direction: column; gap: 4px; cursor: auto; }
+#root[data-page=admin] .adm .adm-photo-caption { display: flex; align-items: center; gap: 6px; }
+#root[data-page=admin] .adm .adm-photo-caption b { width: 20px; color: var(--adm-soft); font-size: 11px; font-weight: 600; }
+#root[data-page=admin] .adm .adm-photo-caption input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 13px;
+}
+#root[data-page=admin] .adm .adm-photo-actions { display: flex; gap: 6px; }
+#root[data-page=admin] .adm .adm-photo-actions .adm-btn--danger { margin-left: auto; }
+#root[data-page=admin] .adm .adm-photo--upload { cursor: default; }
+#root[data-page=admin] .adm .adm-photo--upload .adm-photo-image img { opacity: .5; }
+#root[data-page=admin] .adm .adm-photo--upload[data-state=error] { border-color: var(--adm-red); background: #fbf1ed; }
+#root[data-page=admin] .adm .adm-photo-progress { display: flex; flex-direction: column; gap: 2px; margin: 0; color: var(--adm-soft); font-size: 13px; }
+#root[data-page=admin] .adm .adm-photo-progress b { overflow: hidden; color: var(--adm-ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#root[data-page=admin] .adm .adm-photo--upload[data-state=error] .adm-photo-progress { color: var(--adm-red); }
+#root[data-page=admin] .adm .adm-photo--add { padding: 0; border-style: dashed; background: transparent; cursor: auto; }
+#root[data-page=admin] .adm .adm-photo--add button {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 180px;
+  padding: 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--adm-soft);
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+}
+#root[data-page=admin] .adm .adm-photo--add button:hover { background: #f3ecdc; color: var(--adm-ink); }
+#root[data-page=admin] .adm .adm-photo--add span { font-size: 30px; line-height: 1; }
+
+#root[data-page=admin] .adm .adm-decoration { display: flex; align-items: center; gap: 14px; }
+#root[data-page=admin] .adm .adm-decoration-image {
+  display: grid;
+  place-items: center;
+  width: 110px;
+  height: 90px;
+  padding: 6px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+#root[data-page=admin] .adm .adm-decoration-image:hover { border-color: var(--adm-red); }
+#root[data-page=admin] .adm .adm-decoration-image img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* The image library, above the images window when opened from it. */
+#root[data-page=admin] .adm-picker-backdrop { z-index: 60; }
+#root[data-page=admin] .adm-panel-backdrop > .adm-picker { max-width: 1000px; height: 86vh; max-height: 86vh; overflow: hidden; }
+#root[data-page=admin] .adm-picker[data-dropping] { outline: 3px dashed var(--adm-green); outline-offset: -10px; }
+#root[data-page=admin] .adm-picker-bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+#root[data-page=admin] .adm .adm-picker-search input {
+  width: 260px;
+  padding: 7px 10px;
+  border: 1px solid var(--adm-rule-strong);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--adm-ink);
+  font-size: 14px;
+}
+#root[data-page=admin] .adm .adm-picker-hint { margin: 0; color: var(--adm-soft); font-size: 13px; }
+#root[data-page=admin] .adm-picker-body { flex: 1; min-height: 0; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+#root[data-page=admin] .adm .adm-picker-note { margin: 24px 0; color: var(--adm-soft); text-align: center; }
+#root[data-page=admin] .adm .adm-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 4px 0 8px;
+  list-style: none;
+}
+#root[data-page=admin] .adm .adm-picker-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  padding: 5px;
+  border: 1px solid var(--adm-rule);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--adm-ink);
+  text-align: left;
+  cursor: pointer;
+}
+#root[data-page=admin] .adm .adm-picker-tile:hover:not(:disabled) { border-color: var(--adm-rule-strong); background: #faf6ec; }
+#root[data-page=admin] .adm .adm-picker-tile[aria-pressed=true] { border-color: var(--adm-green); box-shadow: 0 0 0 2px var(--adm-green); }
+#root[data-page=admin] .adm .adm-picker-tile:disabled { cursor: default; opacity: .55; }
+#root[data-page=admin] .adm .adm-picker-tile img { display: block; width: 100%; aspect-ratio: 3 / 2; border-radius: 4px; background: #e6ece9; object-fit: cover; }
+#root[data-page=admin] .adm .adm-picker-name { overflow: hidden; font-size: 12px; color: var(--adm-soft); text-overflow: ellipsis; white-space: nowrap; }
+#root[data-page=admin] .adm .adm-picker-order {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: var(--adm-green);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 24px;
+  text-align: center;
+}
+#root[data-page=admin] .adm .adm-picker-flag {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: rgba(43, 38, 32, .8);
+  color: #fff;
+  font-size: 11px;
+}
+#root[data-page=admin] .adm .adm-picker-tile[data-state] { cursor: default; }
+#root[data-page=admin] .adm .adm-picker-tile[data-state] img { opacity: .5; }
+#root[data-page=admin] .adm .adm-picker-progress { font-size: 12px; color: var(--adm-soft); }
+#root[data-page=admin] .adm .adm-picker-tile[data-state=error] { border-color: var(--adm-red); }
+#root[data-page=admin] .adm .adm-picker-tile[data-state=error] .adm-picker-progress { color: var(--adm-red); }

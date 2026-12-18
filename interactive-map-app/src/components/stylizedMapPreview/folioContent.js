@@ -6,6 +6,7 @@
 // (summary, facts, captions...) only need to be added in this file.
 import { FOLIO_SAMPLES } from "./folioSample.js";
 import { findLinkedRecord, islandMapName } from "./islandCatalog.js";
+import { photosOf, photoSrc } from "../islandPhotos.js";
 
 // Split a description into a lead (its first sentence) and the following
 // paragraphs. Used while records have no separate summary field.
@@ -69,9 +70,14 @@ export function toFolioContent({ record, lang, feature, databaseIslands }) {
     alias: entry.alias || sample.alias || "",
     lead: entry.summary || lead,
     facts: entry.facts?.length ? entry.facts : sample.facts ?? [],
-    photo: record?.imageID
-      ? { src: `/api/images/${record.imageID}`, caption: entry.imageCaption || sample.imageCaption || "" }
-      : null,
+    // Every photograph, in order, with its caption in this language (Dec 18).
+    // The first one falls back on the sample caption, as the one photo did.
+    // Original: photo, the record's one imageID.
+    photos: photosOf(record).map((photo, index) => ({
+      key: photo.driveFileId,
+      src: photoSrc(photo.driveFileId),
+      caption: photo.caption?.[lang] || (index === 0 ? entry.imageCaption || sample.imageCaption || "" : ""),
+    })),
     vignette: record?.decorationImageID ? `/api/images/${record.decorationImageID}` : "",
     // With a written summary, the whole description is the story; without
     // one, its first sentence became the lead and the rest is the story.

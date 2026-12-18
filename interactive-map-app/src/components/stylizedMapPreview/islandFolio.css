@@ -51,6 +51,9 @@
   width: var(--folio-width);
   box-sizing: border-box;
   overflow: auto;
+  /* A print slid aside while turning (PhotoStack.jsx) is cut at the page's
+     edge instead of adding a sideways scrollbar (Dec 18). */
+  overflow-x: hidden;
   padding: clamp(20px, 3vw, 46px);
   color: #3a3128;
   text-align: left;
@@ -416,7 +419,10 @@
 .smp-folio-top {
   position: sticky;
   top: calc(-1 * clamp(20px, 3vw, 46px));
-  z-index: 2;
+  /* Above the photographs and the chart when they scroll under it (Dec 18:
+     the photograph, also at z-index 2 and later in the page, slid over it).
+     Original: 2. */
+  z-index: 6;
   margin: calc(-1 * clamp(20px, 3vw, 46px)) 0 0;
   padding-top: clamp(20px, 3vw, 46px);
   background: #f2e8cf;
@@ -768,6 +774,221 @@
   text-transform: uppercase;
   margin-right: .4em;
 }
+
+/* ---------- The photographs as a pile of prints (PhotoStack.jsx, Dec 18) ----------
+   Every print sits in the same grid cell; data-depth says how far down the
+   pile it is. The top one is taped in; the next two show at its edges. */
+.smp-photo-stack {
+  position: relative;
+  z-index: 2;
+  display: grid;
+}
+.smp-photo-stack > .smp-photo-print {
+  grid-area: 1 / 1;
+  --print-x: 0px;
+  --print-y: 0px;
+  --print-r: -1.3deg;
+  transform: translate(var(--print-x), var(--print-y)) rotate(var(--print-r));
+  /* Waits a moment: the next print settles once the top one has lifted. */
+  transition: transform 620ms cubic-bezier(.3, .7, .2, 1) 260ms, opacity 400ms 260ms;
+}
+.smp-photo-stack > .smp-photo-print[data-depth="0"] { z-index: 3; }
+.smp-photo-stack > .smp-photo-print[data-depth="1"] { z-index: 2; --print-x: 13px; --print-y: 9px; --print-r: 2.1deg; }
+.smp-photo-stack > .smp-photo-print[data-depth="2"] { z-index: 1; --print-x: -10px; --print-y: 16px; --print-r: -3.7deg; }
+/* Further down the pile: hidden right under the last one showing. */
+.smp-photo-stack > .smp-photo-print[data-depth="3"] { z-index: 0; --print-x: -10px; --print-y: 16px; --print-r: -3.7deg; opacity: 0; }
+/* With several prints they share one frame, so the pile keeps its shape as
+   they come and go; the photograph seen large shows the whole of it. */
+.smp-photo-stack[data-many] .smp-photo-mount img { aspect-ratio: 3 / 2; object-fit: cover; }
+/* Prints under the top one are a shade darker, without tape or caption;
+   all three change gradually as a print comes up or goes under. */
+.smp-photo-stack .smp-photo-mount img { transition: filter 520ms ease 220ms; }
+.smp-photo-print:not([data-depth="0"]) .smp-photo-mount img { filter: sepia(.5) saturate(.6) contrast(.9) brightness(.88); }
+.smp-photo-stack .smp-photo-tape,
+.smp-photo-stack .smp-photo-print figcaption { transition: opacity 240ms ease; }
+.smp-photo-print:not([data-depth="0"]) .smp-photo-tape,
+.smp-photo-print:not([data-depth="0"]) figcaption { opacity: 0; }
+/* On the new top print they appear once it has settled. */
+.smp-photo-stack .smp-photo-print[data-depth="0"] .smp-photo-tape,
+.smp-photo-stack .smp-photo-print[data-depth="0"] figcaption { transition: opacity 360ms ease 640ms; }
+/* The print going under keeps its tape and caption while it is lifted. */
+.smp-photo-stack .smp-photo-print[data-leaving] .smp-photo-tape,
+.smp-photo-stack .smp-photo-print[data-leaving] figcaption { transition-delay: 200ms; }
+/* ...and darkens only as it goes under. */
+.smp-photo-stack .smp-photo-print[data-leaving] .smp-photo-mount img { transition-delay: 480ms; }
+
+/* Turning to the next print: the top one is lifted (a little larger, its
+   shadow spreading), slid off to the right, turning as a hand would, then
+   tucked back under the pile. Original (Dec 18 morning): a plain slide out
+   and back over 620 ms, while the next print came straight to the front. */
+.smp-photo-stack > .smp-photo-print[data-leaving] {
+  animation: smp-print-tuck 980ms both;
+  transition: none;
+  opacity: 1;
+}
+@keyframes smp-print-tuck {
+  0% {
+    z-index: 4;
+    transform: translate(0, 0) rotate(-1.3deg) scale(1);
+    filter: drop-shadow(1px 3px 3px rgba(60, 46, 28, .3));
+    animation-timing-function: cubic-bezier(.3, 0, .4, 1);
+  }
+  22% {
+    z-index: 4;
+    transform: translate(4%, -5%) rotate(1.5deg) scale(1.035);
+    filter: drop-shadow(5px 16px 14px rgba(60, 46, 28, .34));
+    animation-timing-function: cubic-bezier(.4, 0, .5, 1);
+  }
+  52% {
+    z-index: 4;
+    transform: translate(60%, -2%) rotate(8deg) scale(1.025);
+    filter: drop-shadow(5px 14px 12px rgba(60, 46, 28, .3));
+    animation-timing-function: step-end;
+  }
+  53% {
+    z-index: 0;
+    transform: translate(60%, -2%) rotate(8deg) scale(1.025);
+    filter: drop-shadow(5px 14px 12px rgba(60, 46, 28, .3));
+    animation-timing-function: cubic-bezier(.25, .6, .25, 1);
+  }
+  100% {
+    z-index: 0;
+    transform: translate(var(--print-x), var(--print-y)) rotate(var(--print-r)) scale(1);
+    filter: drop-shadow(1px 3px 3px rgba(60, 46, 28, .3));
+  }
+}
+
+/* The top print is a button: a click brings up the next one (or, alone,
+   shows it large). */
+.smp-folio button.smp-photo-mount {
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.smp-photo-stack:not([data-many]) button.smp-photo-mount { cursor: zoom-in; }
+.smp-photo-print:not([data-depth="0"]) button.smp-photo-mount { pointer-events: none; }
+.smp-folio button.smp-photo-mount:focus-visible { outline: 2px dotted #704e37; outline-offset: 4px; }
+.smp-photo-print figcaption small {
+  margin-left: .6em;
+  font: 500 10px/1 "Folio Garamond", Georgia, serif;
+  letter-spacing: .12em;
+  color: var(--folio-soft);
+  font-variant-numeric: lining-nums;
+}
+.smp-folio button.smp-photo-enlarge {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(241, 231, 204, .88);
+  box-shadow: 0 1px 2px rgba(60, 46, 28, .3);
+  opacity: 0;
+  transition: opacity 200ms;
+}
+.smp-photo-print:hover .smp-photo-enlarge,
+.smp-folio button.smp-photo-enlarge:focus-visible { opacity: 1; }
+.smp-folio button.smp-photo-enlarge:focus-visible { outline: 2px dotted #704e37; outline-offset: 2px; }
+.smp-photo-enlarge svg { width: 16px; height: 16px; fill: none; stroke: #654534; stroke-width: 1.6; stroke-linecap: round; }
+@media (hover: none) { .smp-folio button.smp-photo-enlarge { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .smp-photo-stack > .smp-photo-print,
+  .smp-photo-stack .smp-photo-mount img,
+  .smp-photo-stack .smp-photo-print .smp-photo-tape,
+  .smp-photo-stack .smp-photo-print figcaption { transition: none !important; }
+  .smp-photo-stack > .smp-photo-print[data-leaving] { animation-duration: 1ms; }
+}
+
+/* A photograph seen large, over the map. */
+.smp-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 56px 72px;
+  background: rgba(32, 25, 17, .86);
+  animation: smp-viewer-in 220ms ease-out both;
+}
+@keyframes smp-viewer-in { from { opacity: 0; } }
+.smp-viewer-print {
+  position: relative;
+  margin: 0;
+  max-width: min(1200px, 100%);
+  filter: drop-shadow(0 8px 22px rgba(0, 0, 0, .45));
+}
+.smp-viewer-mount {
+  display: block;
+  padding: 14px 14px 16px;
+  background: linear-gradient(160deg, #f1e7cc, #e6d8b6 70%, #dccba3);
+}
+.smp-viewer-mount img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 200px);
+  width: auto;
+  height: auto;
+  filter: sepia(.2) saturate(.85);
+}
+.smp-viewer-print figcaption {
+  margin-top: 12px;
+  font: italic 18px/1.4 "Folio Garamond", Georgia, serif;
+  color: #efe4c9;
+  text-align: center;
+}
+.smp-viewer-print figcaption span {
+  margin-right: .5em;
+  font-style: normal;
+  font-weight: 500;
+  font-size: 12px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+.smp-viewer-print figcaption small {
+  display: block;
+  margin-top: 2px;
+  font: 13px/1.4 "Folio Garamond", Georgia, serif;
+  letter-spacing: .08em;
+  color: #c9b995;
+}
+.smp-viewer button {
+  border: 0;
+  background: transparent;
+  color: #efe4c9;
+  cursor: pointer;
+  font: 18px "IM Fell English", Georgia, serif;
+}
+.smp-viewer button:focus-visible { outline: 2px dotted #efe4c9; outline-offset: 3px; }
+.smp-viewer-close { position: absolute; top: 18px; right: 26px; padding: 6px 8px; }
+.smp-viewer-step {
+  position: absolute;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin-top: -26px;
+  border-radius: 50%;
+  font-size: 40px !important;
+  line-height: 1;
+}
+.smp-viewer-step:hover { background: rgba(239, 228, 201, .12); }
+.smp-viewer-step--prev { left: 14px; }
+.smp-viewer-step--next { right: 14px; }
+@media (max-width: 700px) {
+  .smp-viewer { padding: 56px 12px 90px; }
+  .smp-viewer-step { top: auto; bottom: 20px; margin-top: 0; }
+  .smp-viewer-step--prev { left: calc(50% - 64px); }
+  .smp-viewer-step--next { right: calc(50% - 64px); }
+}
+@media (prefers-reduced-motion: reduce) { .smp-viewer { animation: none; } }
 
 /* The island chart: folded and tucked under the photograph, with only its
    label strip showing; a click opens it out. */

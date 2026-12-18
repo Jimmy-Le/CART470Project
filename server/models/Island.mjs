@@ -52,6 +52,23 @@ const audioSchema = new mongoose.Schema(
 );
 
 
+// One photograph of the island, shown in the folio's pile of prints (Dec 18).
+// caption: one short line per language, under the print.
+const photoSchema = new mongoose.Schema(
+  {
+    driveFileId: {
+      type: String,
+      default: "",
+    },
+    caption: {
+      FR: { type: String, default: "", trim: true },
+      EN: { type: String, default: "", trim: true },
+      IN: { type: String, default: "", trim: true },
+    },
+  },
+  { _id: false }
+);
+
 const localizedIslandSchema = new mongoose.Schema(
   {
     name: {
@@ -83,15 +100,17 @@ const islandSchema = new mongoose.Schema(
       type: String,
       default: "",
     },
-    islandImageID: {
-      type: String,
-      default: "",
+    // The island's photographs, in the order the folio shows them (Dec 18).
+    images: {
+      type: [photoSchema],
+      default: [],
     },
+    // The first photograph's Drive ID, kept in step with images[0] so older
+    // records and older builds of the map still show a photo.
+    // Dec 18: islandImageID (only the admin row's thumbnail) and svgImageID
+    // (never read anywhere) were removed; the map draws the islands from the
+    // GeoJSON. Original: islandImageID, imageID, svgImageID.
     imageID: {
-      type: String,
-      default: "",
-    },
-    svgImageID: {
       type: String,
       default: "",
     },

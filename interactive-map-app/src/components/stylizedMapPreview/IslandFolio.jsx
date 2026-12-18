@@ -6,6 +6,7 @@ import { useDatabase } from "../Database.jsx";
 import IslandFolioConnections from "./IslandFolioConnections.jsx";
 import { storyLanguage } from "./islandCatalog.js";
 import { toFolioContent } from "./folioContent.js";
+import PhotoStack from "./PhotoStack.jsx";
 
 // Languages the reader can switch between in the folio header.
 const LANGUAGES = ["FR", "EN"];
@@ -24,6 +25,11 @@ const LABELS = {
     alias: "dite",
     tabs: { story: "Récit", images: "Images", chart: "Carte", links: "Liens" },
     photo: "Vue de l’île",
+    nextPhoto: "Photographie suivante",
+    enlarge: "Agrandir",
+    previous: "Précédente",
+    next: "Suivante",
+    of: "sur",
     unfold: "Déplier",
     fold: "Replier",
   },
@@ -40,6 +46,11 @@ const LABELS = {
     alias: "known as",
     tabs: { story: "Story", images: "Images", chart: "Map", links: "Links" },
     photo: "View of the island",
+    nextPhoto: "Next photograph",
+    enlarge: "Enlarge",
+    previous: "Previous",
+    next: "Next",
+    of: "of",
     unfold: "Unfold",
     fold: "Fold",
   },
@@ -205,19 +216,12 @@ export default function IslandFolio({
             </header>
             {content.lead && <p className="smp-folio-lead">{content.lead}</p>}
             <div className="smp-folio-plates">
-              {content.photo && (
-                <figure className="smp-photo-print">
-                  <span className="smp-photo-tape smp-photo-tape--left" aria-hidden="true" />
-                  <span className="smp-photo-tape smp-photo-tape--right" aria-hidden="true" />
-                  <span className="smp-photo-mount">
-                    <img src={content.photo.src} alt={content.photo.caption || labels.photo} />
-                  </span>
-                  <figcaption>
-                    <span>Pl. I</span> {content.photo.caption || labels.photo}
-                  </figcaption>
-                </figure>
+              {/* Dec 18: every photograph, as a pile of prints (PhotoStack.jsx).
+                  Original: the one photograph, as a single print. */}
+              {content.photos.length > 0 && (
+                <PhotoStack key={islandId} photos={content.photos} labels={labels} />
               )}
-              <FoldedChart labels={labels} coordinates={content.coordinates} underPhoto={Boolean(content.photo)}>
+              <FoldedChart labels={labels} coordinates={content.coordinates} underPhoto={content.photos.length > 0}>
                 <IslandChart feature={feature} islands={islands} water={water} lang={lang} />
               </FoldedChart>
             </div>
