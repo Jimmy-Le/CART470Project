@@ -15,7 +15,10 @@ function emphasize(line){
 }
 
 // time is an optional deterministic capture position in master seconds.
-export default function IntroFlight({lang='en',onLang,onExplore,onSkip,onCue,onReady,time,onCaptureReady}){
+// onBegin: the visitor started the flight (a tap on the waiting map, or
+// Watch again), called inside the click so the browser lets sound start
+// (Dec 18). onCue(name, cue): cue.kind names the landmark of a 'landmark' cue.
+export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,onCue,onReady,time,onCaptureReady}){
   const root=useRef(null),host=useRef(null),still=useRef(null),soft=useRef(null)
   // Each replay mounts a fresh flight (Dec 17: "watch again" button).
   const [run,setRun]=useState(0)
@@ -25,7 +28,7 @@ export default function IntroFlight({lang='en',onLang,onExplore,onSkip,onCue,onR
   const [waiting,setWaiting]=useState(true),again=useRef(false)
   const text=atlas.copy[lang]||atlas.copy.en
   const capture=Number.isFinite(time)
-  useLayoutEffect(()=>{actions.current={onCue,onReady,onExplore,onSkip,lang,onCaptureReady}})
+  useLayoutEffect(()=>{actions.current={onCue,onBegin,onReady,onExplore,onSkip,lang,onCaptureReady}})
 
   useLayoutEffect(()=>{
     const el=root.current,container=host.current,ref=still.current,blurred=soft.current
@@ -87,7 +90,7 @@ export default function IntroFlight({lang='en',onLang,onExplore,onSkip,onCue,onR
       if(skipped)actions.current.onSkip?.()
     }
     playback.skip=()=>finish(true)
-    playback.begin=()=>{if(hold&&!playback.complete){hold=false;setWaiting(false)}}
+    playback.begin=()=>{if(hold&&!playback.complete){hold=false;setWaiting(false);actions.current.onBegin?.()}}
     playback.explore=()=>{
       if(!playback.complete||playback.leaving||capture)return
       playback.leaving=true
@@ -121,7 +124,7 @@ export default function IntroFlight({lang='en',onLang,onExplore,onSkip,onCue,onR
         const rate=stage.quality==='low'?(F.duration-1)/(F.phoneDuration-1):1
         if(hold){idle+=dt*.001;setIdle(idle)}
         const t=hold?-F.prelude:Math.min(F.duration,last+dt*.001*(last<0||elapsed<=1000?1:rate))
-        for(const cue of stage.plan.cues)if(cue.t>last&&cue.t<=t)actions.current.onCue?.(cue.name)
+        for(const cue of stage.plan.cues)if(cue.t>last&&cue.t<=t)actions.current.onCue?.(cue.name,cue)
         last=t;show(t)
         if(t>=F.duration)finish()
         else raf=requestAnimationFrame(tick)
@@ -210,7 +213,7 @@ export default function IntroFlight({lang='en',onLang,onExplore,onSkip,onCue,onR
       {/* Top right: Skip during the flight, then Watch again in its place (Dec 17). */}
       {done
         ?<button type="button" className="hf-skip hf-replay"
-          onClick={e=>{e.stopPropagation();again.current=true;setRun(n=>n+1)}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
+          onClick={e=>{e.stopPropagation();again.current=true;setRun(n=>n+1);actions.current.onBegin?.()}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
         :<button type="button" className="hf-skip"
           onClick={e=>{e.stopPropagation();state.current.skip()}}>{text.skip}</button>}
     </section>

@@ -8,6 +8,9 @@ import { focusDistance,makeLens,makeLight } from './lighting.js'
 import { cutOuts } from './air.js'
 import { makeGround } from './ground.js'
 import { makeTerrain } from './terrain.js'
+import { makeTown } from './town.js'
+import { makeMoving } from './moving.js'
+import { makeGulls } from './gulls.js'
 
 export function pickQuality(samples,phone){
   if(phone)return 'low'
@@ -30,7 +33,7 @@ export function makeStage(host,atlas,opts){
   const overlay=document.createElement('canvas'),ctx=overlay.getContext('2d')
   host.append(renderer.domElement,overlay)
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(43,1,.012,340),ortho=new THREE.OrthographicCamera()
-  let disposed=false,active=quality,mask,maskWide,terrain,ground,light,lens,air,pieces=[],camAt,W,H,ratio
+  let disposed=false,active=quality,mask,maskWide,terrain,ground,light,lens,air,town,traffic,gulls,pieces=[],camAt,W,H,ratio
   const paper=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})
   // The compass rose's own material (Dec 17): while flat it is printed on
   // the chart in sepia ink, and takes its brass colours as it rises.
@@ -50,7 +53,7 @@ export function makeStage(host,atlas,opts){
 
   function clearScene(){
     pieces.forEach(o=>o.mesh.geometry.dispose())
-    lens?.dispose();light?.dispose();ground?.dispose();air?.dispose()
+    lens?.dispose();light?.dispose();ground?.dispose();air?.dispose();town?.dispose();traffic?.dispose();gulls?.dispose()
     scene.clear()
   }
   function resize(){
@@ -75,6 +78,8 @@ export function makeStage(host,atlas,opts){
     light=makeLight(scene,active);ground=makeGround(scene,atlas,active,null,mask,terrain,null,maskWide)
     lens=lean?null:makeLens(renderer,active)
     air=cutOuts(scene,active)
+    // The east end's houses, parks and moving things (Dec 18).
+    town=makeTown(scene,atlas,active);traffic=makeMoving(scene,atlas,active);gulls=makeGulls(scene,active)
     let parts=0
     pieces=paperModels(atlas,lean).map(part=>{
       const geo=new THREE.BufferGeometry()
@@ -141,7 +146,7 @@ export function makeStage(host,atlas,opts){
     cam.near=Math.max(.008,y*.052);cam.position.set(x,y,z);cam.up.fromArray(view.up)
     cam.lookAt(x+dx,y+dy,z+dz);cam.updateProjectionMatrix()
     const focus=focusDistance(t,view,atlas),sun=light.set(t,view,focus)
-    ground.draw(t);air.draw(t)
+    ground.draw(t);air.draw(t);town.draw(t);traffic.draw(t);gulls.draw(t,view)
     // Printed while flat; the layers draw in order, ignoring depth, until it
     // has some height.
     printed.value=Math.max(1-ramp(-3.3,-1.5,t),ramp(3.5,4.5,t))

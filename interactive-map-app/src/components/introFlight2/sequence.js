@@ -8,7 +8,8 @@ let idle=0
 export function setIdle(s){idle=s}
 
 export function planCamera(phone){
-  const keys=F.frames.filter(k=>!phone||![3,6.65,10,11.19,12.83,14.78,16.32,18,19.94].includes(k.time))
+  // Keys left out on phones (Dec 18: 11 and 20.15 replace 11.19 and 19.94).
+  const keys=F.frames.filter(k=>!phone||![3,6.65,10,11,12.83,14.78,16.32,18,20.15].includes(k.time))
   let yaw=0
   // Unwrap bearing before interpolation. At the pole we explicitly return to north.
   const rows=keys.map(k=>{
@@ -38,7 +39,8 @@ export function planCamera(phone){
   // turns between landmarks become one continuous glide instead of jerks.
   // The opening over the compass and the climb/landing keep the raw path.
   const HZ=60,N=Math.ceil(F.duration*HZ)+1,table=Array.from({length:N},(_,i)=>raw(i/HZ))
-  const sigma=.45*HZ,reach=Math.ceil(sigma*3),kernel=Array.from({length:2*reach+1},(_,i)=>Math.exp(-.5*((i-reach)/sigma)**2))
+  // Dec 18: sigma 0.6 s (was 0.45), with the Habitat stop gone.
+  const sigma=.6*HZ,reach=Math.ceil(sigma*3),kernel=Array.from({length:2*reach+1},(_,i)=>Math.exp(-.5*((i-reach)/sigma)**2))
   const smooth=table.map((row,i)=>{
     const w=ramp(3.2,4.4,i/HZ)*(1-ramp(28.5,30,i/HZ))
     if(!w)return row
@@ -89,7 +91,13 @@ export function schedule(atlas){
   const waves=[...new Set(atlas.routes.map(e=>e.wave))].sort((a,b)=>a-b)
   const step=(last-first)/waves.length, arrivals={montreal:first}
   const cues=Object.entries(F.cues).map(([name,t])=>({t,name}))
-  for(const [t] of Object.values(F.landmarks))cues.push({t,name:'landmark'})
+  // The compass rose's clicks (Dec 18): it turns in nine steps over the
+  // first 3 s (pose, tick); each sound starts as a step begins (the gear
+  // runs) and its catch lands as the step ends, 0.2 s later.
+  for(let k=0;k<9;k++)cues.push({t:(k+.04)/3,name:'tick'})
+  // Each landmark's cue says which it is (Dec 18, for the intro sounds).
+  const shown=new Set(atlas.places?.map(p=>p.kind))
+  for(const [kind,[t]] of Object.entries(F.landmarks))if(!atlas.places||shown.has(kind))cues.push({t,name:'landmark',kind})
   const isle=Object.fromEntries(atlas.islands.map(a=>[a.id,a]))
   const routes=atlas.routes.map((e,i)=>{
     const order=waves.indexOf(e.wave)

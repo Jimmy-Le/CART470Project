@@ -24,12 +24,14 @@ export function sortKey(name) {
 export function wheelOrder(islands) {
   return islands
     .filter((island) => island?.id && island?.name)
-    .map((island) => ({ ...island, key: sortKey(island.name), folded: fold(island.name) }))
+    .map((island) => ({ ...island, key: sortKey(island.name), folded: fold(island.name),
+      // The name in the other language (Dec 18), searched too.
+      altKey: island.alt ? sortKey(island.alt) : '', altFolded: island.alt ? fold(island.alt) : '' }))
     .sort((a, b) => a.key.localeCompare(b.key) || a.folded.localeCompare(b.folded));
 }
 
 // Little words a search by word skips ("a" should not find "Île aux Chats").
-const SMALL_WORDS = new Set(['a', 'au', 'aux', 'la', 'l', 'le', 'les', 'de', 'des', 'du', 'd', 'ile', 'iles', 'island']);
+const SMALL_WORDS = new Set(['a', 'au', 'aux', 'la', 'l', 'le', 'les', 'de', 'des', 'du', 'd', 'ile', 'iles', 'island', 'islands', 'of', 'the']);
 
 // Wheel positions of the islands matching a query, best first: names whose
 // sort key starts with it (in wheel order), then names in which any word
@@ -40,8 +42,11 @@ export function matches(wheel, query) {
   const first = [];
   const then = [];
   wheel.forEach((island, index) => {
+    const word = (folded) => folded.split(/[\s\-']+/).some((part) => !SMALL_WORDS.has(part) && part.startsWith(q));
     if (island.key.startsWith(q) || island.folded.startsWith(q)) first.push(index);
-    else if (island.folded.split(/[\s\-']+/).some((word) => !SMALL_WORDS.has(word) && word.startsWith(q))) then.push(index);
+    else if (word(island.folded)) then.push(index);
+    // The other language's name counts after this one's (Dec 18).
+    else if (island.altFolded && (island.altKey.startsWith(q) || island.altFolded.startsWith(q) || word(island.altFolded))) then.push(index);
   });
   return [...first, ...then];
 }

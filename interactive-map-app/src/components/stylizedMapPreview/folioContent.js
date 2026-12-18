@@ -6,6 +6,7 @@
 // (summary, facts, captions...) only need to be added in this file.
 import { FOLIO_SAMPLES } from "./folioSample.js";
 import { findLinkedRecord, islandMapName } from "./islandCatalog.js";
+import { islandName } from "./islandNames.js";
 import { photosOf, photoSrc } from "../islandPhotos.js";
 import { soundName, soundsOf, soundSrc } from "../islandSounds.js";
 
@@ -52,7 +53,8 @@ export function linksOf(record, lang, databaseIslands) {
         name: connection.name,
         description: connection.description,
         targetMapID,
-        targetName: islandMapName(targetMapID) || target?.[lang]?.name || "",
+        // In the language of the folio (Dec 18). Original: the French map name.
+        targetName: islandName(islandMapName(targetMapID), lang) || target?.[lang]?.name || "",
         // A line can only be drawn to an island that is on the map.
         onMap: Boolean(islandMapName(targetMapID)),
       };
@@ -67,7 +69,7 @@ export function toFolioContent({ record, lang, feature, databaseIslands }) {
   const links = linksOf(record, lang, databaseIslands);
 
   return {
-    title: entry.name || feature.properties.projectName,
+    title: entry.name || islandName(feature.properties.projectName, lang),
     alias: entry.alias || sample.alias || "",
     lead: entry.summary || lead,
     facts: entry.facts?.length ? entry.facts : sample.facts ?? [],

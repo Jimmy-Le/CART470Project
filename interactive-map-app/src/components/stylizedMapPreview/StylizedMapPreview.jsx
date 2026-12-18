@@ -68,6 +68,7 @@ import { useDatabase } from "../Database.jsx";
 import { IslandDataContext } from "../islandDataContext.js";
 import { storyLanguage } from "./islandCatalog.js";
 import { linksOf } from "./folioContent.js";
+import { islandName, localizedRecords } from "./islandNames.js";
 import IslandLinksCard from "./IslandLinksCard.jsx";
 
 //language variable
@@ -425,13 +426,14 @@ export default function StylizedMapPreview({
       const tolerance = levels.shift();
       if (tolerance === undefined) return;
       const level = geometryAt(tolerance);
-      warmLabelShores(labelRecordsFor(level));
+      // The names in the interface language are their own list (Dec 18).
+      warmLabelShores(localizedRecords(labelRecordsFor(level), uiLang));
       handle = requestIdle(warmNextLevel);
     });
     return () => cancelIdle(handle);
     // geometryAt only reads `geometry` and `islands`, which are covered here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geometry, islands, clickableExtraKey]);
+  }, [geometry, islands, clickableExtraKey, uiLang]);
 
   function geometryAt(tolerance) {
     if (!geometry) return null;
@@ -480,10 +482,17 @@ export default function StylizedMapPreview({
   // every clickable island, by id and name. The same list for every level
   // of detail, so the compass is not re-rendered when the detail changes.
   const searchKey = clickableIslands.map((record) => record.id).join("|");
+  // Names in the interface language; the other language's name is kept as
+  // alt, so "Perrot" and "Île Perrot" both find it in either (Dec 18).
+  // Original: the French map name only.
   const searchIslands = useMemo(
-    () => clickableIslands.map((record) => ({ id: record.id, name: record.name })),
+    () => clickableIslands.map((record) => {
+      const name = islandName(record.name, uiLang);
+      const alt = islandName(record.name, uiLang === "EN" ? "FR" : "EN");
+      return { id: record.id, name, alt: alt === name ? "" : alt };
+    }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [searchKey],
+    [searchKey, uiLang],
   );
   // Chosen in the search: fly to the island, as when it is clicked. Stable,
   // so the memoised compass keeps it (the latest map state is read at call time).
@@ -670,7 +679,7 @@ export default function StylizedMapPreview({
 
 
           {/* Original: islands={map.records}. Extra islands with a backend record join them. */}
-          <StylizedIslandLayer islands={clickableIslands} onSelect={selectIsland} />
+          <StylizedIslandLayer islands={localizedRecords(clickableIslands, uiLang)} onSelect={selectIsland} />
           {/* Islands without content yet: shape and name, not clickable (Liz, Q12). */}
           <g className="smp-extra-islands" fillRule="evenodd" aria-hidden="true" pointerEvents="none">
             {extraIslands.inert.map((island) => (
@@ -730,7 +739,9 @@ export default function StylizedMapPreview({
           )}
           <IslandLabelLayer
             ref={labelLayerRef}
-            records={labelRecordsFor(map)}
+            // Names in the interface language (Dec 18). Original: the French
+            // map names in both languages.
+            records={localizedRecords(labelRecordsFor(map), uiLang)}
             zoom={zoom}
             region={camera?.region}
             onRegion={navigation.focusRegion}
@@ -791,7 +802,7 @@ export default function StylizedMapPreview({
       )}
       {linksView.open && phase === "visible" && selectedRecord && (
         <IslandLinksCard
-          islandName={recordFor(selectedId)?.name ?? ""}
+          islandName={islandName(recordFor(selectedId)?.name, uiLang)}
           links={selectedLinks}
           lang={uiLang}
           activeID={linksView.activeID}
