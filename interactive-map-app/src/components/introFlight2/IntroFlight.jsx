@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FLIGHT as F } from './flightConfig.js'
 import { ramp } from './channels.js'
+import { setIdle } from './sequence.js'
 import atlas from './atlas.generated.json'
 import './IntroFlight.css'
 
@@ -14,12 +15,14 @@ function emphasize(line){
 }
 
 // time is an optional deterministic capture position in master seconds.
-export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,time,onCaptureReady}){
+export default function IntroFlight({lang='en',onLang,onExplore,onSkip,onCue,onReady,time,onCaptureReady}){
   const root=useRef(null),host=useRef(null),still=useRef(null),soft=useRef(null)
   // Each replay mounts a fresh flight (Dec 17: "watch again" button).
   const [run,setRun]=useState(0)
   const state=useRef({}),actions=useRef({})
   const [done,setDone]=useState(false)
+  // Opening act: the map waits for a tap (not after Watch again).
+  const [waiting,setWaiting]=useState(true),again=useRef(false)
   const text=atlas.copy[lang]||atlas.copy.en
   const capture=Number.isFinite(time)
   useLayoutEffect(()=>{actions.current={onCue,onReady,onExplore,onSkip,lang,onCaptureReady}})
@@ -51,11 +54,11 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
     if(ref.complete)paintSoft()
     fit()
     const observer=new ResizeObserver(fit);observer.observe(el)
-    let auto=!forced&&!phone&&!capture,previous=null,elapsed=0
+    let auto=!forced&&!phone&&!capture,previous=null,elapsed=0,hold=!capture&&!again.current,idle=0
     const samples=[]
     const playback={complete:false,leaving:false,ready:false,disposed:false}
     state.current=playback
-    let stage,raf,last=0,firstPaint=false
+    let stage,raf,last=-F.prelude,firstPaint=false
     let drawToken=0
     const ready=()=>{
       if(firstPaint||playback.disposed)return
@@ -84,6 +87,7 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
       if(skipped)actions.current.onSkip?.()
     }
     playback.skip=()=>finish(true)
+    playback.begin=()=>{if(hold&&!playback.complete){hold=false;setWaiting(false)}}
     playback.explore=()=>{
       if(!playback.complete||playback.leaving||capture)return
       playback.leaving=true
@@ -115,7 +119,8 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
           }
         }
         const rate=stage.quality==='low'?(F.duration-1)/(F.phoneDuration-1):1
-        const t=Math.min(F.duration,last+dt*.001*(elapsed<=1000?1:rate))
+        if(hold){idle+=dt*.001;setIdle(idle)}
+        const t=hold?-F.prelude:Math.min(F.duration,last+dt*.001*(last<0||elapsed<=1000?1:rate))
         for(const cue of stage.plan.cues)if(cue.t>last&&cue.t<=t)actions.current.onCue?.(cue.name)
         last=t;show(t)
         if(t>=F.duration)finish()
@@ -125,8 +130,10 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
     const visibility=()=>{previous=null}
     const change=()=>{if(mq.matches&&!capture)finish()}
     const key=e=>{
+      if(e.target?.closest?.('.hf-lang'))return
       if(capture||e.repeat||e.metaKey||e.ctrlKey||e.altKey||['Shift','Control','Alt','Meta','Tab'].includes(e.key))return
       if(playback.complete){e.preventDefault();playback.explore()}
+      else if(hold&&e.key!=='Escape'){e.preventDefault();playback.begin()}
       else if(e.key==='Escape'){e.preventDefault();playback.skip()}
     }
     async function boot(){
@@ -140,7 +147,7 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
         await stage.ready
         if(playback.disposed||playback.complete)return
         playback.ready=true
-        show(0);ready()
+        show(-F.prelude);ready()
         if(!capture){
           if(!auto)stage.upgrade()
           raf=requestAnimationFrame(tick);return
@@ -156,13 +163,13 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
       if(!playback.ready||playback.disposed)return
       const n=++drawToken
       delete el.dataset.frame
-      const t=Math.max(0,Math.min(value,F.duration))
+      const t=Math.max(-F.prelude,Math.min(value,F.duration))
       show(t);setDone(t>=F.duration)
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(!playback.disposed&&drawToken===n)el.dataset.frame=String(t)
       }))
     }
-    setDone(false);show(0)
+    setDone(false);setWaiting(hold);show(-F.prelude)
     document.addEventListener('visibilitychange',visibility)
     window.addEventListener('keydown',key)
     mq.addEventListener('change',change)
@@ -178,9 +185,20 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
   useEffect(()=>{if(capture)state.current.seek(time)},[capture,time])
   return (
     <section className="hf" ref={root} lang={lang} aria-label={text.title}
-      onClick={()=>{if(done)state.current.explore()}}>
+      onClick={()=>{if(done)state.current.explore();else state.current.begin?.()}}>
       <div className="hf-world" ref={host} aria-hidden="true"/>
       <div className="hf-end" aria-hidden="true"><img ref={still} className="hf-still" alt="" draggable={false}/><canvas ref={soft} className="hf-soft"/></div>
+      {onLang&&(waiting||done)&&<div className="hf-lang" role="group" aria-label={lang==='fr'?'Choisir la langue':'Choose language'}
+        onClick={e=>e.stopPropagation()} onPointerDown={e=>e.stopPropagation()}>
+        {[['fr','Français'],['en','English']].map(([code,name],i)=><span key={code}>
+          {i>0&&<span className="hf-lang-sep" aria-hidden="true">·</span>}
+          <button type="button" lang={code} aria-pressed={lang===code} onClick={()=>onLang(code)}>{name}</button>
+        </span>)}
+      </div>}
+      {waiting&&!done&&<div className="hf-prompt">
+        <h2>{text.title}</h2>
+        <p>{text.begin||(lang==='fr'?'Touchez pour commencer':'Tap to begin')}</p>
+      </div>}
       <div className="hf-copy">
         <h1>{text.title}</h1>
         {text.paragraphs.map((line,i)=><p key={i} className={i?'hf-two':'hf-one'}>{emphasize(line)}</p>)}
@@ -192,7 +210,7 @@ export default function IntroFlight({lang='en',onExplore,onSkip,onCue,onReady,ti
       {/* Top right: Skip during the flight, then Watch again in its place (Dec 17). */}
       {done
         ?<button type="button" className="hf-skip hf-replay"
-          onClick={e=>{e.stopPropagation();setRun(n=>n+1)}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
+          onClick={e=>{e.stopPropagation();again.current=true;setRun(n=>n+1)}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
         :<button type="button" className="hf-skip"
           onClick={e=>{e.stopPropagation();state.current.skip()}}>{text.skip}</button>}
     </section>

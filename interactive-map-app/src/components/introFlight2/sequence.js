@@ -1,7 +1,11 @@
 import { FLIGHT as F } from './flightConfig.js'
-import { frame, mix, clamp, ramp } from './channels.js'
+import { frame, mix, clamp, ramp, xy } from './channels.js'
 
 const rad = Math.PI/180
+
+// Seconds the opening map has been waiting, for its slow drift.
+let idle=0
+export function setIdle(s){idle=s}
 
 export function planCamera(phone){
   const keys=F.frames.filter(k=>!phone||![3,6.65,10,11.19,12.83,14.78,16.32,18,19.94].includes(k.time))
@@ -52,7 +56,17 @@ export function planCamera(phone){
   }
   return (t,aspect)=>{
     const end=frame(aspect)
-    const [,x,y,z,az,pitch]=path(t)
+    let [,x,y,z,az,pitch]=path(Math.max(0,t))
+    // Before t=0: the whole map from above (as at the end, but higher and
+    // with no connections), drifting slowly; then a dive into the compass,
+    // the height easing down geometrically, around the compass point.
+    if(t<0){
+      const wide=Math.max(1,1/aspect),fov0=2*Math.atan(Math.tan(F.fov*rad/2)*Math.min(wide,2)),f0=.5/Math.tan(fov0*.5)
+      const top=end.height*f0*1.08,ox=end.x+.9*Math.sin(idle*.11),oz=end.z+.6*Math.sin(idle*.083+1)
+      const s=clamp(1+t/F.prelude),e=s*s*s*(s*(6*s-15)+10)
+      const h=Math.exp(mix(Math.log(top),Math.log(y),e)),k=(h-y)/(top-y)
+      x=x+(ox-x)*k;z=z+(oz-z)*k;y=h
+    }
     const wide=Math.max(1,1/aspect), fov=2*Math.atan(Math.tan(F.fov*rad/2)*Math.min(wide,2))
     const f=.5/Math.tan(fov*.5)
     const fit=ramp(21,29.9,t), land=ramp(30.1,37,t)
@@ -76,6 +90,7 @@ export function schedule(atlas){
   const step=(last-first)/waves.length, arrivals={montreal:first}
   const cues=Object.entries(F.cues).map(([name,t])=>({t,name}))
   for(const [t] of Object.values(F.landmarks))cues.push({t,name:'landmark'})
+  const isle=Object.fromEntries(atlas.islands.map(a=>[a.id,a]))
   const routes=atlas.routes.map((e,i)=>{
     const order=waves.indexOf(e.wave)
     const siblings=atlas.routes.filter(s=>s.wave===e.wave)
@@ -86,9 +101,17 @@ export function schedule(atlas){
     arrivals[e.b]=Math.min(arrivals[e.b]??Infinity,end)
     arrivals[e.a]??=begin
     cues.push({name:'connect',t:begin})
+    // Each connection is an arc from one island's dot to the other's (Dec 17;
+    // it traced the channels, and overlapped where islands sit close).
+    const A=xy(isle[e.a].ll),B=xy(isle[e.b].ll),dx=B[0]-A[0],dz=B[1]-A[1]
+    const bend=.2*(e.group==='cross'?-1:1)
+    const arc=Array.from({length:41},(_,j)=>{
+      const s=j/40,c=[A[0]+dx*.5-dz*bend,A[1]+dz*.5+dx*bend]
+      return [(1-s)*(1-s)*A[0]+2*s*(1-s)*c[0]+s*s*B[0],(1-s)*(1-s)*A[1]+2*s*(1-s)*c[1]+s*s*B[1]]
+    })
     let total=0
-    const points=e.points.map(([x,z],j)=>{
-      if(j)total+=Math.hypot(x-e.points[j-1][0],z-e.points[j-1][1])
+    const points=arc.map(([x,z],j)=>{
+      if(j)total+=Math.hypot(x-arc[j-1][0],z-arc[j-1][1])
       return [x,z,total]
     })
     for(const p of points)p[2]/=total||1
@@ -120,8 +143,11 @@ export function pose(part,t){
     const tick=v=>Math.floor(v)+ramp(.04,.68,v%1)+.095*Math.sin(Math.PI*ramp(.59,.98,v%1))
     ry+=part.rate*tick(Math.min(t,3)*3)
     if(part.needle)ry+=.75*Math.exp(-6*Math.max(0,t-2.52))*Math.sin(19*Math.max(0,t-2.52))
-    s=1-ramp(3.33,4.6,t)
-    if(s<.0001)return null
+    // From the printed rose on the chart (flat, sepia) it grows its height and
+    // its brass colours where the ink lines meet; it sinks back into print as
+    // the flight leaves (Dec 17).
+    const up=ramp(-3.6,-1.4,t),rise=up*up*(3-2*up)
+    s=Math.max(.012,rise*(1-ramp(3.33,4.6,t)))
     y*=s
   } else if(part.kind==='hill'){
     const amount=ramp(F.hills[0]+part.delay,F.hills[1]+part.delay,t)*relief

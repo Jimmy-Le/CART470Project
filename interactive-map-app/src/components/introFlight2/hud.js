@@ -26,7 +26,7 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
         const k=(progress-last[2])/(s-last[2]||1)
         x=mix(last[0],x,k);z=mix(last[1],z,k)
       }
-      const [u,v,d]=project(x,.004,z)
+      const [u,v,d]=project(x,.04,z)
       if(d>.25&&d<eye[1]*4+10&&u>-W&&v>-H&&u<W*2&&v<H*2){
         if(draw)ctx.lineTo(u,v)
         else ctx.moveTo(u,v)
@@ -39,12 +39,10 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     // under the colour, so even the teal ones read over the blue water.
     // Was: a .61 halo and the colour at the group's opacity, 1.5x thinner.
     const style=atlas.styles[e.group],col=style.color,pen=1.5*width*(.44+.23*style.width)
-    // Cross connections dashed, like a dotted route on an old chart.
-    ctx.setLineDash(e.group==='cross'?[pen*2.4,pen*1.7]:[])
+    // All solid (Dec 17: the dashed ones were hard to read).
     ctx.strokeStyle='#2a2017';ctx.lineWidth=pen+5;ctx.globalAlpha=.42*inkAlpha;ctx.stroke()
     ctx.strokeStyle='#fbefcc';ctx.lineWidth=pen+2.8;ctx.globalAlpha=.92*inkAlpha;ctx.stroke()
     ctx.strokeStyle=col;ctx.lineWidth=pen;ctx.globalAlpha=Math.min(1,style.opacity+.15)*inkAlpha;ctx.stroke()
-    ctx.setLineDash([])
     if(tip&&progress<1){
       if(!phone){
         const [x,y]=tip,g=ctx.createRadialGradient(x,y,0,x,y,24)
@@ -54,6 +52,31 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
       pool(...tip,width*4.6,'#f6c568',.24)
       pool(...tip,width*2.1,col,.96)
       pool(...tip,width*1.22,'#ffefbf',1)
+    }
+  }
+  // Opening (Dec 17): the rhumb lines of an old chart run out from the lake
+  // across the whole map, and the compass rises where they meet.
+  if(t<1.2){
+    const k=ramp(-5.3,-3.5,t),reach=1.5+70*k*k*(3-2*k),fade=1-ramp(-1.6,1.1,t)
+    const [ox,,oz]=F.frames[0].position
+    if(k>0&&fade>0){
+      ctx.save();ctx.lineCap='round'
+      for(let i=0;i<32;i++){
+        const a=i*Math.PI/16,ca=Math.cos(a),sa=Math.sin(a)
+        ctx.beginPath();let pen=false
+        for(let j=0;j<=40;j++){
+          const r=1.5+(reach-1.5)*j/40,[u,v,d]=project(ox+ca*r,.01,oz+sa*r)
+          if(d<.2){pen=false;continue}
+          if(pen)ctx.lineTo(u,v);else ctx.moveTo(u,v)
+          pen=true
+        }
+        const main=i%4===0,half=i%2===0
+        ctx.strokeStyle=main?'#7a3b2b':half?'#4b4338':'#9a6a26'
+        ctx.lineWidth=main?1.9:half?1.4:1.1
+        ctx.globalAlpha=fade*(main?.85:half?.6:.5)
+        ctx.stroke()
+      }
+      ctx.restore()
     }
   }
   const labels=[]
@@ -100,7 +123,8 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
       if(rd>.4)pool(rx,ry,size*(1+5*phase),'#fff3c5',k*(1-phase),true)
     }
     const labelTime=a.id==='montreal'?t-22.47:dt
-    labels.push([a.name,a.label||a.ll,.062,k*ramp(.08,.64,labelTime)*(1-ramp(3.6,6,labelTime)),false,a.id])
+    // Island names stay up until the title (Dec 17; they went after 6 s).
+    labels.push([a.name,a.label||a.ll,.062,k*ramp(.08,.64,labelTime)*(1-ramp(F.title[0]-1.1,F.title[0]-.1,t)),false,a.id])
   }
   const river=atlas.captions||[
     {name:'Lac Saint-Louis',ll:[-73.708,45.412],at:[3.6,5.3]},
@@ -114,19 +138,25 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   for(const spot of atlas.places){
     const [begin,duration]=F.landmarks[spot.kind]
     const a=begin+duration*.63
-    labels.unshift([spot.name,spot.label||spot.ll,heights[spot.kind],ramp(a,a+.58,t)*(1-ramp(a+1.56,a+2.12,t)),false])
+    labels.unshift([spot.name,spot.label||spot.ll,heights[spot.kind],ramp(a,a+.58,t)*(1-ramp(a+3.2,a+3.9,t)),false])
   }
   for(const h of atlas.hills)
     labels.push([h.name,h.ll,(atlas.heightAt?atlas.heightAt(...xy(h.ll)):h.height)+.06,ramp(8,9,t)*(1-ramp(24,27,t))*.79,false])
   const size=Math.max(phone?13:12,Math.min(23,H*.021)),used=[]
+  // Islands that sit close together get their names off to the side, on a
+  // thin leader line, so each name points at its own dot (Dec 17).
+  const callout={'sainte-helene':[3.2,-.9],'notre-dame':[3.2,.7],soeurs:[2.8,1.5],charron:[2.6,-.2],
+    'sainte-therese':[2.4,.6],'saint-laurent':[2,-1.1]}
   ctx.textAlign='center';ctx.textBaseline='middle'
   for(const [name,ll,height,alpha,water,id] of labels){
     if(!name||alpha<.003)continue
-    const [x,z]=xy(ll),[u,v0,d]=project(x,height,z)
+    const [x,z]=xy(ll),[u0,v0,d]=project(x,height,z)
     if(d<.3||d>eye[1]*3.6+17)continue
-    const v=v0+(water?0:size*(id==='notre-dame'?1.29:-1.24))
     ctx.font=(water?'italic ':'')+size+'px "Intro Fell", Georgia, serif'
+    const side=!phone&&callout[id]
     const half=ctx.measureText(name).width*.5+6
+    const u=side?u0+side[0]*size+half-6:u0
+    const v=side?v0+side[1]*size:v0+(water?0:size*-1.24)
     const margin=Math.min(u-half,W-u-half,v-size,H-v-size)
     let opacity=alpha*ramp(1,22,margin)*ramp(.27,.71,d)*(1-ramp(eye[1]*3.5+10,eye[1]*3.6+17,d))
     if(u+half>W-140&&v<72)opacity*=ramp(50,72,v)
@@ -138,6 +168,11 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     used.push([u,v,half,opacity])
     ctx.globalAlpha=clamp(opacity);ctx.strokeStyle='rgba(242,226,189,.92)'
     ctx.lineWidth=3;ctx.fillStyle=water?'#26454a':'#48382a'
+    if(side){
+      ctx.beginPath();ctx.moveTo(u0+size*.45,v0);ctx.lineTo(u-half+2,v)
+      ctx.lineWidth=1.2;ctx.strokeStyle='rgba(72,56,42,.75)';ctx.stroke()
+      ctx.lineWidth=3;ctx.strokeStyle='rgba(242,226,189,.92)'
+    }
     ctx.strokeText(name,u,v);ctx.fillText(name,u,v)
   }
   ctx.restore()

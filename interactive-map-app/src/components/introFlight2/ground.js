@@ -7,6 +7,13 @@ import { FLIGHT as F } from './flightConfig.js'
 // field inside the chart, the wide one beyond it, blended at the chart's
 // edge (Dec 17). Chart field: 16 code units per map unit; wide: 8.
 const shoreFn=`
+  float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+  // Paper noise: octaves finer than a pixel fade out instead of shimmering.
+  float fbm(vec2 p,float px){float s=0.,a=.5,f=1.;
+    for(int i=0;i<6;i++){s+=a*(vn(p*f)-.5)*(1.-smoothstep(.25,.6,px*f));f*=2.03;a*=.55;p+=vec2(3.1,1.7);}
+    return s;}
   float sdAt(vec2 xz){
     vec2 uc=(xz-frame.xy)/frame.zw+.5; vec2 pc=vec2(uc.x,1.-uc.y); vec2 lc=min(pc,1.-pc);
     float ec=smoothstep(0.,.012,min(lc.x,lc.y));
@@ -34,33 +41,49 @@ const surface=`
   float aw=max(fwidth(sd)*.7,.01);
   float landA=smoothstep(-aw,aw,sd);
   float water=(1.-landA)*insideW;
-  // No pictures (Dec 17): the whole chart is drawn here from the shore's
-  // distance field, so it stays sharp at any distance. Land is paper, water
-  // a wash that deepens offshore, with an ink shoreline and engraved water
-  // lines that follow the coast (each at least a pixel wide, and fading out
-  // where they would get finer than the screen can show).
+  // The main map's style, drawn from vector data (Dec 17): grey-beige
+  // mainland with stippled woods and hatched shores, cream islands outlined
+  // in ink, mottled teal water, and paper blotches and grain over all of it.
+  // Nothing is a picture, so close views stay sharp.
   float fwd=max(fwidth(sd),1e-4);
-  vec3 landInk=vec3(.80,.775,.70);
-  vec3 wash=mix(vec3(.575,.655,.655),vec3(.43,.535,.555),smoothstep(.3,9.,-sd));
-  vec3 base=mix(wash,landInk,landA);
-  float lines=0.;
-  for(int i=1;i<=4;i++){
-    float fi=float(i),at=1.1*fi+.18*fi*fi;
-    float w=max(.07,fwd*.6);
-    float l=1.-smoothstep(w-fwd*.5,w+fwd*.5,abs(-sd-at));
-    lines+=l*(.07/w)*(1.15-.22*fi);
-  }
-  lines*=1.-smoothstep(.25,.9,fwd);
-  base=mix(base,vec3(.33,.42,.45),clamp(lines,0.,1.)*.55*(1.-landA));
-  float shoreW=max(.09,fwd*.65);
-  float shore=1.-smoothstep(shoreW-fwd*.5,shoreW+fwd*.5,abs(sd-.04));
-  base=mix(base,vec3(.26,.22,.18),shore*min(1.,.09/shoreW*1.4)*.9);
-  // Paper grain in world space, so close views have fibre, not blur.
-  vec2 g=chartXZ*vec2(31.,37.);
-  float grain=fract(sin(dot(floor(g),vec2(12.9898,78.233)))*43758.5453);
-  float grainFade=1.-smoothstep(.02,.06,fwidth(g.x)*.03);
+  float px=max(fwidth(chartXZ.x),fwidth(chartXZ.y));
+  float si=mix(-9.,(texture2D(wet,paperUV).g*255.-128.)/16.,onChart);
+  float fwi=max(fwidth(si),1e-4);
+  float islA=smoothstep(-fwi*.7,fwi*.7,si)*landA;
+  vec3 mainland=vec3(.70,.68,.62),cream=vec3(.92,.875,.76);
+  float mott=fbm(chartXZ*1.7+3.,px);
+  vec3 waterCol=mix(vec3(.33,.47,.53),vec3(.41,.535,.565),smoothstep(0.,3.5,-sd));
+  waterCol*=1.+.32*mott;
+  vec3 base=mix(waterCol,mix(mainland,cream,islA),landA);
+  // Hatched mainland shores: short strokes across the coast.
+  vec2 e=vec2(.04,0.);
+  vec2 gr=vec2(sdAt(chartXZ+e.xy)-sdAt(chartXZ-e.xy),sdAt(chartXZ+e.yx)-sdAt(chartXZ-e.yx));
+  vec2 tg=normalize(vec2(-gr.y,gr.x)+1e-5);
+  float hu=dot(chartXZ,tg)/.055;
+  float hw=max(.12,px/.055*.6);
+  float reach=.35+.9*h21(vec2(floor(hu),3.));
+  float hatch=(1.-smoothstep(hw-px/.055*.5,hw+px/.055*.5,abs(fract(hu)-.5)))*(.12/hw);
+  hatch*=step(.02,sd)*(1.-smoothstep(reach*.7,reach,sd))*(1.-islA)*(1.-smoothstep(.012,.03,px));
+  // Stippled woods in patches on the mainland.
+  float woods=smoothstep(.6,.72,.6*vn(chartXZ*.5+vec2(11.,4.))+.4*vn(chartXZ*1.37+vec2(2.,9.)))*smoothstep(.5,1.5,sd)*(1.-islA);
+  vec2 cq=chartXZ/.07,ci=floor(cq);
+  vec2 jit=vec2(h21(ci),h21(ci+7.))-.5;
+  float dr=length(fract(cq)-.5-jit*.5);
+  float dw=max(.16,px/.07*.7);
+  float dotV=(1.-smoothstep(dw-px/.07*.5,dw+px/.07*.5,dr))*(.16/dw)*step(h21(ci+3.),.55);
+  float fine=1.-smoothstep(.01,.03,px);
+  base*=1.-.42*clamp(hatch,0.,1.)-woods*.4*dotV*fine;
+  // (No grey wash for the woods from afar: it read as blotches, Dec 17.)
+  // Ink: a strong outline round the islands, a fainter one on the mainland.
+  float iw=max(.07,fwi*.65);
+  float inkI=(1.-smoothstep(iw-fwi*.5,iw+fwi*.5,abs(si-.03)))*max(.8,min(1.,.07/iw*1.4));
+  float sw=max(.05,fwd*.65);
+  float inkS=(1.-smoothstep(sw-fwd*.5,sw+fwd*.5,abs(sd-.03)))*max(.6,min(1.,.05/sw*1.4));
+  base=mix(base,vec3(.24,.2,.165),max(inkI*.92,inkS*.45));
+  // Paper: big soft blotches, then fibre and grain close up.
+  base*=1.+.07*fbm(chartXZ*.3+7.,px)+.06*fbm(chartXZ*4.+1.,px);
   float fib=sin(chartXZ.x*190.+sin(chartXZ.y*23.)*3.)*sin(chartXZ.y*61.+chartXZ.x*7.);
-  base*=1.+(.028*(grain-.5)+.02*fib)*(1.-smoothstep(.004,.03,fwidth(chartXZ.x)));
+  base*=1.+.018*fib*(1.-smoothstep(.004,.03,px));
   float landAlpha=landA;
   if(level>.5&&landAlpha<.004)discard;
   vec2 p=chartXZ;
@@ -99,7 +122,7 @@ function sheet(level,uniforms,hole=0){
   const mat=new THREE.MeshLambertMaterial({color:0xffffff,depthFunc:THREE.LessDepth})
   // Anti-aliased shore edge of the raised land (needs MSAA, stage.js).
   if(level>.5)mat.alphaToCoverage=true
-  mat.customProgramCacheKey=()=> 'intro-chart-v7-'+level+'-'+hole
+  mat.customProgramCacheKey=()=> 'intro-chart-v8-'+level+'-'+hole
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms,{level:{value:level},hole:{value:hole}})
     // Relief (terrain.js): the height field lifts the sheet, and its slope
@@ -173,10 +196,12 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
     swap(tex){U.wet.value=tex},
     draw(t){
       U.clockTime.value=t;U.fx.value=1-ramp(37,40,t)
-      U.roll.value=1.33+104*Math.pow(ramp(2.43,7.95,t),2.25)
+      // The map lies open throughout (Dec 17; it was rolled round the rose
+      // and unrolled from 2.4 to 8 s).
+      U.roll.value=999
       U.contact.value=.23*ramp(7.5,10,t)*(1-ramp(31.5,36.6,t))
       U.elevation.value=.014*(1-ramp(...F.flatten,t))
-      U.relief.value=1-ramp(...F.flatten,t)
+      U.relief.value=(1-ramp(...F.flatten,t))*(1-.5*(1-ramp(-F.prelude*.55,0,t)))
       U.roseFlat.value=1-ramp(5,8,t)
       layers[1].position.y=U.elevation.value
       layers[1].visible=U.elevation.value>.00002

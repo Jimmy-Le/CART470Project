@@ -106,6 +106,16 @@ export function paperModels(atlas,phone=false){
   ring(.13,.104,.171,red);ring(.099,.092,.173,umber)
   drum(0,.174,0,.069,.025,brass,light,32)
   beam([-.042,.201,0],[.042,.201,0],.006,shade)
+  // A sundial's gnomon on the rose (Dec 17): a brass fin, high at the hub
+  // and sloping to the north point, so the dawn sun sweeps its shadow round.
+  part('rose',base,{rate:0})
+  {
+    const foot=[0,.2,0],top=[0,.52,.02],tip=pt(.5,0,.115),th=.007
+    const L=v=>add(v,[-th,0,0]),R=v=>add(v,[th,0,0])
+    tri(L(foot),L(top),L(tip),brass);tri(R(foot),R(tip),R(top),gold)
+    quad(L(top),R(top),R(tip),L(tip),light)
+    beam(top,tip,.006,umber);beam(foot,top,.009,umber)
+  }
 
   // The hills are in the relief now (terrain.js, Dec 17); the stacked paper
   // discs looked odd. Set PAPER_HILLS to true to bring them back.

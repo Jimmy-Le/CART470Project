@@ -32,6 +32,19 @@ export function makeStage(host,atlas,opts){
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(43,1,.012,340),ortho=new THREE.OrthographicCamera()
   let disposed=false,active=quality,mask,maskWide,terrain,ground,light,lens,air,pieces=[],camAt,W,H,ratio
   const paper=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})
+  // The compass rose's own material (Dec 17): while flat it is printed on
+  // the chart in sepia ink, and takes its brass colours as it rises.
+  const printed={value:1}
+  const rose=paper.clone()
+  rose.onBeforeCompile=s=>{
+    s.uniforms.printed=printed
+    s.fragmentShader='uniform float printed;\n'+s.fragmentShader.replace('#include <color_fragment>',
+      `#include <color_fragment>
+      float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11));
+      vec3 sepia=mix(vec3(.075,.05,.035),vec3(.62,.56,.43),smoothstep(.02,.5,lum));
+      diffuseColor.rgb=mix(diffuseColor.rgb,sepia,printed);`)
+  }
+  rose.customProgramCacheKey=()=>'intro-rose-print'
   const linear=new Float32Array(256)
   for(let i=0;i<256;i++)linear[i]=new THREE.Color().setRGB(i/255,0,0,THREE.SRGBColorSpace).r
 
@@ -62,13 +75,16 @@ export function makeStage(host,atlas,opts){
     light=makeLight(scene,active);ground=makeGround(scene,atlas,active,null,mask,terrain,null,maskWide)
     lens=lean?null:makeLens(renderer,active)
     air=cutOuts(scene,active)
+    let parts=0
     pieces=paperModels(atlas,lean).map(part=>{
       const geo=new THREE.BufferGeometry()
       geo.setAttribute('position',new THREE.Float32BufferAttribute(part.verts,3))
       geo.setAttribute('color',new THREE.BufferAttribute(Float32Array.from(part.colors,c=>linear[c]),3))
       geo.computeVertexNormals();geo.computeBoundingSphere()
-      const mesh=new THREE.Mesh(geo,paper)
+      const mesh=new THREE.Mesh(geo,part.kind==='rose'?rose:paper)
       mesh.matrixAutoUpdate=false;mesh.castShadow=!lean;mesh.receiveShadow=!lean
+      // Rose layers in order: drawn flat, they would fight in the depth buffer.
+      if(part.kind==='rose')mesh.renderOrder=10+parts++
       scene.add(mesh)
       const {verts,colors,...moving}=part;return {mesh,part:moving}
     })
@@ -126,6 +142,10 @@ export function makeStage(host,atlas,opts){
     cam.lookAt(x+dx,y+dy,z+dz);cam.updateProjectionMatrix()
     const focus=focusDistance(t,view,atlas),sun=light.set(t,view,focus)
     ground.draw(t);air.draw(t)
+    // Printed while flat; the layers draw in order, ignoring depth, until it
+    // has some height.
+    printed.value=Math.max(1-ramp(-3.3,-1.5,t),ramp(3.5,4.5,t))
+    rose.depthTest=!(t<-2.6||t>4.2)
     for(const {part,mesh} of pieces){
       const m=pose(part,t)
       mesh.visible=!!m
@@ -140,7 +160,7 @@ export function makeStage(host,atlas,opts){
     if(disposed)return
     disposed=true
     renderer.domElement.removeEventListener('webglcontextlost',lost)
-    clearScene();paper.dispose();mask?.dispose();maskWide?.dispose();terrain?.dispose()
+    clearScene();paper.dispose();rose.dispose();mask?.dispose();maskWide?.dispose();terrain?.dispose()
     renderer.dispose();renderer.domElement.remove();overlay.remove()
   }
   return {ready,draw,plan,configure,upgrade,dispose,get quality(){return active}}

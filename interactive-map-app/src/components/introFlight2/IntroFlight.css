@@ -49,3 +49,17 @@
 .hf .hf-actions {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:4vh;opacity:var(--hf-go)}
 .hf .hf-actions .hf-explore {margin-top:0;opacity:1}
 .hf .hf-replay {opacity:var(--hf-go)}
+/* Opening act (Dec 17): the whole map waits for a tap. */
+.hf .hf-prompt {position:absolute;left:50%;bottom:6vh;transform:translateX(-50%);width:max-content;max-width:92vw;text-align:center;pointer-events:none;
+  padding:3vh 7vw 3.4vh;background:radial-gradient(closest-side,rgba(238,227,201,.93) 35%,rgba(234,221,191,.62) 68%,transparent 100%)}
+.hf .hf-prompt h2 {margin:0;font-weight:400;font-family:"Intro Fell",Georgia,serif;white-space:nowrap;color:#40352a;font-size:clamp(1.8rem,min(4.4vw,7.5vh),4.4rem);line-height:1.1;text-shadow:0 1px 0 #fff2d2}
+.hf .hf-prompt p {margin:.7em 0 0;font-family:"Intro Garamond","Intro Fell",Georgia,serif;font-size:clamp(1rem,min(1.5vw,3vh),1.7rem);letter-spacing:.08em;animation:hf-breathe 2.6s ease-in-out infinite}
+@keyframes hf-breathe {0%,100%{opacity:.45}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hf .hf-prompt p{animation:none}}
+.hf .hf-world {cursor:pointer}
+.hf .hf-lang {position:absolute;top:max(env(safe-area-inset-top),16px);left:max(env(safe-area-inset-left),18px);display:flex;align-items:center;gap:.2em;
+  padding:.25em .7em;background:#e4d8bbe8;border:1px solid #40352a;font-size:1rem}
+.hf .hf-lang button {min-height:40px;border:0;background:none;padding:0 .45em;opacity:.55;font-family:"Intro Garamond","Intro Fell",Georgia,serif;font-size:1.05rem}
+.hf .hf-lang button[aria-pressed="true"] {opacity:1;text-decoration:underline;text-underline-offset:.25em}
+.hf .hf-lang button:hover {opacity:1}
+.hf .hf-lang-sep {opacity:.5}

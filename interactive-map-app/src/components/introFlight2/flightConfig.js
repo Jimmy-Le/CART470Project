@@ -2,6 +2,9 @@
 const key=(time,position,target)=>({time,position,target})
 export const FLIGHT={
   duration:40,phoneDuration:30,fov:43,
+  // Opening act (Dec 17, for the museum): the whole map waits for a tap,
+  // then the camera dives for this many seconds down to the compass (t=0).
+  prelude:5.5,
   frames:[
     key(0,[-12.15,2.95,13.45],[-12.15,0,13.45]),
     key(1.8,[-12.15,2.67,13.45],[-12.15,0,13.45]),

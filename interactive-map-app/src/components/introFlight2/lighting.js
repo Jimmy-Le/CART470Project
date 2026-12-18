@@ -95,7 +95,9 @@ export function makeLens(renderer,quality){
       const aperture=1-ramp(19.9,24,t)
       // Less depth-of-field blur (Dec 17, sharper picture); was 4.3 / 2.5.
       U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7))
-      U.daylight.value=ramp(1.7,5.8,t);U.amount.value=1-ramp(37,40,t);U.seconds.value=t
+      // Daylight throughout (Dec 17): the opening is the day-lit map (was a
+      // blue night before dawn, ramp(1.7,5.8,t)).
+      U.daylight.value=1;U.amount.value=1-ramp(37,40,t);U.seconds.value=t
       const [x,y,z]=view.eye,[a,b,d]=view.project(x+sun.x,y+sun.y,z+sun.z)
       const beam=ramp(3.75,4.82,t)*(1-ramp(6.35,9.2,t))
       U.sunUV.value.set(d>.01?a:0,d>.01?1-b:0,d>.01?beam:0)
@@ -123,14 +125,22 @@ export function makeLight(scene,quality){
   return {
     set(t,view,focus){
       const [x,y,z]=view.eye,[u,,v]=view.forward
-      const morning=ramp(2.1,5.45,t),noon=ramp(19,34,t),plain=ramp(37,40,t)
+      // Opening map (t<0): a high, even light like the end, so it reads as a
+      // map; it lowers to the morning sun as the camera dives (Dec 17).
+      const morning=1,noon=Math.max(ramp(19,34,t),1-ramp(-F.prelude*.55,0,t)),plain=ramp(37,40,t)
       const near=1.6+2*y+focus*.98
       scene.background.copy(dawn).lerp(dusk,morning).lerp(day,noon)
       scene.fog.color.copy(scene.background)
       scene.fog.near=near+300*plain;scene.fog.far=near+10+5.8*y+300*plain
       const reach=Math.min(12,focus),span=Math.max(t<4?1.75:1.57,Math.min(45,y*2.6))
       const cell=2*span/N,a=Math.round((x+u*reach)/cell)*cell,b=Math.round((z+v*reach)/cell)*cell
-      dir.set(1,mix(.119,.38,ramp(4.5,10,t))+.62*noon,-.34).normalize()
+      // The sun comes round the compass at dawn, so the rose's shadows sweep
+      // across it like a sundial's (Dec 17); it settles in the old direction.
+      const turn=ramp(.5,4.2,t),swing=-2.7*(1-turn*turn*(3-2*turn)),cw=Math.cos(swing),sw=Math.sin(swing)
+      // ...and climbs while it does, so the fin's shadow falls across the face
+      // (a flat face gets almost no light from a sun on the horizon).
+      const climb=.5*ramp(.6,3,t)*(1-ramp(3.7,5.6,t))
+      dir.set(cw+.34*sw,mix(.119,.38,ramp(4.5,10,t))+climb+.62*noon,sw-.34*cw).normalize()
       key.target.position.set(a,0,b)
       key.position.copy(key.target.position).addScaledVector(dir,65)
       key.color.copy(sunBlue).lerp(sunGold,morning).lerp(sunWhite,noon)
