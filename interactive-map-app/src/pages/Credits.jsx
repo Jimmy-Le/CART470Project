@@ -103,6 +103,9 @@ export default function Credits() {
   const [failed, setFailed] = useState(false);
   const [stop, setStop] = useState(0);
   const [gullStop, setGullStop] = useState(Infinity); // the stop where Steven Gull boards (paperCity.js)
+  // Which section each stop shows (paperCity.js, stopSections): a section
+  // too long for one screen has several stops (Dec 18).
+  const [stopSections, setStopSections] = useState(null);
   const [reduce, setReduce] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [fontsReady, setFontsReady] = useState(false);
   const [gullLine, setGullLine] = useState(-1);
@@ -212,6 +215,7 @@ export default function Credits() {
     }
     cityRef.current = city;
     setGullStop(Math.ceil(city.gullState?.boardAt ?? Infinity));
+    setStopSections(city.stopSections);
     const m = motion.current;
     if (import.meta.env.DEV) Object.assign(window, { __credits: m, __city: city, __fold: fold.current }); // for checking in the browser
     m.max = city.stops.length - 1;
@@ -427,7 +431,8 @@ export default function Credits() {
   }, [turtleLine]);
 
   // ---- Cartouche: opening, the section of the street, ending.
-  const stops = (credits?.sections.length ?? 0) + 2;
+  // Original: one stop per section (sections + 2).
+  const stops = stopSections?.length ?? (credits?.sections.length ?? 0) + 2;
   let cartouche = null;
   if (failed || webglFailed) {
     cartouche = (
@@ -468,10 +473,12 @@ export default function Credits() {
       </Framed>
     );
   } else if (credits) {
-    const section = credits.sections[stop - 1];
+    const index = stopSections ? stopSections[stop] : stop - 1;
+    const section = credits.sections[index];
     if (section) {
       cartouche = (
-        <Framed className="cr-cartouche cr-cartouche--section" key={`s-${stop}-${lang}`}>
+        // Keyed by section, so the card stays put between its stops.
+        <Framed className="cr-cartouche cr-cartouche--section" key={`s-${index}-${lang}`}>
           <Kicker><span className="cr-numeral">{section.number}</span>{section.label}</Kicker>
           <h2 className="cr-heading">{section.title}</h2>
           {section.note && <><span className="cr-rule" /><p className="cr-note">{section.note}</p></>}

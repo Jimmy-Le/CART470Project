@@ -99,7 +99,9 @@ const AWNINGS = ['#3f6b5b', '#8e3b2f', '#2f4f6e', '#b5853a'];
 // Shops with their own colours (Dec 14): Ivirtivik, the Inuit centre in
 // Verdun, in the blue of its sign.
 const SHOP_AWNINGS = { Ivirtivik: '#4f86b5' };
-export function plex(seed, shop = null, signStyle = 'board') {
+// res: how finely it is drawn (Dec 18: the back row, further away, uses
+// its own, coarser set of plexes, so it never repeats the front row's).
+export function plex(seed, shop = null, signStyle = 'board', res = 1) {
   const r = seeded(seed);
   const floors = r() < 0.55 ? 3 : 2;
   const w = 5.2 + r() * 1.8;
@@ -114,12 +116,14 @@ export function plex(seed, shop = null, signStyle = 'board') {
   // the plain cornice, a slate mansard with dormers, a stepped brick
   // parapet with its name plate, or a wooden cornice on brackets; a bay
   // window up the middle; flower boxes; railings painted or iron.
-  const roofStyle = ['cornice', 'mansard', 'parapet', 'brackets'][Math.floor(r() * 4)];
+  // Dec 18: two more roof lines, a pointed gable with an attic window and
+  // a greystone corner turret with its slate cone.
+  const roofStyle = ['cornice', 'mansard', 'parapet', 'brackets', 'gable', 'turret'][Math.floor(r() * 6)];
   const bay = !shop && floors >= 2 && r() < 0.35;
   const flowers = r() < 0.35;
   const railing = r() < 0.6 ? COLOURS.iron : ['#3f6b5b', '#2f4f6e', '#e9e4d8', '#8e3b2f'][Math.floor(r() * 4)];
   const trimColour = r() < 0.5 ? shade(brick, 0.35) : '#e4dccb';
-  const extra = roofStyle === 'mansard' ? 1.15 : roofStyle === 'parapet' ? 0.5 : 0;
+  const extra = roofStyle === 'mansard' ? 1.15 : roofStyle === 'parapet' ? 0.5 : roofStyle === 'gable' ? 1.25 : roofStyle === 'turret' ? 1.5 : 0;
   const h = base + floors * floorH + corniceH + 0.2 + extra;
   const top = h - base - floors * floorH; // where the walls begin
   const windows = []; // [x, y, w, h, arched]: lit at night (windowLights)
@@ -150,6 +154,19 @@ export function plex(seed, shop = null, signStyle = 'board') {
         windows.push([dx - 0.26, mt + 0.48, 0.52, 0.45, false]);
         rect(ctx, dx - 0.02, mt + 0.48, 0.04, 0.45, trimColour);
       }
+    } else if (roofStyle === 'gable') {
+      // A steep pointed gable over the middle, its trim boards, a round
+      // attic window (lit at night like the others).
+      const gt = top - corniceH - extra, gb = top - corniceH + 0.04, gl = w * 0.18, gr = w * 0.82;
+      ctx.fillStyle = shade(brick, -0.06);
+      ctx.beginPath(); ctx.moveTo(gl, gb); ctx.lineTo(w / 2, gt); ctx.lineTo(gr, gb); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = trimColour; ctx.lineWidth = 0.1; ctx.lineJoin = 'miter';
+      ctx.beginPath(); ctx.moveTo(gl - 0.1, gb + 0.02); ctx.lineTo(w / 2, gt - 0.06); ctx.lineTo(gr + 0.1, gb + 0.02); ctx.stroke();
+      const cx = w / 2, cy = gt + (gb - gt) * 0.6, rr = 0.26;
+      ctx.fillStyle = trimColour; ctx.beginPath(); ctx.arc(cx, cy, rr + 0.07, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = r() < 0.6 ? COLOURS.glass : COLOURS.glassDark; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.fill();
+      rect(ctx, cx - 0.02, cy - rr, 0.04, rr * 2, trimColour); rect(ctx, cx - rr, cy - 0.02, rr * 2, 0.04, trimColour);
+      windows.push([cx - rr * 0.8, cy - rr * 0.8, rr * 1.6, rr * 1.6, false]);
     } else if (roofStyle === 'parapet') {
       const pt = top - corniceH - extra;
       ctx.fillStyle = shade(brick, -0.08);
@@ -232,6 +249,41 @@ export function plex(seed, shop = null, signStyle = 'board') {
         rect(ctx, 0.05, by - 0.75, w - 0.1, 0.06, railing);
         for (let x = 0.1; x < w - 0.1; x += 0.18) rect(ctx, x, by - 0.75, 0.035, 0.7, railing);
         if (railing !== COLOURS.iron) rect(ctx, 0.05, by - 0.4, w - 0.1, 0.03, railing);
+      }
+    }
+    // The corner turret (Dec 18): a round greystone tower up the side the
+    // stairs leave free, from the first balcony to over the cornice, under a
+    // slate cone with a finial. The windows it covers are taken out of the
+    // night lights.
+    if (roofStyle === 'turret') {
+      const tw = Math.min(1.7, bayW * 0.95), tx = stairsLeft ? w - tw - 0.06 : 0.06;
+      const tTop = top - corniceH - 0.15, tBottom = top + Math.max(1, floors - 1) * floorH - 0.05;
+      const stone = '#b5ab96';
+      rect(ctx, tx, tTop, tw, tBottom - tTop, stone);
+      rect(ctx, tx + tw * 0.68, tTop, tw * 0.32, tBottom - tTop, 'rgba(50, 40, 30, .12)'); // round: its far side in shade
+      rect(ctx, tx + tw * 0.08, tTop, tw * 0.14, tBottom - tTop, 'rgba(255, 250, 235, .14)');
+      ctx.fillStyle = 'rgba(60, 55, 45, .12)';
+      for (let y = tTop + 0.3; y < tBottom; y += 0.46) ctx.fillRect(tx, y, tw, 0.02);
+      ctx.fillStyle = shade(stone, -0.18); // corbel under it
+      ctx.beginPath(); ctx.moveTo(tx, tBottom); ctx.lineTo(tx + tw, tBottom); ctx.lineTo(tx + tw / 2, tBottom + 0.45); ctx.closePath(); ctx.fill();
+      rect(ctx, tx - 0.06, tTop - 0.1, tw + 0.12, 0.14, shade(stone, -0.25));
+      ctx.fillStyle = '#5d6168';
+      const tip = tTop - 0.1 - extra - 0.35;
+      ctx.beginPath(); ctx.moveTo(tx - 0.12, tTop - 0.08); ctx.lineTo(tx + tw / 2, tip); ctx.lineTo(tx + tw + 0.12, tTop - 0.08); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, .1)'; ctx.beginPath(); ctx.moveTo(tx + tw / 2, tip); ctx.lineTo(tx - 0.12, tTop - 0.08); ctx.lineTo(tx + tw / 2, tTop - 0.08); ctx.closePath(); ctx.fill();
+      rect(ctx, tx + tw / 2 - 0.03, tip - 0.35, 0.06, 0.38, COLOURS.iron);
+      ctx.fillStyle = COLOURS.iron; ctx.beginPath(); ctx.arc(tx + tw / 2, tip - 0.36, 0.06, 0, Math.PI * 2); ctx.fill();
+      for (let i = windows.length - 1; i >= 0; i--) {
+        const [x, y, ww] = windows[i];
+        if (x + ww > tx && x < tx + tw && y < tBottom) windows.splice(i, 1);
+      }
+      // Its own tall windows, one a floor.
+      for (let f = 0; f < floors - 1; f++) {
+        const y = top + f * floorH + 0.35, ww = tw * 0.42, wx = tx + tw * 0.24, wh = floorH * 0.55;
+        rect(ctx, wx - 0.06, y - 0.12, ww + 0.12, 0.12, '#e4dccb');
+        rect(ctx, wx, y, ww, wh, r() < 0.5 ? COLOURS.glass : COLOURS.glassDark);
+        rect(ctx, wx + ww / 2 - 0.025, y + 0.05, 0.05, wh - 0.05, COLOURS.cream);
+        windows.push([wx, y, ww, wh, false]);
       }
     }
     // The shop on the ground floor (Dec 14: signs of several kinds). Every
@@ -361,9 +413,11 @@ export function plex(seed, shop = null, signStyle = 'board') {
         ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx, sy - 0.75); ctx.stroke();
       }
     }
-  });
-  // roof: height of the roof line above the bottom (for snow at the end).
-  return { ...art, floors, floorH, base, top, stairsLeft, shop, windows, neon, roof: h - (top - corniceH - extra) };
+  }, { res });
+  // roof: height of the roof line above the bottom (for snow at the end):
+  // on the cornice under a gable or a turret's cone.
+  const flatTop = roofStyle === 'gable' || roofStyle === 'turret' ? top - corniceH : top - corniceH - extra;
+  return { ...art, floors, floorH, base, top, stairsLeft, shop, windows, neon, roof: h - flatTop };
 }
 
 // Trees along the sidewalk (Dec 14: several kinds, in autumn): sugar
@@ -730,6 +784,57 @@ const LANDMARKS = {
 const LANDMARK_SIZE = { habitat: [5.6, 4.8], biosphere: [4.8, 4.6], clock: [3, 6], bridge: [14, 6], stadium: [7, 6], skyline: [11, 7], silo: [8, 6],
   refinery: [9, 7], port: [11, 7], station: [13, 5], liftBridge: [15, 7] };
 export const LANDMARK_NAMES = Object.keys(LANDMARKS);
+
+// Far parish churches (Dec 18): Montréal's "hundred steeples", for the
+// back of the street once every landmark has been shown (a landmark is
+// shown once, however many sections there are). Not any one church: each
+// seed gives its own nave, roof, tower(s) and spire, in the far colours.
+export const CHURCH_SIZE = [6, 7.2];
+export function church(seed) {
+  const r = seeded(seed);
+  const [W, H] = CHURCH_SIZE;
+  const kind = ['spire', 'twin', 'dome', 'spire'][Math.floor(r() * 4)];
+  const stone = ['#c3b9a3', '#bdb29b', '#c8bea8'][Math.floor(r() * 3)];
+  const roof = ['#a7a9a6', '#9aa7a0', '#b4a58c'][Math.floor(r() * 3)]; // tin, weathered copper, slate
+  return piece(W, H, (ctx) => {
+    const ground = H;
+    const naveL = kind === 'twin' ? 1.0 : 1.9, naveR = W - 0.3, naveTop = 4.3 + r() * 0.5;
+    // The nave and its pitched roof.
+    rect(ctx, naveL, naveTop, naveR - naveL, ground - naveTop, stone);
+    ctx.fillStyle = roof;
+    ctx.beginPath(); ctx.moveTo(naveL - 0.1, naveTop); ctx.lineTo((naveL + naveR) / 2, naveTop - 1.1); ctx.lineTo(naveR + 0.1, naveTop); ctx.closePath(); ctx.fill();
+    // Tall windows down the nave, faint.
+    for (let x = naveL + 0.5; x < naveR - 0.4; x += 0.7) {
+      ctx.fillStyle = 'rgba(80, 70, 58, .28)';
+      ctx.beginPath(); ctx.moveTo(x, ground - 0.5); ctx.lineTo(x, naveTop + 0.75); ctx.arc(x + 0.14, naveTop + 0.75, 0.14, Math.PI, 0); ctx.lineTo(x + 0.28, ground - 0.5); ctx.fill();
+    }
+    const tower = (x, w, top, spire) => {
+      rect(ctx, x, top, w, ground - top, shade(stone, -0.04));
+      rect(ctx, x + w - w * 0.28, top, w * 0.28, ground - top, 'rgba(60, 50, 40, .08)'); // its shaded side
+      // Belfry: a louvred arch, then a cornice.
+      ctx.fillStyle = 'rgba(70, 60, 50, .4)';
+      ctx.beginPath(); ctx.moveTo(x + w * 0.3, top + 1.0); ctx.lineTo(x + w * 0.3, top + 0.55); ctx.arc(x + w / 2, top + 0.55, w * 0.2, Math.PI, 0); ctx.lineTo(x + w * 0.7, top + 1.0); ctx.fill();
+      rect(ctx, x - 0.08, top - 0.12, w + 0.16, 0.14, shade(stone, -0.12));
+      ctx.fillStyle = roof;
+      if (spire === 'dome') {
+        ctx.beginPath(); ctx.ellipse(x + w / 2, top - 0.12, w * 0.5, w * 0.6, 0, Math.PI, 0); ctx.fill();
+        rect(ctx, x + w / 2 - 0.08, top - 0.12 - w * 0.6 - 0.45, 0.16, 0.45, roof);
+      } else {
+        const tip = top - 0.12 - (spire === 'tall' ? 2.4 : 1.3);
+        ctx.beginPath(); ctx.moveTo(x - 0.05, top - 0.12); ctx.lineTo(x + w / 2, tip); ctx.lineTo(x + w + 0.05, top - 0.12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, .12)'; // the lit face of the spire
+        ctx.beginPath(); ctx.moveTo(x + w / 2, tip); ctx.lineTo(x + w / 2, top - 0.12); ctx.lineTo(x - 0.05, top - 0.12); ctx.closePath(); ctx.fill();
+      }
+      // The cross.
+      ctx.fillStyle = COLOURS.iron;
+      const ct = spire === 'dome' ? top - 0.12 - w * 0.6 - 0.75 : top - 0.12 - (spire === 'tall' ? 2.4 : 1.3) - 0.35;
+      ctx.fillRect(x + w / 2 - 0.025, ct, 0.05, 0.38); ctx.fillRect(x + w / 2 - 0.13, ct + 0.1, 0.26, 0.05);
+    };
+    if (kind === 'twin') { tower(0.15, 1.15, 2.6, 'short'); tower(W - 1.6, 1.15, 2.6, 'short'); }
+    else if (kind === 'dome') tower(0.3, 1.5, 3.4, 'dome');
+    else tower(0.35, 1.35, 2.9 + r() * 0.4, 'tall');
+  }, { res: 0.75 });
+}
 export function landmark(name) {
   const [w, h] = LANDMARK_SIZE[name];
   return piece(w, h, LANDMARKS[name], { res: 0.75 });
@@ -1240,7 +1345,9 @@ export function waves(width, { colour, top = shade(colour, 0.08), seed = 1, heig
 }
 
 // The sky, a single soft gradient with a pale sun.
-export function sky() {
+// sun: false (Dec 18) leaves the painted sun out: the sun is its own piece
+// now (sunDisc), moving across the sky as the day goes on.
+export function sky({ sun = true } = {}) {
   return piece(16, 9, (ctx) => {
     const g = ctx.createLinearGradient(0, 0, 0, 9);
     g.addColorStop(0, '#e2dccb');
@@ -1248,9 +1355,69 @@ export function sky() {
     g.addColorStop(1, '#f3e6cc');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 16, 9);
-    ctx.fillStyle = 'rgba(244, 220, 170, .55)';
-    ctx.beginPath(); ctx.arc(11.5, 3.2, 0.9, 0, Math.PI * 2); ctx.fill();
+    if (sun) {
+      ctx.fillStyle = 'rgba(244, 220, 170, .55)';
+      ctx.beginPath(); ctx.arc(11.5, 3.2, 0.9, 0, Math.PI * 2); ctx.fill();
+    }
   }, { grainy: true, res: 0.3 });
+}
+
+// ---- The daylight (Dec 18): pieces for the light of the street.
+
+// The sun: a pale paper disc with a soft edge (Dec 18, second try).
+export function sunDisc() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(248, 228, 186, 1)'); g.addColorStop(0.7, 'rgba(248, 228, 186, 1)');
+  g.addColorStop(0.8, 'rgba(248, 228, 186, .35)'); g.addColorStop(1, 'rgba(248, 228, 186, 0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+  return canvas;
+}
+
+// A shaft of light: brightest at the top, fading down and to its edges.
+export function lightShaft() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64; canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  for (let y = 0; y < 256; y++) {
+    const v = Math.pow(1 - y / 256, 1.4);
+    const g = ctx.createLinearGradient(0, 0, 64, 0);
+    g.addColorStop(0, 'rgba(255, 236, 196, 0)'); g.addColorStop(0.5, `rgba(255, 236, 196, ${v})`); g.addColorStop(1, 'rgba(255, 236, 196, 0)');
+    ctx.fillStyle = g; ctx.fillRect(0, y, 64, 1);
+  }
+  return canvas;
+}
+
+// The sun's sparkles on the river: short bright strokes, spread evenly so
+// the strip repeats along the water without a seam.
+export function sunGlitter(width, seed = 57) {
+  const r = seeded(seed);
+  return piece(width, 1.6, (ctx) => {
+    for (let k = 0; k < width * 2.2; k++) {
+      const x = r() * width, y = 0.08 + r() * 1.4, len = 0.06 + r() * 0.28;
+      ctx.fillStyle = `rgba(255, ${238 + Math.floor(r() * 17)}, ${210 + Math.floor(r() * 35)}, ${0.35 + r() * 0.6})`;
+      ctx.fillRect(Math.min(width - len, x), y, len, 0.025 + r() * 0.03);
+    }
+  }, { grainy: false, res: 0.6 });
+}
+
+// The same tree with gaps between its leaves, for its shadow only: the
+// sun comes through, so the shade it casts on the houses is dappled.
+export function dappled(treeArt, seed) {
+  const r = seeded(seed);
+  const canvas = document.createElement('canvas');
+  canvas.width = treeArt.canvas.width; canvas.height = treeArt.canvas.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(treeArt.canvas, 0, 0);
+  ctx.globalCompositeOperation = 'destination-out';
+  const W = canvas.width, H = canvas.height;
+  for (let k = 0; k < 70; k++) {
+    const x = r() * W, y = r() * H * 0.7, rad = (0.025 + r() * 0.05) * W;
+    ctx.beginPath(); ctx.ellipse(x, y, rad, rad * (0.6 + r() * 0.5), r() * 3, 0, Math.PI * 2); ctx.fill();
+  }
+  return { canvas, w: treeArt.w, h: treeArt.h };
 }
 
 // La Grande Roue at the Vieux-Port: the wheel (turned by the scene) and its
@@ -1601,6 +1768,307 @@ export function turtleLog() {
 // carved capitals at the corners, a deep cornice, the low attic with its
 // vents. In front: the wooden box painted with an Indigenous mural, and the
 // menu board.
+// The bagel bakery (Dec 18), after the St-Viateur bakery in the Mile End,
+// drawn in the street's own paper and not copied: a shop front of green
+// painted wood with its dentil cornice and pilasters, a tall window of white
+// frames with BAGEL painted on the glass in golden letters edged in blue,
+// sacks of flour stacked inside, a flower box under it, a white light-box
+// sign hanging over the door (a hot bagel, BOULANGERIE), a green awning by
+// the door, two floors of brick flats above. Only "BAGEL" is written: the
+// shop's name and its mascot are its own. Beside it stands a little bagel
+// of our own who waves (bagelBuddy, bagelArm; the scene moves the arm).
+export const BAGEL = { w: 6.8, h: 7.4, buddyX: 0.25 };
+export function bagelShop() {
+  const { w, h } = BAGEL;
+  const windows = [];
+  const art = piece(w, h, (ctx) => {
+    const brick = '#a35d45', trim = '#e2d8c4', green = '#2f6a4e', greenDark = '#24523c', greenLight = '#3f7d5f', frame = '#ece8dc';
+    const ground = h, top = 0.9, shopTop = 4.05;
+    // Brick, a cornice, two floors of windows with balconies.
+    rect(ctx, 0, top, w, ground - top, brick);
+    ctx.fillStyle = 'rgba(40, 25, 15, .08)';
+    for (let y = top + 0.12; y < shopTop; y += 0.17) ctx.fillRect(0, y, w, 0.015);
+    rect(ctx, -0.1, top - 0.45, w + 0.2, 0.45, shade(brick, -0.45));
+    for (let x = 0.15; x < w - 0.1; x += 0.36) rect(ctx, x, top - 0.13, 0.18, 0.13, shade(brick, -0.25));
+    for (const [f, y] of [[0, top + 0.4], [1, top + 1.85]]) {
+      for (const b of [0, 1, 2]) {
+        const x = 0.6 + b * 2.05, ww = 0.95, wh = 0.95;
+        rect(ctx, x - 0.08, y - 0.13, ww + 0.16, 0.13, trim);
+        rect(ctx, x, y, ww, wh, (f + b) % 2 ? COLOURS.glassDark : COLOURS.glass);
+        windows.push([x, y, ww, wh, false]);
+        rect(ctx, x + ww / 2 - 0.03, y + 0.05, 0.06, wh - 0.05, COLOURS.cream);
+        rect(ctx, x - 0.06, y + wh, ww + 0.12, 0.07, trim);
+      }
+      const by = y + 1.3;
+      rect(ctx, 0.1, by, w - 0.2, 0.09, COLOURS.iron);
+      rect(ctx, 0.1, by - 0.55, w - 0.2, 0.05, COLOURS.iron);
+      for (let x = 0.15; x < w - 0.15; x += 0.18) rect(ctx, x, by - 0.55, 0.03, 0.55, COLOURS.iron);
+    }
+    // The green shop front: cornice with dentils, a frieze, pilasters.
+    rect(ctx, -0.08, shopTop, w + 0.16, 0.22, green);
+    rect(ctx, -0.08, shopTop, w + 0.16, 0.05, greenLight);
+    for (let x = 0.05; x < w; x += 0.2) rect(ctx, x, shopTop + 0.22, 0.1, 0.1, greenDark);
+    rect(ctx, 0, shopTop + 0.32, w, 0.42, green);
+    rect(ctx, 0, shopTop + 0.72, w, 0.05, greenDark);
+    const fy = shopTop + 0.77; // top of the window and door
+    rect(ctx, 0, fy, 0.32, ground - fy, green); // left pilaster
+    rect(ctx, 0.24, fy, 0.08, ground - fy, greenDark);
+    rect(ctx, -0.04, fy - 0.02, 0.4, 0.16, greenLight); // its capital
+    // The window: white frames, transom lights on top.
+    const wx = 0.32, ww = w * 0.6, wb = ground - 0.75; // wb: the sill
+    rect(ctx, wx, fy, ww, wb - fy, frame);
+    const inside = '#6b5644';
+    const tH = 0.45;
+    for (let k = 0; k < 4; k++) rect(ctx, wx + 0.1 + k * (ww - 0.2) / 4 + 0.04, fy + 0.08, (ww - 0.2) / 4 - 0.08, tH - 0.12, k % 2 ? '#7a6450' : inside);
+    const gx = wx + 0.1, gy = fy + tH + 0.04, gw = ww - 0.2, gh = wb - gy - 0.1;
+    rect(ctx, gx, gy, gw, gh, inside);
+    // Warm light inside, at the back.
+    const warm = ctx.createLinearGradient(gx, gy, gx, gy + gh);
+    warm.addColorStop(0, 'rgba(255, 226, 170, .35)'); warm.addColorStop(1, 'rgba(255, 226, 170, .05)');
+    ctx.fillStyle = warm; ctx.fillRect(gx, gy, gw, gh);
+    windows.push([gx, gy, gw, gh * 0.55, false]);
+    // Sacks of flour stacked against the glass, at the left.
+    for (let row = 0; row < 4; row++) for (let c = 0; c < 2 - (row > 2 ? 1 : 0); c++) {
+      const sx = gx + 0.05 + c * 0.55, sy = gy + gh - 0.28 - row * 0.27;
+      ctx.fillStyle = row % 2 ? '#dcc7a0' : '#e6d4b0';
+      ctx.beginPath(); ctx.roundRect(sx, sy, 0.52, 0.26, 0.07); ctx.fill();
+      rect(ctx, sx + 0.06, sy + 0.1, 0.4, 0.03, 'rgba(160, 90, 40, .5)');
+    }
+    // The mullions of the window.
+    rect(ctx, wx + ww * 0.5 - 0.04, gy, 0.08, gh, frame);
+    rect(ctx, gx, gy + gh * 0.45, gw, 0.06, frame);
+    // BAGEL, painted on the glass: golden letters edged in blue.
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    const size = 0.78;
+    ctx.font = `900 ${size * PX}px 'Arial Black', 'Helvetica Neue', Arial, sans-serif`;
+    const tx = (gx + gw / 2) * PX, ty = (gy + gh * 0.52) * PX;
+    ctx.strokeStyle = '#2b5ba6'; ctx.lineWidth = 0.11 * PX; ctx.strokeText('BAGEL', tx, ty);
+    ctx.fillStyle = '#f4b54c'; ctx.fillText('BAGEL', tx, ty);
+    ctx.font = `700 ${0.2 * PX}px 'IM Fell English', Georgia, serif`;
+    ctx.lineWidth = 0.04 * PX; ctx.strokeText('BOULANGERIE', tx, ty - 0.55 * PX); ctx.fillText('BOULANGERIE', tx, ty - 0.55 * PX);
+    ctx.restore();
+    // The flower box under the window, on a stone base.
+    rect(ctx, wx, wb, ww, 0.75, '#9e978a');
+    rect(ctx, wx, wb, ww, 0.06, '#b9b2a4');
+    rect(ctx, wx + 0.1, wb + 0.08, ww - 0.2, 0.22, '#6e5a44');
+    const r = seeded(77);
+    for (let k = 0; k < 26; k++) {
+      const x = wx + 0.15 + r() * (ww - 0.3);
+      ctx.fillStyle = ['#5f8a4a', '#6f9a52', '#4d7a40'][k % 3];
+      ctx.beginPath(); ctx.ellipse(x, wb + 0.02, 0.1, 0.12, 0, 0, Math.PI * 2); ctx.fill();
+      if (k % 2) { ctx.fillStyle = ['#e46c9a', '#f2d04a', '#f4f0e6', '#d9533f'][k % 4]; ctx.beginPath(); ctx.arc(x + 0.03, wb - 0.06, 0.05, 0, Math.PI * 2); ctx.fill(); }
+    }
+    // The door: green, with its glass, under a green awning.
+    const dx = wx + ww + 0.12, dw = w - dx - 0.12;
+    rect(ctx, dx - 0.06, fy, dw + 0.12, ground - fy, green);
+    rect(ctx, dx + 0.08, fy + 0.15, dw - 0.16, (ground - fy) * 0.62, '#efe0b8');
+    rect(ctx, dx + 0.08, fy + 0.15, dw - 0.16, (ground - fy) * 0.62, 'rgba(120, 90, 60, .25)');
+    windows.push([dx + 0.08, fy + 0.15, dw - 0.16, (ground - fy) * 0.62, false]);
+    rect(ctx, dx + dw - 0.22, fy + (ground - fy) * 0.7, 0.06, 0.06, '#d9c27e');
+    rect(ctx, dx + dw / 2 - 0.03, fy + 0.15, 0.06, (ground - fy) * 0.62, green); // the door's glazing bar
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e0662e'; ctx.font = `700 ${0.14 * PX}px 'Helvetica Neue', Arial, sans-serif`;
+    ctx.fillText('OUVERT', (dx + dw / 2) * PX, (fy + 0.75) * PX);
+    ctx.fillStyle = '#2b5ba6'; ctx.font = `700 ${0.22 * PX}px 'Helvetica Neue', Arial, sans-serif`;
+    ctx.fillText('24h', (dx + dw / 2) * PX, (fy + 1.0) * PX);
+    ctx.restore();
+    ctx.fillStyle = '#2f7a5a';
+    ctx.beginPath(); ctx.moveTo(dx - 0.1, fy + 0.02); ctx.lineTo(w + 0.05, fy + 0.02); ctx.lineTo(w + 0.05, fy + 0.42); ctx.lineTo(dx + 0.2, fy + 0.42); ctx.closePath(); ctx.fill();
+    rect(ctx, dx + 0.2, fy + 0.42, w - dx - 0.15, 0.08, '#24614a');
+    // The white light-box sign over the door, on its iron arm.
+    const bxL = dx - 0.55, bxT = shopTop - 1.25, bw = 1.75, bh = 1.0;
+    ctx.strokeStyle = COLOURS.iron; ctx.lineWidth = 0.06;
+    ctx.beginPath(); ctx.moveTo(w - 0.05, bxT - 0.22); ctx.lineTo(bxL - 0.1, bxT - 0.22); ctx.stroke();
+    ctx.lineWidth = 0.025; ctx.beginPath(); ctx.moveTo(bxL + 0.2, bxT - 0.22); ctx.lineTo(bxL + 0.2, bxT); ctx.moveTo(bxL + bw - 0.2, bxT - 0.22); ctx.lineTo(bxL + bw - 0.2, bxT); ctx.stroke();
+    rect(ctx, bxL - 0.05, bxT - 0.05, bw + 0.1, bh + 0.1, '#2c2a28');
+    rect(ctx, bxL, bxT, bw, bh, '#f7f4ec');
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#2b5ba6'; ctx.font = `700 italic ${0.2 * PX}px 'Helvetica Neue', Arial, sans-serif`;
+    ctx.fillText('BAGELS', (bxL + bw / 2) * PX, (bxT + 0.17) * PX);
+    ctx.fillStyle = '#e0662e'; ctx.font = `700 ${0.15 * PX}px 'Helvetica Neue', Arial, sans-serif`;
+    ctx.fillText('BOULANGERIE', (bxL + bw / 2) * PX, (bxT + bh - 0.14) * PX);
+    ctx.restore();
+    // A hot bagel in the middle of the sign.
+    const cx = bxL + bw / 2, cy = bxT + 0.5;
+    ctx.fillStyle = '#c9a477'; ctx.beginPath(); ctx.arc(cx, cy, 0.23, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8c798'; ctx.beginPath(); ctx.arc(cx - 0.03, cy - 0.03, 0.17, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f7f4ec'; ctx.beginPath(); ctx.arc(cx, cy, 0.08, 0, Math.PI * 2); ctx.fill();
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#d4442e'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${0.075 * PX}px 'Helvetica Neue', Arial, sans-serif`;
+    ctx.fillText('CHAUD', cx * PX, (cy + 0.005) * PX);
+    ctx.restore();
+    windows.push([bxL + 0.05, bxT + 0.05, bw - 0.1, bh - 0.1, false]); // it is lit at night
+  });
+  return { ...art, windows, neon: [], roof: h - 0.45 };
+}
+
+// Our own bagel (Dec 18): a real Montréal sesame bagel, a little uneven,
+// shaded as a ring of dough (dark down into the hole, a lighter ridge, browner
+// at the outer edge, baked darker in patches) and covered in sesame seeds.
+// Its hole is its grin, wide and open, as in a cartoon mascot's laugh; big
+// eyes above it looking down at you, a crooked baker's cap. Its legs and
+// arms are separate pieces (bagelLeg, bagelArm): the scene makes it wave.
+export const BUDDY = { w: 1.12, h: 1.3, ring: [0.56, 0.8], rx: 0.47, ry: 0.42 };
+export function bagelBuddy() {
+  return piece(BUDDY.w, BUDDY.h, (ctx) => {
+    const ink = '#3b3127';
+    const [cx, cy] = BUDDY.ring, rx = BUDDY.rx, ry = BUDDY.ry, hx = cx + 0.01, hy = cy + 0.03, hr = 0.14;
+    const outline = () => {
+      ctx.beginPath();
+      for (let k = 0; k <= 48; k++) {
+        const a = (k / 48) * Math.PI * 2, wob = 1 + 0.035 * Math.sin(a * 4 + 0.7) + 0.02 * Math.sin(a * 7 + 2);
+        const x = cx + Math.cos(a) * rx * wob, y = cy + Math.sin(a) * ry * wob;
+        k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+    };
+    // The ring of dough, shaded from the hole out: dark where it dips into
+    // the hole, the light ridge, browner again at the outer edge.
+    const dough = ctx.createRadialGradient(hx, hy, hr * 0.8, cx, cy, rx * 1.02);
+    dough.addColorStop(0, '#7e4a22'); dough.addColorStop(0.28, '#c9874a'); dough.addColorStop(0.5, '#e8b062');
+    dough.addColorStop(0.72, '#d6984f'); dough.addColorStop(0.92, '#a8682f'); dough.addColorStop(1, '#8a5326');
+    ctx.fillStyle = dough; outline(); ctx.fill();
+    // Light from the upper left, shade lower right.
+    ctx.save(); outline(); ctx.clip();
+    const light = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
+    light.addColorStop(0, 'rgba(255, 236, 196, .28)'); light.addColorStop(0.5, 'rgba(255, 236, 196, 0)'); light.addColorStop(1, 'rgba(70, 35, 12, .28)');
+    ctx.fillStyle = light; ctx.fillRect(cx - rx - 0.05, cy - ry - 0.05, rx * 2 + 0.1, ry * 2 + 0.1);
+    // Patches baked darker, as from the wood oven.
+    const r = seeded(29);
+    for (let k = 0; k < 9; k++) {
+      const a = r() * Math.PI * 2, d = 0.55 + r() * 0.35;
+      ctx.fillStyle = `rgba(110, 58, 20, ${0.12 + r() * 0.14})`;
+      ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, 0.06 + r() * 0.06, 0.03 + r() * 0.03, a, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // Sesame seeds all over (a Montréal bagel is covered), each with a
+    // little shadow; none on the eyes or in the grin.
+    const eyes = [[cx - 0.16, cy - 0.21], [cx + 0.15, cy - 0.21]];
+    for (let k = 0; k < 150; k++) {
+      const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 0.93;
+      const x = cx + Math.cos(a) * rx * d, y = cy + Math.sin(a) * ry * d;
+      if (Math.abs(x - hx) < hr * 1.75 && y > hy - hr * 0.8 && y < hy + hr * 1.6) continue;
+      if (eyes.some(([ex, ey]) => Math.hypot(x - ex, (y - ey) * 0.8) < 0.1)) continue;
+      const rot = r() * 3;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+      ctx.fillStyle = 'rgba(90, 50, 20, .3)'; ctx.beginPath(); ctx.ellipse(0.006, 0.006, 0.022, 0.01, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = r() < 0.2 ? '#e9d6aa' : '#fbf1d8'; ctx.beginPath(); ctx.ellipse(0, 0, 0.022, 0.01, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    // The grin, cut clear through: a wide top edge, curving up at the right,
+    // a deep round chin.
+    const grin = () => {
+      ctx.beginPath();
+      ctx.moveTo(hx - hr * 1.55, hy - hr * 0.45);
+      ctx.quadraticCurveTo(hx - hr * 0.1, hy - hr * 0.05, hx + hr * 1.6, hy - hr * 0.75);
+      ctx.quadraticCurveTo(hx + hr * 1.35, hy + hr * 1.1, hx - hr * 0.05, hy + hr * 1.3);
+      ctx.quadraticCurveTo(hx - hr * 1.2, hy + hr * 1.1, hx - hr * 1.55, hy - hr * 0.45);
+      ctx.closePath();
+    };
+    ctx.save(); ctx.strokeStyle = 'rgba(95, 50, 20, .7)'; ctx.lineWidth = 0.06; ctx.lineJoin = 'round'; grin(); ctx.stroke(); ctx.restore();
+    cut(ctx, () => { grin(); ctx.fill(); });
+    // Big eyes, looking down at the passers-by, and raised brows.
+    for (const [ex, ey] of eyes) {
+      ctx.fillStyle = '#fbf7ee'; ctx.beginPath(); ctx.ellipse(ex, ey, 0.068, 0.095, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = ink; ctx.lineWidth = 0.02; ctx.stroke();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.ellipse(ex + 0.012, ey + 0.04, 0.038, 0.045, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fbf7ee'; ctx.beginPath(); ctx.arc(ex + 0.022, ey + 0.025, 0.011, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = ink; ctx.lineWidth = 0.024; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(ex, ey - 0.07, 0.07, Math.PI * 1.2, Math.PI * 1.8); ctx.stroke();
+    }
+    // The baker's cap, a little askew.
+    ctx.save(); ctx.translate(cx + 0.08, cy - ry + 0.04); ctx.rotate(0.18);
+    ctx.fillStyle = '#f7f3ea';
+    ctx.fillRect(-0.18, -0.07, 0.36, 0.09);
+    ctx.beginPath(); ctx.arc(-0.1, -0.14, 0.11, 0, Math.PI * 2); ctx.arc(0.03, -0.19, 0.12, 0, Math.PI * 2); ctx.arc(0.13, -0.13, 0.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0, 0, 0, .06)'; ctx.fillRect(-0.18, -0.01, 0.36, 0.03);
+    ctx.restore();
+  }, { res: 1.3 });
+}
+// ---- The sidewalk (Dec 18): paving slabs on the quay, a granite curb at
+// the water's edge, and low iron bollards with a chain between them.
+
+// The face of the quay as seen from the river: slabs of pale stone with
+// fine joints, each a little different, over a lighter granite curb with
+// its shadow line at the bottom (where the water meets it). Repeats
+// along the street. height: the strip's height; curbAt: the curb's top,
+// from the top of the strip.
+export function pavement(width, height, curbAt) {
+  const r = seeded(37);
+  return piece(width, height, (ctx) => {
+    rect(ctx, 0, 0, width, height, '#d9cfb6');
+    // The slabs: two courses, joints staggered.
+    const courses = [[0, curbAt * 0.48], [curbAt * 0.48, curbAt]];
+    courses.forEach(([y0, y1], c) => {
+      let x = c ? -0.6 : 0;
+      while (x < width) {
+        const w = 1.1 + r() * 0.6;
+        const tone = 0.96 + r() * 0.08;
+        ctx.fillStyle = `rgba(${Math.round(217 * tone)}, ${Math.round(207 * tone)}, ${Math.round(182 * tone)}, 1)`;
+        ctx.fillRect(Math.max(0, x), y0, Math.min(w, width - x), y1 - y0);
+        ctx.fillStyle = 'rgba(95, 82, 62, .32)';
+        if (x > 0) ctx.fillRect(x, y0, 0.025, y1 - y0); // the joint
+        x += w;
+      }
+      ctx.fillStyle = 'rgba(95, 82, 62, .28)';
+      ctx.fillRect(0, y1 - 0.02, width, 0.02);
+    });
+    // The curb: a lighter granite band, its rounded top catching the light,
+    // a darker line under it.
+    rect(ctx, 0, curbAt, width, 0.16, '#e6dfcd');
+    rect(ctx, 0, curbAt, width, 0.035, '#f3eee1');
+    for (let x = 1.9; x < width; x += 2.4) rect(ctx, x, curbAt, 0.02, 0.16, 'rgba(95, 82, 62, .25)');
+    rect(ctx, 0, curbAt + 0.16, width, 0.05, 'rgba(70, 60, 45, .35)');
+    // Below the curb, the quay wall, in big dark blocks (mostly under the water).
+    rect(ctx, 0, curbAt + 0.21, width, height - curbAt - 0.21, '#b5ab93');
+    for (let y = curbAt + 0.21; y < height; y += 0.42) {
+      ctx.fillStyle = 'rgba(80, 70, 52, .22)'; ctx.fillRect(0, y, width, 0.02);
+      for (let x = ((y * 3.1) % 1.3); x < width; x += 1.3) ctx.fillRect(x, y, 0.02, 0.42);
+    }
+  }, { res: 0.5 });
+}
+
+// A low cast-iron bollard, black, with a round cap and a ring for the
+// chain (sheet units; the ring is at BOLLARD.ring from the top).
+export const BOLLARD = { w: 0.22, h: 0.58, ring: 0.16 };
+export function bollard() {
+  const { w, h } = BOLLARD;
+  return piece(w, h, (ctx) => {
+    const iron = '#2f2a25';
+    ctx.fillStyle = iron;
+    ctx.beginPath(); ctx.moveTo(0.04, h); ctx.lineTo(0.06, 0.14); ctx.lineTo(w - 0.06, 0.14); ctx.lineTo(w - 0.04, h); ctx.closePath(); ctx.fill();
+    rect(ctx, 0.02, h - 0.06, w - 0.04, 0.06, iron); // base
+    rect(ctx, 0.045, 0.2, w - 0.09, 0.03, '#4a433b'); // a band
+    ctx.beginPath(); ctx.ellipse(w / 2, 0.12, w / 2 - 0.02, 0.06, 0, 0, Math.PI * 2); ctx.fill(); // the cap
+    ctx.beginPath(); ctx.arc(w / 2, 0.06, 0.035, 0, Math.PI * 2); ctx.fill(); // its knob
+    ctx.fillStyle = 'rgba(255, 245, 225, .18)'; ctx.fillRect(0.07, 0.24, 0.025, h - 0.32); // a glint
+  }, { res: 1 });
+}
+
+// A leg with its boot, hanging from the hip (top middle).
+export function bagelLeg() {
+  return piece(0.3, 0.36, (ctx) => {
+    rect(ctx, 0.12, 0, 0.06, 0.28, '#3b3127');
+    ctx.fillStyle = '#8e3b2f';
+    ctx.beginPath(); ctx.ellipse(0.18, 0.3, 0.12, 0.06, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f4efe2'; ctx.fillRect(0.08, 0.28, 0.2, 0.02);
+  }, { res: 1.3 });
+}
+// The waving arm, drawn upright from the shoulder (bottom middle).
+export function bagelArm() {
+  return piece(0.4, 0.62, (ctx) => {
+    ctx.strokeStyle = '#3b3127'; ctx.lineWidth = 0.06; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0.2, 0.6); ctx.quadraticCurveTo(0.12, 0.38, 0.2, 0.2); ctx.stroke();
+    ctx.fillStyle = '#c0392f';
+    ctx.beginPath(); ctx.arc(0.2, 0.14, 0.09, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0.29, 0.13, 0.035, 0.06, -0.5, 0, Math.PI * 2); ctx.fill(); // the thumb
+  }, { res: 1.2 });
+}
+
 export const RONDE = { w: 6.2, h: 4.9, windowX: 4.25 }; // windowX: the order window (for the queue)
 export function maisonRonde() {
   const { w, h } = RONDE;

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import FoldIntro from './foldIntro.js';
-import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, card, pennant, sign, boat, gull, waves, sky, wheelRim, wheelBase, ship, snowflake,
-  REFINERY_CHIMNEYS, LIFT, liftSpan, puff, cloud, turtleBody, turtleHead, turtleLog, TURTLE_BODY, TURTLE_NECK, TURTLE_HEAD, TURTLE_LOG, maisonRonde, friendshipCentre, waterLap, foam, foamStroke, windowLights, glow, riverLights,
+import PaperFx, { GLOW_LAYER } from './paperFx.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, church, card, pennant, sign, boat, gull, waves, sky, wheelRim, wheelBase, ship, snowflake,
+  REFINERY_CHIMNEYS, LIFT, liftSpan, puff, cloud, turtleBody, turtleHead, turtleLog, TURTLE_BODY, TURTLE_NECK, TURTLE_HEAD, TURTLE_LOG, maisonRonde, friendshipCentre, bagelShop, pavement, bollard, BOLLARD, bagelBuddy, bagelArm, bagelLeg, BAGEL, BUDDY, waterLap, foam, foamStroke, windowLights, glow, riverLights,
   person, dogWalker, cyclist, bikeWheel, PERSON, DOG_WALKER, BIKE, RONDE,
-  wheelchair, chairWheel, CHAIR, strollerWalker, STROLLER, bixiStation, BIXI, benchReader, BENCH } from './paperArt.js';
+  wheelchair, chairWheel, CHAIR, strollerWalker, STROLLER, bixiStation, BIXI, benchReader, BENCH,
+  sunDisc, sunGlitter, dappled } from './paperArt.js';
 
 // The credits street (Dec 8, fifth version): a Montréal street cut out of
 // paper, layer behind layer, seen from the side, with the paper boat on the
@@ -73,8 +76,17 @@ function paperMaterial(map) {
   material.onBeforeCompile = premultipliedFog;
   return material;
 }
+// One texture per piece of art, shared by every copy of it on the street
+// (Dec 18; before, each copy uploaded its own, so a longer street with more
+// sections used more and more video memory for the same few buildings).
+const textures = new WeakMap();
+function sharedTexture(art) {
+  let map = textures.get(art);
+  if (!map) { map = texture(art); textures.set(art, map); }
+  return map;
+}
 function cutout(art, { shadow = true, receive = true } = {}) {
-  const map = texture(art);
+  const map = sharedTexture(art);
   const material = paperMaterial(map);
   const geometry = new THREE.PlaneGeometry(art.w, art.h);
   geometry.translate(art.w / 2, art.h / 2, 0);
@@ -83,6 +95,48 @@ function cutout(art, { shadow = true, receive = true } = {}) {
   mesh.receiveShadow = receive;
   if (shadow) mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
   return mesh;
+}
+
+// The day along the voyage (Dec 18): morning at the opening, noon in the
+// middle, the low gold of late afternoon by the last street, then the
+// evening that was already there. u: 0 (opening) to 1 (last street).
+// dir: where the sun is, seen from the street (x right, y up, z toward us):
+// always high on the upper left, near where it was before (-26, 22, 28),
+// so the shadows of people, trees and houses fall the way they always did
+// (second try, Dec 18: a low sun and one from the right made long, odd
+// shadows, and the boat's shadow showed on the water behind it).
+// lit: how much brighter the sunny side is than the shade.
+// grade: the colour of the hour, laid over the whole picture (paperFx.js):
+// gain (per channel), lift (into the darks), saturation, contrast. That is
+// what tells morning from evening, more than the light itself.
+const DAY = [
+  { u: 0, dir: [-28, 20, 28], sun: '#fff0d8', amb: '#e8ebef', ambI: 1.1, lit: 0.42, bg: '#e3e3da', fog: '#e6e6de', sky: '#f4f6f4', disc: [14, 30], glitter: 0.7, shafts: 1,
+    grade: { gain: [0.96, 1.0, 1.05], lift: [0.02, 0.035, 0.055], sat: 0.9, contrast: 0.96 } },
+  { u: 0.45, dir: [-20, 26, 28], sun: '#fff5e4', amb: '#f0eee8', ambI: 1.12, lit: 0.4, bg: '#e3dcc8', fog: '#ebe5d3', sky: '#ffffff', disc: [24, 36], glitter: 0.45, shafts: 0.35,
+    grade: { gain: [1, 1, 1], lift: [0, 0, 0], sat: 1, contrast: 1 } },
+  { u: 0.8, dir: [-24, 20, 28], sun: '#ffe2b8', amb: '#ece6e2', ambI: 1.08, lit: 0.44, bg: '#e8dcc6', fog: '#ecdcc4', sky: '#fff3e2', disc: [36, 28], glitter: 0.85, shafts: 0.9,
+    grade: { gain: [1.06, 1.0, 0.9], lift: [0.03, 0.012, 0.0], sat: 1.08, contrast: 1.04 } },
+  { u: 1, dir: [-26, 17, 28], sun: '#ffd09a', amb: '#e6dde0', ambI: 1.05, lit: 0.46, bg: '#e9d6bc', fog: '#ebd6ba', sky: '#ffe8cc', disc: [42, 22], glitter: 1, shafts: 1,
+    grade: { gain: [1.09, 0.98, 0.86], lift: [0.05, 0.022, 0.03], sat: 1.1, contrast: 1.05 } },
+];
+const NIGHT = { amb: '#b9c3e6', ambI: 0.62, sunI: 0.1, bg: '#5d6684', fog: '#6d7590', sky: '#68708f' };
+const colourA = new THREE.Color(), colourB = new THREE.Color();
+function dayAt(u) {
+  const i = Math.max(0, DAY.findIndex((k) => k.u >= u) - 1);
+  const a = DAY[i], b = DAY[Math.min(DAY.length - 1, i + 1)];
+  const t0 = b.u > a.u ? Math.max(0, Math.min(1, (u - a.u) / (b.u - a.u))) : 0;
+  const t = t0 * t0 * (3 - 2 * t0);
+  const mix = (x, y) => x + (y - x) * t;
+  const col = (x, y) => colourA.set(x).lerp(colourB.set(y), t).getHex();
+  return {
+    dir: a.dir.map((v, k) => mix(v, b.dir[k])), disc: a.disc.map((v, k) => mix(v, b.disc[k])),
+    sun: col(a.sun, b.sun), amb: col(a.amb, b.amb), bg: col(a.bg, b.bg), fog: col(a.fog, b.fog), sky: col(a.sky, b.sky),
+    ambI: mix(a.ambI, b.ambI), lit: mix(a.lit, b.lit), glitter: mix(a.glitter, b.glitter), shafts: mix(a.shafts, b.shafts),
+    grade: {
+      gain: a.grade.gain.map((v, k) => mix(v, b.grade.gain[k])), lift: a.grade.lift.map((v, k) => mix(v, b.grade.lift[k])),
+      sat: mix(a.grade.sat, b.grade.sat), contrast: mix(a.grade.contrast, b.grade.contrast),
+    },
+  };
 }
 
 function place(mesh, x, y, z) {
@@ -129,13 +183,15 @@ export default class PaperCity {
     this.scene.add(this.sun, this.sun.target);
 
     this.chart = chart;
-    this.build(sections, gullLines);
+    // The light after the scene (Dec 18): depth of field, glow, vignette.
+    this.fx = new PaperFx(this.renderer, { phone });
+    this.build(sections, gullLines, width, height);
     // Coming from the map: the map folds into the boat (foldIntro.js).
     if (sheet) this.intro = new FoldIntro(this, sheet);
     this.prepare();
   }
 
-  build(sections, gullLines) {
+  build(sections, gullLines, width, height) {
     const scene = this.scene;
     const r = seeded(17);
     // Stops: the opening, one per section, the ending.
@@ -144,21 +200,76 @@ export default class PaperCity {
     this.stops.push(x + 10);
     x += SEGMENT * 0.9;
     const perLine = this.phone ? 2 : 3;
+    const lineGap = this.phone ? 0.6 : 1.2;
+    // How much street the camera shows at a stop (at the lines), less a
+    // margin: a section wider than that gets more than one stop, so every
+    // name is seen (Dec 18). The camera looks a little ahead of the boat.
+    const aspect = Math.min(1.7, width / height);
+    const portraitView = width / height < 0.9;
+    const lineDistance = (portraitView ? 34 : 22) - Z.line;
+    const view = 2 * Math.tan((30 / 2) * Math.PI / 180) * lineDistance * aspect * 0.9;
+    const lead = portraitView ? 0.6 : 4;
+    this.stopSections = [null]; // which section each stop shows (null: opening, ending)
     const stations = sections.map((section, k) => {
-      const lines = Math.max(1, Math.ceil(section.people.filter((p) => !onFlag(p)).length / perLine));
-      const length = SEGMENT + Math.max(0, lines - 2) * 9;
+      // The names, laid out here first so the street is as long as they
+      // need (Dec 18; before: 34 units plus 9 for each line after two,
+      // which long names or many people outgrew, running into the next
+      // street and past the edges of the screen).
+      const people = section.people.filter((p) => !onFlag(p));
+      const flagged = section.people.filter(onFlag);
+      const groups = [];
+      for (let i = 0; i < people.length; i += perLine) groups.push(people.slice(i, i + perLine));
+      if (!groups.length && !flagged.length) groups.push([]);
+      let n = k * 5;
+      const lineArts = groups.map((group) => group.map((p) => { n += 1; return card(p.name, p.role, (n * 3 + k) % 5, n * 1.37 + 2); }));
+      const widths = lineArts.map((arts) => arts.reduce((sum, a) => sum + a.w, 0) + (arts.length + 1) * 0.5);
+      const signArt = sign(section.number, section.label);
+      // From the street sign (before the lines) to the flags (after them).
+      const before = signArt.w + 0.8, after = flagged.length ? 1.4 + Math.max(...flagged.map((p) => pennant(p.name, p.role).w)) + 0.5 : 0;
+      // The lines side by side; when they are too long for one screen, on
+      // two rows, one strung higher than the other (Dec 18), the upper row
+      // starting half a line later, so the names read in order, low and
+      // high, as the boat goes. Still too long: more stops (below).
+      // On a tall (portrait) screen there is room for a third row.
+      const single = widths.reduce((sum, w) => sum + w, 0) + Math.max(0, lineArts.length - 1) * lineGap;
+      const maxRows = portraitView ? 3 : 2;
+      const rows = Math.max(1, Math.min(maxRows, lineArts.length, Math.ceil((before + single + after) / view)));
+      const rowOf = lineArts.map((_, li) => li % rows);
+      const lineX = [];
+      const ends = Array.from({ length: rows }, (_, row) => (row ? (row * widths[0]) / rows + lineGap : 0));
+      widths.forEach((w, li) => { const row = rowOf[li]; lineX.push(ends[row]); ends[row] += w + lineGap; });
+      const total = Math.max(0, ...ends.map((e) => e - lineGap));
+      const content = before + total + after;
+      const length = Math.max(SEGMENT + Math.max(0, lineArts.length - 2) * 9, content + 12);
       const centre = x + length / 2;
       x += length;
-      this.stops.push(centre);
-      return { section, centre, length, lines, k };
+      // Stops: one at the centre if it all fits on the screen; otherwise
+      // several, from the street sign to the last name.
+      const slot = this.stops.length;
+      const left = centre - total / 2 - before;
+      // Neighbouring stops overlap by at least the widest card, so each
+      // card is whole on one of them.
+      const widest = Math.max(0, ...lineArts.flat().map((a) => a.w)) + 1;
+      const chunks = content <= view ? 1 : 1 + Math.ceil((content - view) / Math.max(1, view - widest));
+      const views = chunks === 1 ? [centre]
+        : Array.from({ length: chunks }, (_, i) => left + view / 2 - lead + (i * (content - view)) / (chunks - 1));
+      for (const at of views) { this.stops.push(at); this.stopSections.push(k); }
+      return { section, centre, length, lines: lineArts.length, k, slot, views, view, lead, lineArts, widths, total, signArt, rowOf, lineX };
     });
+    // The first stop that shows a point of the street (for the reveals).
+    const slotFor = (station, px) => {
+      if (station.views.length === 1) return station.slot;
+      const i = station.views.findIndex((at) => px <= at + station.lead + station.view / 2);
+      return station.slot + (i < 0 ? station.views.length - 1 : i);
+    };
     x += SEGMENT * 0.5;
     this.stops.push(x + 6);
+    this.stopSections.push(null);
     const end = x + SEGMENT;
     this.length = end;
 
     // Sky, attached to the camera so it never ends.
-    const skyArt = sky();
+    const skyArt = sky({ sun: false });
     this.skyMaterial = new THREE.MeshBasicMaterial({ map: texture(skyArt), fog: false });
     const skyMesh = new THREE.Mesh(new THREE.PlaneGeometry(skyArt.w, skyArt.h), this.skyMaterial);
     skyMesh.geometry.translate(skyArt.w / 2, skyArt.h / 2, 0);
@@ -166,6 +277,15 @@ export default class PaperCity {
     skyMesh.scale.setScalar(16);
     skyMesh.position.set(0, 10, -160);
     this.camera.add(skyMesh);
+    // The sun (Dec 18), crossing the sky as the day goes on (update()).
+    const sunMap = new THREE.CanvasTexture(sunDisc());
+    sunMap.colorSpace = THREE.SRGBColorSpace;
+    // A pale paper disc, as the painted sun before it (Dec 18, second try:
+    // the first, bright and glowing, drew the eye away from the names). It
+    // stays in the right half of the sky, away from the cards.
+    this.sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshBasicMaterial({ map: sunMap, transparent: true, depthWrite: false, fog: false, opacity: 0.5 }));
+    this.sunMesh.position.set(24, 32, -150);
+    this.camera.add(this.sunMesh);
 
     // Mont Royal and its cross, far behind, in the middle of the journey.
     // Far layers are drawn larger, so they rise above the roofs in front.
@@ -177,7 +297,15 @@ export default class PaperCity {
     scene.add(hills);
 
     // The quay: a strip of pale stone the buildings stand on.
-    const quay = new THREE.Mesh(new THREE.PlaneGeometry(end + 120, 3), new THREE.MeshLambertMaterial({ color: '#dcd2b9' }));
+    // Dec 18: paved, with a granite curb at the water's edge (pavement()).
+    // Original: plain colour '#dcd2b9'. The curb sits where the water's
+    // far edge meets the quay as seen from the camera (about 0.55 below
+    // the street).
+    const paveArt = pavement(TILE, 3, 0.4);
+    const paveMap = texture(paveArt);
+    paveMap.wrapS = THREE.RepeatWrapping;
+    paveMap.repeat.set((end + 120) / TILE, 1);
+    const quay = new THREE.Mesh(new THREE.PlaneGeometry(end + 120, 3), new THREE.MeshLambertMaterial({ map: paveMap }));
     quay.position.set(end / 2, QUAY_TOP - 1.5, Z.quay);
     quay.receiveShadow = true;
     scene.add(quay);
@@ -190,22 +318,51 @@ export default class PaperCity {
     // Dec 14 (Liz): fewer repeats of the bagel shop and the dépanneur;
     // Ivirtivik, the Inuit centre in Verdun, has a front on the street.
     const shops = ['Ivirtivik', 'Dépanneur', 'Boulangerie', 'Fleuriste'];
-    const variants = Array.from({ length: 16 }, (_, i) => plex(i * 7.31 + 1.2, i % 3 === 1 ? shops[(i - 1) / 3] : null));
+    // Dec 18: as many kinds of front as the street needs, so a longer
+    // street (more sections) gets more kinds rather than the same ones
+    // again: about one for every front house, up to 34 (20 on a phone, for
+    // its memory), then they come round again, mirrored and tinted. The
+    // first 16 are the ones from before; the shops stay among them.
+    const frontKinds = Math.max(16, Math.min(this.phone ? 20 : 34, Math.ceil((end + 50) / 6.4)));
+    const variants = Array.from({ length: frontKinds }, (_, i) => plex(i * 7.31 + 1.2, i < 12 && i % 3 === 1 ? shops[(i - 1) / 3] : null));
+    // Dec 18: the back row has its own plexes (drawn coarser, it is further
+    // away), so its roofs never echo the front row's; no shops there.
+    const backVariants = Array.from({ length: 14 }, (_, i) => plex(i * 5.83 + 91.7, null, 'board', 0.62));
     // Dec 14: many kinds of trees, mixed along the street.
     const KINDS_OF_TREE = ['maple', 'birch', 'maple', 'spruce', 'poplar', 'linden', 'maple', 'birch', 'linden', 'maple', 'poplar', 'maple'];
     const trees = KINDS_OF_TREE.map((kind, i) => tree(i * 3.7 + 0.4, kind === 'poplar' ? 5.4 : kind === 'spruce' ? 4.6 : 3.7 + (i % 3) * 0.55, kind));
     const lampArt = lamp();
     const lightMaps = new Map();
     this.lights = [];
+    // Each row deals its plexes like cards from a shuffled deck, so all of
+    // them come round before any comes again, never the same twice in a
+    // row (Dec 18; before: picked at random, so the same front could stand
+    // side by side). Each copy is also tinted a little differently, as
+    // painted brick and stone weather, so even a repeat is not a copy.
+    const deck = (list) => {
+      let pile = [], last = null;
+      return () => {
+        if (!pile.length) {
+          pile = list.slice();
+          for (let i = pile.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pile[i], pile[j]] = [pile[j], pile[i]]; }
+          if (pile[pile.length - 1] === last) pile.unshift(pile.pop());
+        }
+        last = pile.pop();
+        return last;
+      };
+    };
+    const tints = ['#ffffff', '#fbf4ea', '#f4efe9', '#fff6ee', '#f1f1ee', '#fbefe6', '#eef0ee'];
     const row = (z, startX, endX, scale, gapMax, keepFree, laneChance = 0) => {
       const placed = [];
+      const next = deck(z === Z.back ? backVariants : variants);
       let px = startX;
       while (px < endX) {
-        const art = variants[Math.floor(r() * variants.length)];
+        const art = next();
         const w = art.w * scale;
         const free = keepFree.find((f) => px + w > f[0] && px < f[1]);
         if (free) { px = free[1] + 0.2; continue; }
         const mesh = cutout(art);
+        mesh.material.color.set(tints[Math.floor(r() * tints.length)]);
         const mirror = !art.shop && r() < 0.5; // a shop sign must read the right way
         mesh.scale.set(mirror ? -scale : scale, scale, 1);
         place(mesh, mirror ? px + w : px, (z === Z.back ? this.backY : QUAY_TOP) - 0.02, z + r() * 0.3);
@@ -241,9 +398,17 @@ export default class PaperCity {
     };
     const ROUND = ['habitat', 'liftBridge', 'skyline', 'refinery', 'biosphere', 'port', 'stadium', 'station', 'silo'];
     const landmarkPlan = [['clock', this.stops[0] + 14]];
-    stations.forEach((s, k) => {
-      landmarkPlan.push([ROUND[(2 * k) % ROUND.length], s.centre]);
-      landmarkPlan.push([ROUND[(2 * k + 1) % ROUND.length], s.centre + s.length / 2 + 4]);
+    // Dec 18: each landmark once. When there are more places than
+    // landmarks, a far parish church of its own (church(), every one
+    // different) stands in every other place, and the rest is left to the
+    // back row of plexes. Original: the list went round again, so with
+    // more than four or five sections Habitat 67, the Stadium... came back.
+    let spare = 0;
+    const slots = [];
+    stations.forEach((s) => { slots.push(s.centre, s.centre + s.length / 2 + 4); });
+    slots.forEach((at, i) => {
+      if (i < ROUND.length) landmarkPlan.push([ROUND[i], at]);
+      else if ((i - ROUND.length) % 2 === 0) landmarkPlan.push([`church:${spare++}`, at]);
     });
     landmarkPlan.push(['bridge', end - SEGMENT * 0.35]);
     const backFree = [];
@@ -256,8 +421,9 @@ export default class PaperCity {
     this.noisy = []; // where the industry hums (for the sound)
     landmarkPlan.forEach(([name, at], i) => {
       if (!Number.isFinite(at)) return;
-      const [scale, y, open] = FAR[name];
-      const art = landmark(name);
+      const isChurch = name.startsWith('church:');
+      const [scale, y, open] = isChurch ? [1.7, 2.6, [0, 1]] : FAR[name];
+      const art = isChurch ? church(Number(name.slice(7)) * 13.7 + 5.1) : landmark(name);
       const mesh = cutout(art, { receive: false });
       mesh.material.emissive = haze;
       mesh.scale.setScalar(scale);
@@ -340,10 +506,69 @@ export default class PaperCity {
       const friend = friendshipCentre();
       specials.push({ art: friend, x: centreAt.centre + centreAt.length / 2 - 7.5 });
     }
+    // St-Viateur Bagel (Dec 18), once, at the end of a street in the middle
+    // of the voyage (not the first street, nor the Friendship Centre's).
+    const bagelStreets = stations.filter((st, i) => i > 0 && st !== centreAt);
+    const bagelAt = bagelStreets[Math.floor((bagelStreets.length - 1) / 2)] ?? (stations.length === 1 ? null : stations[stations.length - 1]);
+    let bagelX = null;
+    if (bagelAt && bagelAt !== centreAt) {
+      bagelX = bagelAt.centre + bagelAt.length / 2 - 8.4;
+      specials.push({ art: bagelShop(), x: bagelX, lit: true });
+    }
     const frontFree = [];
     for (const s of specials) {
       scene.add(place(cutout(s.art), s.x, QUAY_TOP - 0.02, Z.front + 0.1));
       frontFree.push([s.x - 0.15, s.x + s.art.w + 0.15]);
+      // Its windows (and the bakery's oven) light up in the evening too.
+      if (s.lit) {
+        const map = new THREE.CanvasTexture(windowLights(s.art, 9.1).canvas);
+        map.colorSpace = THREE.SRGBColorSpace;
+        const lit = new THREE.Mesh(new THREE.PlaneGeometry(s.art.w, s.art.h), new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+        lit.geometry.translate(s.art.w / 2, s.art.h / 2, 0);
+        lit.position.set(s.x, QUAY_TOP - 0.02, Z.front + 0.13);
+        lit.visible = false;
+        scene.add(lit);
+        this.lights.push({ mesh: lit, at: 0.1 });
+      }
+    }
+    // The little bagel waving on the sidewalk in front of the bakery
+    // (Dec 18): its body, legs and arms are separate pieces on pivots in one
+    // group; update() moves the waving arm.
+    this.buddy = null;
+    if (bagelX != null) {
+      const group = new THREE.Group();
+      group.position.set(bagelX + BAGEL.buddyX + BUDDY.w / 2, QUAY_TOP - 0.04, Z.trees + 0.15);
+      const dancer = new THREE.Group(); // everything that hops and sways
+      group.add(dancer);
+      const body = cutout(bagelBuddy());
+      body.geometry.translate(-BUDDY.w / 2, 0, 0);
+      body.position.set(0, 0.26, 0.02);
+      dancer.add(body);
+      const legArt = bagelLeg();
+      const legs = [-0.15, 0.15].map((hx, i) => {
+        const leg = cutout(legArt);
+        leg.geometry.translate(-legArt.w / 2 + 0.03, -legArt.h, 0);
+        const hip = new THREE.Group();
+        hip.position.set(hx, 0.34, 0.0);
+        if (i === 0) hip.scale.x = -1;
+        hip.add(leg);
+        dancer.add(hip);
+        return hip;
+      });
+      const armArt = bagelArm();
+      const ringY = 0.26 + BUDDY.h - BUDDY.ring[1];
+      const arms = [-1, 1].map((side) => {
+        const arm = cutout(armArt);
+        arm.geometry.translate(-armArt.w / 2, -0.02, 0);
+        const shoulder = new THREE.Group();
+        shoulder.position.set(side * (BUDDY.rx - 0.04), ringY + 0.02, side > 0 ? 0.03 : -0.01);
+        shoulder.scale.x = side;
+        shoulder.add(arm);
+        dancer.add(shoulder);
+        return shoulder;
+      });
+      scene.add(group);
+      this.buddy = { group, dancer, legs, arms };
     }
     // Square Cabot: trees around the little café.
     const parkTrees = [tree(51.3, 4.6, 'linden'), tree(57.9, 5.0, 'maple')];
@@ -352,16 +577,32 @@ export default class PaperCity {
     frontFree[0][0] -= 2.4; frontFree[0][1] += 1.6;
     // The front row has a lane here and there, so the street behind shows.
     const front = row(Z.front, -20, end + 30, 1, 0.25, frontFree, 0.22);
+    // Dec 18: shafts of sunlight in the lanes between the front houses were
+    // tried here and taken out: their tops showed in the open sky, beams
+    // coming from nowhere.
 
+    const dapples = new Map();
+    const dappledDepth = (art) => {
+      if (!dapples.has(art)) {
+        const map = new THREE.CanvasTexture(dappled(art, dapples.size * 5.3 + 2).canvas);
+        dapples.set(art, new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 }));
+      }
+      return dapples.get(art);
+    };
     // Trees and lamps along the sidewalk, not in front of the names.
     const lampSpots = [];
-    const busy = stations.map((s) => [s.centre - (s.lines * (this.phone ? 4.5 : 9.5)) / 2 - 1, s.centre + (s.lines * (this.phone ? 4.5 : 9.5)) / 2 + 1]);
+    // Dec 18: from the names' real width (before: 9.5 a line, a guess that
+    // long names outgrew, so trees stood in front of them).
+    const busy = stations.map((s) => [s.centre - s.total / 2 - 1, s.centre + s.total / 2 + 1]);
     for (let tx = -15; tx < end + 25; tx += 3 + r() * 5) {
       if (busy.some(([a, b]) => tx > a - 8 && tx < b)) continue; // nor in front of the street sign
       if (frontFree.some(([a, b]) => tx > a - 3.2 && tx < b)) continue; // keep the landmark fronts clear
       const art = r() < 0.75 ? trees[Math.floor(r() * trees.length)] : lampArt;
       const lz = Z.trees + r() * 0.4;
-      scene.add(place(cutout(art), tx, QUAY_TOP - 0.05, lz));
+      const treeMesh = place(cutout(art), tx, QUAY_TOP - 0.05, lz);
+      // Its shadow with the sun coming through the leaves (Dec 18).
+      if (art !== lampArt) treeMesh.customDepthMaterial = dappledDepth(art);
+      scene.add(treeMesh);
       if (art === lampArt) lampSpots.push([tx + 0.45, QUAY_TOP - 0.05 + 4.2 - 0.62, lz + 0.05]);
     }
 
@@ -446,6 +687,7 @@ export default class PaperCity {
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, fog: false }));
       mesh.position.set(gx, gy, gz);
       mesh.visible = false;
+      mesh.layers.enable(GLOW_LAYER);
       scene.add(mesh);
       return mesh;
     });
@@ -463,6 +705,22 @@ export default class PaperCity {
       scene.add(mesh);
       return { mesh, k };
     });
+    // Sparkles of sun on the river (Dec 18, second try): fixed on the
+    // water along the whole street, each twinkling where it is (two sheets
+    // that take turns). The first version was a patch under the sun that
+    // went along with the camera, so it seemed to follow the boat.
+    const glitterArt = sunGlitter(TILE);
+    this.glitter = [[-4.05, -0.62, 1, 0], [-4.0, -0.7, 1, 1.7], [-0.5, -1.05, 0.5, 0.9]].map(([gz, gy, k, phase], i) => {
+      const map = new THREE.CanvasTexture(sunGlitter(TILE, 57 + i * 13).canvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = THREE.RepeatWrapping;
+      map.repeat.set(RL / TILE, 1);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(RL, glitterArt.h), new THREE.MeshBasicMaterial({ map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+      mesh.geometry.translate(RL / 2, glitterArt.h / 2, 0);
+      mesh.position.set(-100, gy, gz);
+      scene.add(mesh);
+      return { mesh, k, phase, map };
+    });
 
     // ---- The credits: a street sign and clotheslines at each station.
     this.cards = [];
@@ -470,22 +728,22 @@ export default class PaperCity {
     this.flags = [];
     stations.forEach((station) => {
       const { section, centre } = station;
-      const people = section.people.filter((p) => !onFlag(p));
       const flagged = section.people.filter(onFlag);
-      const lines = [];
-      for (let i = 0; i < people.length; i += perLine) lines.push(people.slice(i, i + perLine));
-      if (!lines.length && !flagged.length) lines.push([]);
-      const lineGap = this.phone ? 0.6 : 1.2;
       // Each name on its own kind of paper, and each comes onto the line its
       // own way (unrolling, dropping onto it, flipping round, popping up).
-      let n = station.k * 5;
-      const lineArts = lines.map((group) => group.map((p) => { n += 1; return card(p.name, p.role, (n * 3 + station.k) % 5, n * 1.37 + 2); }));
-      const widths = lineArts.map((arts) => arts.reduce((s, a) => s + a.w, 0) + (arts.length + 1) * 0.5);
-      const total = widths.reduce((s, w) => s + w, 0) + (lines.length - 1) * lineGap;
-      let lx = centre - total / 2;
+      // The cards were drawn when the street was laid out (stations above).
+      const { lineArts, widths, total, rowOf, lineX } = station;
+      const lines = lineArts;
+      const left = centre - total / 2;
+      let lx = left;
       lineArts.forEach((arts, li) => {
         const width = widths[li];
-        const height = (li % 2 ? 4.9 : 4.4) + QUAY_TOP + (this.phone ? (li % 2) * 1.6 : 0);
+        lx = left + lineX[li];
+        const row = rowOf[li], inRow = rowOf.slice(0, li).filter((r) => r === row).length;
+        // Upper rows (Dec 18): strung over the shop fronts, below the roofs
+        // (on a tall screen a third one, over the roofs, like bunting).
+        const height = row ? (inRow % 2 ? 0.4 : 0) + (row === 1 ? 7.4 : 10.3) + QUAY_TOP
+          : (li % 2 ? 4.9 : 4.4) + QUAY_TOP + (this.phone && !rowOf.includes(1) ? (li % 2) * 1.6 : 0);
         const sag = 0.35 + width * 0.03;
         const at = (t) => [lx + width * t, height - sag * 4 * t * (1 - t)];
         // The line itself, a thin cord, with a post at each end.
@@ -502,6 +760,9 @@ export default class PaperCity {
           group.add(post);
         }
         let cx = lx + 0.5;
+        // The stop from which this line is in view (Dec 18: a long section
+        // has several stops). Original: station.k + 1 for every line.
+        const lineSlot = slotFor(station, lx + width);
         arts.forEach((art, ci) => {
           const t = (cx + art.w / 2 - lx) / width;
           const [px, py] = at(t);
@@ -516,7 +777,7 @@ export default class PaperCity {
           pivot.add(mesh);
           group.add(pivot);
           const anim = ['unroll', 'drop', 'flip', 'pop'][(this.cards.length * 3 + station.k) % 4];
-          this.cards.push({ pivot, anim, baseY: pivot.position.y, phase: r() * 6, speed: 0.9 + r() * 0.5, revealAt: station.k + 1 - 0.32 + li * 0.05 + ci * 0.06,
+          this.cards.push({ pivot, anim, baseY: pivot.position.y, phase: r() * 6, speed: 0.9 + r() * 0.5, revealAt: lineSlot - 0.32 + (lineSlot === station.slot ? li * 0.05 : 0) + ci * 0.06,
             mesh, rest: mesh.geometry.attributes.position.array.slice(), w: art.w, h: art.h });
           cx += art.w + 0.5;
         });
@@ -527,15 +788,14 @@ export default class PaperCity {
         group.position.set(0, -QUAY_TOP, -Z.line);
         fold.add(group);
         scene.add(fold);
-        this.reveal.push({ object: fold, at: station.k + 1 - 0.5 + li * 0.05 });
-        lx += width + lineGap;
+        this.reveal.push({ object: fold, at: lineSlot - 0.5 + (lineSlot === station.slot ? li * 0.05 : 0) });
       });
       // A flagpole after the lines, taller than the roofs, for the names
       // that go up a flag (onFlag), one flag above the other. The pole
       // springs up with the lines; the flags are run up it when the boat
       // comes (update()), and wave a little.
       if (flagged.length) {
-        const poleX = (lines.length ? lx - lineGap : centre) + 1.4;
+        const poleX = (lines.length ? left + total : centre) + 1.4;
         const pole = new THREE.Group();
         const iron = new THREE.MeshLambertMaterial({ color: COLOURS.iron });
         const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, FLAGPOLE, 8), iron);
@@ -559,7 +819,8 @@ export default class PaperCity {
         pole.position.set(0, -QUAY_TOP, 0);
         fold.add(pole);
         scene.add(fold);
-        this.reveal.push({ object: fold, at: station.k + 1 - 0.5 });
+        const poleSlot = slotFor(station, poleX);
+        this.reveal.push({ object: fold, at: poleSlot - 0.5 });
         let top = QUAY_TOP + FLAGPOLE - 0.25;
         flagged.forEach((p, i) => {
           const art = pennant(p.name, p.role);
@@ -575,18 +836,53 @@ export default class PaperCity {
           mesh.visible = false;
           scene.add(mesh);
           this.flags.push({ mesh, rest: geometry.attributes.position.array.slice(), w: art.w,
-            low: QUAY_TOP + 1.2 + art.h, high: top, shown: station.k + 1 - 0.42, at: station.k + 1 - 0.32 + i * 0.08, phase: r() * 6 });
+            low: QUAY_TOP + 1.2 + art.h, high: top, shown: poleSlot - 0.42, at: poleSlot - 0.32 + i * 0.08, phase: r() * 6 });
           top -= art.h + 0.25;
         });
       }
       // The street sign, before the lines.
-      const signArt = sign(section.number, section.label);
+      const { signArt } = station;
       const signMesh = place(cutout(signArt), centre - total / 2 - signArt.w - 0.8, QUAY_TOP - 0.05, Z.sign);
       scene.add(signMesh);
       station.sign = { x: signMesh.position.x + signArt.w / 2, top: QUAY_TOP - 0.05 + signArt.h };
-      this.reveal.push({ object: signMesh, at: station.k + 1 - 0.58 });
+      this.reveal.push({ object: signMesh, at: station.slot - 0.58 });
     });
     this.stations = stations;
+
+    // ---- Bollards and a chain along the edge of the quay (Dec 18): low
+    // cast-iron posts, as on the quays of the Vieux-Port, a chain sagging
+    // between them, in front of the walkers; open by the street signs and
+    // by the bagel.
+    {
+      const postArt = bollard();
+      const open = [...stations.map((st) => [st.sign.x - 1.3, st.sign.x + 1.3])];
+      if (this.buddy) { const bx = this.buddy.group.position.x; open.push([bx - 1.1, bx + 1.1]); }
+      const z = -7.56, base = QUAY_TOP - 0.05, ringY = base + BOLLARD.h - BOLLARD.ring;
+      const posts = [];
+      for (let x = -20; x < end + 30; x += 2.4) {
+        if (open.some(([a, b]) => x > a && x < b)) { posts.push(null); continue; }
+        const post = cutout(postArt, { receive: false });
+        post.geometry.translate(-BOLLARD.w / 2, 0, 0);
+        scene.add(place(post, x, base, z));
+        posts.push(x);
+      }
+      const links = [];
+      for (let i = 0; i < posts.length - 1; i++) {
+        const a = posts[i], b = posts[i + 1];
+        if (a == null || b == null) continue;
+        const pts = Array.from({ length: 9 }, (_, k) => {
+          const t = k / 8;
+          return new THREE.Vector3(a + (b - a) * t, ringY - 0.13 * 4 * t * (1 - t), z + 0.01);
+        });
+        links.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.017, 4));
+      }
+      if (links.length) {
+        const chain = new THREE.Mesh(mergeGeometries(links), new THREE.MeshLambertMaterial({ color: '#2f2a25' }));
+        links.forEach((g) => g.dispose());
+        chain.castShadow = true;
+        scene.add(chain);
+      }
+    }
 
     // ---- The river: four sheets of paper waves, misty by the quay and
     // deeper in front. Each sheet is one long plane with its wave texture
@@ -601,7 +897,9 @@ export default class PaperCity {
       const geometry = new THREE.PlaneGeometry(L, height);
       geometry.translate(L / 2, height / 2, 0);
       const mesh = new THREE.Mesh(geometry, paperMaterial(map));
-      mesh.receiveShadow = z < Z.boat; // only the sheets behind the boat catch its shadow
+      // Dec 18: the water catches no shadows (the boat's showed as two dark
+      // smudges by its hull). Original: z < Z.boat, the sheets behind the boat.
+      mesh.receiveShadow = false;
       mesh.position.set(-100, y, z);
       scene.add(mesh);
       // The water under the wavy edge, down past the bottom of the screen.
@@ -788,8 +1086,8 @@ export default class PaperCity {
     this.gullAway = this.gullHome.clone().add(new THREE.Vector3(-16, 11, 0));
     this.gullState = {
       on: gullLines?.length && last ? true : false,
-      boardAt: last ? last.k + 1 - 0.08 : Infinity, // the boat has stopped below: fly down to it
-      signAt: last ? last.k + 1 - 0.58 + 0.1 : Infinity, // the sign is (nearly) standing
+      boardAt: last ? last.slot - 0.08 : Infinity, // the boat has stopped below: fly down to it
+      signAt: last ? last.slot - 0.58 + 0.1 : Infinity, // the sign is (nearly) standing
       where: 'away', // where he is, or is flying to
       from: this.gullAway.clone(), start: -1, length: 1, landed: -1, face: 1,
     };
@@ -800,6 +1098,7 @@ export default class PaperCity {
     this.width = width;
     this.height = height;
     this.renderer.setSize(width, height, false);
+    this.fx?.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   }
@@ -830,7 +1129,11 @@ export default class PaperCity {
     this.camera.lookAt(camX, camY + 0.6 + ease * 1.5, -10);
     this.scene.fog.near = 60 + ease * 40;
     this.scene.fog.far = 190 + ease * 100;
-    this.sun.position.set(camX - 26, 22, 18);
+    // The sun's place in the sky for this part of the day (Dec 18; was
+    // fixed at the upper left: camX - 26, 22, 18).
+    const lastStreet = Math.max(1, last - 1);
+    const day = dayAt(Math.max(0, Math.min(1, p / lastStreet)));
+    this.sun.position.set(camX + day.dir[0], day.dir[1], -10 + day.dir[2]);
     this.sun.target.position.set(camX, 0, -10);
     const span = 30 + ease * 60;
     Object.assign(this.sun.shadow.camera, { left: -span, right: span, top: 18 + ease * 20, bottom: -10 });
@@ -900,6 +1203,20 @@ export default class PaperCity {
     }
 
 
+    // The little bagel dances and waves (Dec 18): it hops from foot to
+    // foot on the beat, sways, the lifted leg kicking out, and waves with
+    // its right arm; the left one swings a little at its side.
+    if (this.buddy) {
+      const { dancer, legs, arms } = this.buddy;
+      const beat = calm ? 0 : time * Math.PI * 2 * 1.1;
+      const step = Math.sin(beat);
+      dancer.position.y = calm ? 0 : Math.abs(step) * 0.09;
+      dancer.rotation.z = calm ? 0 : step * 0.12;
+      legs[0].rotation.z = -(calm ? 0 : Math.max(0, step) * 0.5);
+      legs[1].rotation.z = calm ? 0 : Math.max(0, -step) * 0.5;
+      arms[1].rotation.z = calm ? -0.4 : -0.35 + Math.sin(time * 9) * 0.4;
+      arms[0].rotation.z = calm ? 2.8 : 2.8 + Math.sin(beat) * 0.18;
+    }
     // The wheel turns; ships go by; snow at the end.
     if (this.wheel && !calm) this.wheel.rotation.z = -time * 0.06;
     for (const s of this.ships) {
@@ -964,15 +1281,38 @@ export default class PaperCity {
     // Evening at the end: the light goes blue and low, windows light up one
     // building after another, the lamps come on, the river carries the light.
     const night = Math.max(0, Math.min(1, (p - (last - 1) - 0.12) / 0.6));
+    // The daylight (Dec 18): each frame, the light of this hour, then the
+    // evening laid over it. The sunny side stays as bright as before; the
+    // shade gets the sky's cooler, dimmer light, so the paper stands out.
+    // Original: ambient 1.22 (warm white), sun 0.5, the same all day.
+    {
+      const n = night * night * (3 - 2 * night);
+      const d = day.dir, facing = Math.max(0.35, d[2] / Math.hypot(d[0], d[1], d[2])); // the paper faces us
+      this.ambient.intensity = day.ambI + (NIGHT.ambI - day.ambI) * n;
+      this.ambient.color.set(day.amb).lerp(colourB.set(NIGHT.amb), n);
+      this.sun.intensity = (day.lit / facing) * (1 - n) + NIGHT.sunI * n;
+      this.sun.color.set(day.sun);
+      this.scene.background.set(day.bg).lerp(colourB.set(NIGHT.bg), n);
+      this.scene.fog.color.set(day.fog).lerp(colourB.set(NIGHT.fog), n);
+      this.skyMaterial.color.set(day.sky).lerp(colourB.set(NIGHT.sky), n);
+      // The sun crosses the sky, sets behind the evening.
+      this.sunMesh.position.set(day.disc[0], day.disc[1] - n * 14, -150);
+      this.sunMesh.material.opacity = 0.5 * (1 - n);
+      this.sunMesh.visible = n < 0.99;
+      this.sunMesh.material.color.set('#ffffff').lerp(colourB.set(day.sun), 0.4); // only a hint of the hour's colour
+      const daylight = 1 - n;
+      // The sparkles twinkle in place, the sheets taking turns; they drift
+      // with the current like the waves under them.
+      for (const g of this.glitter) {
+        const twinkle = calm ? 0.5 : 0.5 + 0.5 * Math.sin(time * 2.1 + g.phase * 3.1);
+        g.mesh.material.opacity = day.glitter * daylight * g.k * 0.45 * twinkle;
+        if (!calm) g.map.offset.x = (time * 0.012 * (1 + g.phase * 0.2)) % 1;
+        g.mesh.visible = g.mesh.material.opacity > 0.01;
+      }
+    }
     if (night !== this.lastNight) {
       this.lastNight = night;
       const n = night * night * (3 - 2 * night);
-      this.ambient.intensity = 1.22 - 0.6 * n;
-      this.ambient.color.set('#fffaf0').lerp(this.duskTint ??= new THREE.Color('#b9c3e6'), n);
-      this.sun.intensity = 0.5 - 0.4 * n;
-      this.scene.background.set('#e3dcc8').lerp(this.duskSky ??= new THREE.Color('#5d6684'), n);
-      this.scene.fog.color.set('#ebe5d3').lerp(this.duskFog ??= new THREE.Color('#6d7590'), n);
-      this.skyMaterial.color.set('#ffffff').lerp(this.duskSkyTint ??= new THREE.Color('#68708f'), n);
       for (const c of this.clouds) c.mesh.material.emissive.set(c.tone).multiplyScalar(1 - 0.75 * n);
       for (const l of this.lights) {
         const o = Math.max(0, Math.min(1, (night - l.at) / 0.18));
@@ -1082,7 +1422,18 @@ export default class PaperCity {
     if (this.gullState.on) this.updateGull(p, time, calm);
     // The fold from the map, over everything until it is done.
     if (this.intro) this.intro.update(introTime ?? Infinity);
-    this.renderer.render(this.scene, this.camera);
+    // The light (paperFx.js): off while the map folds into the boat, then
+    // eases in. The names' plane is in focus; less blur as the camera pulls
+    // back at the end.
+    const fxWant = this.intro && !this.intro.finished ? 0 : 1;
+    const fxStep = calm ? 1 : Math.min(1, Math.max(0, time - (this.fxTime ?? time)) * 1.5);
+    this.fxTime = time;
+    this.fx.amount += (fxWant - this.fx.amount) * fxStep;
+    if (fxWant === 0) this.fx.amount = 0;
+    // The colour of the hour, fading out into the evening (which has its
+    // own colours already).
+    const nn = night * night * (3 - 2 * night);
+    this.fx.render(this.scene, this.camera, { focus: camZ - Z.line, time, glow: 0.7 - 0.5 * night, dof: 1 - 0.6 * ease, grade: day.grade, gradeAmount: 1 - nn });
   }
 
   // Upload every texture and build every shader now, while the page is
@@ -1243,6 +1594,7 @@ export default class PaperCity {
     Object.values(this.gullTextures || {}).forEach((t) => t.dispose());
     (this.peopleTextures || []).forEach((t) => t.dispose());
     this.intro?.dispose();
+    this.fx?.dispose();
     this.renderer.dispose();
   }
 }
