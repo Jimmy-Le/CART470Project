@@ -1,53 +1,58 @@
 // Island names in the interface language (Dec 18). The map data names every
-// island in French (projectName in the GeoJSON); in English the chart, the
-// labels, the search and the Liens card use these names instead.
+// island by its projectName in the GeoJSON; the chart, the labels, the search
+// and the Liens card show these names instead.
 //
-// Islands with an established English name get it (from the English names in
-// OpenStreetMap, name:en, where there is one). Otherwise, as English-language
-// maps of Québec usually do, a name made of "Île" and a proper name becomes
-// "<name> Island" (Île Perrot -> Perrot Island). Names that are a phrase in
-// French (Île aux Chats, Île de la Visitation, Île du Tremblay) or an
-// adjective (Île Verte, Île Ronde), and Île Jésus, stay as they are, since translating them
-// would invent a name nobody uses.
+// Names here were checked one by one, not translated. In Québec, island
+// names are official in French only (Commission de toponymie du Québec), and
+// English sources (English Wikipedia, the Canadian Encyclopedia, Parcs
+// Québec's English guides) keep the French name for almost all of them: Île
+// Perrot, Île Bizard, Île Jésus, Île Sainte-Marguerite. So an island keeps its
+// French name in English unless an English name is in established use. The
+// ones below are the titles of their English Wikipedia articles (checked Dec
+// 18, 2026), or names used for them there:
+//   Island of Montreal, Saint Helen's Island, Notre Dame Island, Nuns'
+//   Island, Sainte-Thérèse Island, Charron Island, Dorval Island, Dowker
+//   Island, Heron Island (Île aux Hérons) and Goat Island (Île aux Chèvres,
+//   named with Heron Island in "Heron Island (Quebec)" and "Des Rapides Park").
+// Île Deslauriers is "Seagull Island" in English: the name this project uses
+// for it (its folio already says "known as Seagull Island"). English sources
+// call it Île Deslauriers or Deslauriers Island.
+//
+// A first version (same day) made "<name> Island" out of every "Île <name>"
+// (Annexe Island, Bourdon Island...). Those names are not used by anyone, so
+// it was replaced by this list.
 
-// Established English names, by French name.
+// English names, by projectName.
 const ENGLISH = {
   'Montréal': 'Montreal',
   'Île Sainte-Hélène': "Saint Helen's Island",
   'Île Notre-Dame': 'Notre Dame Island',
   'Île des Sœurs': "Nuns' Island",
-  'Îles de Varennes': 'Varennes Islands',
+  'Île Sainte-Thérèse': 'Sainte-Thérèse Island',
+  'Île Charron': 'Charron Island',
+  'Île Dorval': 'Dorval Island',
+  'Île Dowker': 'Dowker Island',
+  'Île aux Hérons': 'Heron Island',
+  'Goat Island': 'Goat Island',
+  'Île Deslauriers': 'Seagull Island',
 };
 
-// Islands whose French name in the map data is English, by their French name.
+// French names, by projectName, where the projectName is not the official
+// French name (official names from the Commission de toponymie du Québec, as
+// listed in data/hochelaga-island-locations.json and on the Québec 1:20 000
+// topographic map 31H05-200-0202 for Île aux Chèvres).
 const FRENCH = {
   'Goat Island': 'Île aux Chèvres',
   'Kennedy Island': 'Île Kennedy',
 };
 
-// "Île" followed by a proper name: words that would make it a phrase.
-const PHRASE = /^(?:à|a|au|aux|de|des|du|d'|d’|la|le|les)\b/i;
-// Adjectives that are the whole name (Île Verte is "the green island").
-// Île Jésus is called that in English too (it is the island of Laval).
-const KEEP = new Set(['Île Verte', 'Île Ronde', 'Île Jésus']);
-
-const englishCache = new Map();
-export function englishIslandName(name) {
-  if (!name) return '';
-  if (englishCache.has(name)) return englishCache.get(name);
-  let english = ENGLISH[name];
-  if (!english) {
-    const match = /^Île[\s-]+(.+)$/.exec(name);
-    english = match && !KEEP.has(name) && !PHRASE.test(match[1]) && /^\p{Lu}/u.test(match[1])
-      ? `${match[1]} Island`
-      : name;
-  }
-  englishCache.set(name, english);
-  return english;
-}
-
 export function frenchIslandName(name) {
   return FRENCH[name] ?? name ?? '';
+}
+
+export function englishIslandName(name) {
+  if (!name) return '';
+  return ENGLISH[name] ?? frenchIslandName(name);
 }
 
 // The name to show for a map name (the GeoJSON's projectName) in a language.
