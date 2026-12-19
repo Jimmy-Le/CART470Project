@@ -109,15 +109,15 @@ function cutout(art, { shadow = true, receive = true } = {}) {
 // grade: the colour of the hour, laid over the whole picture (paperFx.js):
 // gain (per channel), lift (into the darks), saturation, contrast. That is
 // what tells morning from evening, more than the light itself.
+// Dec 19: the morning and the turning day are gone (the morning grade
+// looked worse than before); the whole voyage is one plain early
+// afternoon, and the evening comes at the end as before. Earlier keys,
+// for the record: morning u 0 (grade gain [0.96,1,1.05], lift
+// [0.02,0.035,0.055], sat 0.9), noon u 0.45 (neutral), u 0.8 gold (gain
+// [1.06,1,0.9]), u 1 dusk (gain [1.09,0.98,0.86]).
 const DAY = [
-  { u: 0, dir: [-28, 20, 28], sun: '#fff0d8', amb: '#e8ebef', ambI: 1.1, lit: 0.42, bg: '#e3e3da', fog: '#e6e6de', sky: '#f4f6f4', disc: [14, 30], glitter: 0.7, shafts: 1,
-    grade: { gain: [0.96, 1.0, 1.05], lift: [0.02, 0.035, 0.055], sat: 0.9, contrast: 0.96 } },
-  { u: 0.45, dir: [-20, 26, 28], sun: '#fff5e4', amb: '#f0eee8', ambI: 1.12, lit: 0.4, bg: '#e3dcc8', fog: '#ebe5d3', sky: '#ffffff', disc: [24, 36], glitter: 0.45, shafts: 0.35,
-    grade: { gain: [1, 1, 1], lift: [0, 0, 0], sat: 1, contrast: 1 } },
-  { u: 0.8, dir: [-24, 20, 28], sun: '#ffe2b8', amb: '#ece6e2', ambI: 1.08, lit: 0.44, bg: '#e8dcc6', fog: '#ecdcc4', sky: '#fff3e2', disc: [36, 28], glitter: 0.85, shafts: 0.9,
-    grade: { gain: [1.06, 1.0, 0.9], lift: [0.03, 0.012, 0.0], sat: 1.08, contrast: 1.04 } },
-  { u: 1, dir: [-26, 17, 28], sun: '#ffd09a', amb: '#e6dde0', ambI: 1.05, lit: 0.46, bg: '#e9d6bc', fog: '#ebd6ba', sky: '#ffe8cc', disc: [42, 22], glitter: 1, shafts: 1,
-    grade: { gain: [1.09, 0.98, 0.86], lift: [0.05, 0.022, 0.03], sat: 1.1, contrast: 1.05 } },
+  { u: 0, dir: [-22, 24, 28], sun: '#fff0d8', amb: '#efebe6', ambI: 1.1, lit: 0.42, bg: '#e4dfd0', fog: '#e9e4d6', sky: '#fffcf4', disc: [28, 33], glitter: 0.6, shafts: 0,
+    grade: { gain: [1.015, 1.0, 0.975], lift: [0.008, 0.004, 0.0], sat: 1.02, contrast: 1.01 } },
 ];
 const NIGHT = { amb: '#b9c3e6', ambI: 0.62, sunI: 0.1, bg: '#5d6684', fog: '#6d7590', sky: '#68708f' };
 const colourA = new THREE.Color(), colourB = new THREE.Color();
