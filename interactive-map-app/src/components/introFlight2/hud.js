@@ -1,10 +1,10 @@
-import { xy, clamp, mix, ramp } from './channels.js'
+import { xy, clamp, mix, ramp, clock } from './channels.js'
 import { FLIGHT as F } from './flightConfig.js'
 
 // Labels and nibs live in screen space. They never intersect the 3D mesh.
 export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   const {routes,arrivals}=plan, {eye}=cam
-  const inkAlpha=1-ramp(32.45,36.6,t)
+  const inkAlpha=1-ramp(...F.inkOut,t)
   const width=Math.max(1.7,Math.min(4.6,H*.0033)), circle=Math.PI*2
   const project=(x,y,z)=>{const [u,v,d]=cam.project(x,y,z);return [u*W,v*H,d]}
   const pool=(u,v,r,fill,alpha,stroke=false)=>{
@@ -79,16 +79,19 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
       ctx.restore()
     }
   }
+  // (Dec 19: current arrows on Lac Saint-Louis were tried here and taken
+  // out; they did not read as currents. generateCurrents.py and
+  // currents.generated.js keep the last version, unused.)
   const labels=[]
-  const story=ramp(4.8,5.85,t)*(1-ramp(7.4,8.49,t))
+  const story=ramp(6.5,7.2,t)*(1-ramp(9.2,10,t)) // Dec 19: once the camera is through the 3D Tiohtià:ke (was 4.8-8.49)
   if(story>0){
     ctx.save()
     ctx.globalAlpha=story
     const font=Math.min(38,Math.max(18,W*.023))
     ctx.font='italic '+font+'px "Intro Fell", Georgia, serif'
     ctx.textAlign='center';ctx.lineWidth=4;ctx.fillStyle='#463628';ctx.strokeStyle='rgba(241,226,194,.84)'
-    const lines=lang==='fr'?['Tiohtià:ke','là où les courants se rencontrent']:['Tiohtià:ke','where the currents meet']
-    if(!phone)lines.splice(0,2,lines.join(' — '))
+    // The name itself is in 3D letters now (signs.js); its meaning follows.
+    const lines=lang==='fr'?['là où les courants se rencontrent']:['where the currents meet']
     lines.forEach((s,i)=>{ctx.strokeText(s,W*.5,H*.79+i*font*1.15,W*.87);ctx.fillText(s,W*.5,H*.79+i*font*1.15,W*.87)})
     ctx.restore()
   }
@@ -98,8 +101,16 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     if(d<.3||d>eye[1]*4+10||dt<0||inkAlpha<=0)continue
     const k=inkAlpha*ramp(0,.31,dt),size=width*1.95
     const coast=plan.coasts[a.id]
-    const turn=ramp(0,F.ink.shore,dt)
-    if(coast?.length&&dt<3.2){
+    // Montréal's shore is traced as the camera climbs and the whole island
+    // shows (Dec 19), with its name (F.montreal), not at 15 s when the first
+    // connections leave it: the camera was then low over its shore by the
+    // Pont Jacques-Cartier, and a short golden edge flashed along the bank.
+    // Dec 19: every island's golden shore is traced during the climb only,
+    // when the whole island is in view (low over a shore it read as a stray
+    // golden edge); they follow one another from Montréal's.
+    const shore=t-Math.max(arrivals[a.id]??F.ink.last-.5,F.montreal+.18*(atlas.islands.indexOf(a)))
+    const turn=ramp(0,F.ink.shore,shore)
+    if(coast?.length&&shore>=0&&shore<3.2){
       ctx.save();ctx.beginPath()
       let penDown=false
       for(let j=0;j<Math.ceil(coast.length*turn);j++){
@@ -109,39 +120,37 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
         else ctx.lineTo(px,py)
         penDown=true
       }
-      ctx.globalAlpha=inkAlpha*.89*(1-ramp(1.55,3.2,dt))
+      ctx.globalAlpha=inkAlpha*.89*(1-ramp(1.55,3.2,shore))
       if(!phone){ctx.shadowColor='#e7a957';ctx.shadowBlur=8}
       ctx.strokeStyle='#a46432';ctx.lineWidth=width+1.8;ctx.stroke()
       ctx.strokeStyle='#ffedb3';ctx.lineWidth=width;ctx.stroke()
       ctx.restore()
     }
-    const phase=ramp(F.ink.shore,F.ink.shore+1.39,dt)
+    const phase=ramp(F.ink.shore,F.ink.shore+1.39,shore)
     pool(u,v,size*2.9,'#ffd589',k*.27)
     pool(u,v,size,'#773d29',k);pool(u,v,size*.67,'#ffe7ac',k)
     if(phase>0&&phase<1){
       const [rx,ry,rd]=coast?.length?project(coast[0][0],.014,coast[0][1]):[u,v,d]
       if(rd>.4)pool(rx,ry,size*(1+5*phase),'#fff3c5',k*(1-phase),true)
     }
-    const labelTime=a.id==='montreal'?t-22.47:dt
+    const labelTime=a.id==='montreal'?t-F.montreal:dt
     // Island names stay up until the title (Dec 17; they went after 6 s).
     labels.push([a.name,a.label||a.ll,.062,k*ramp(.08,.64,labelTime)*(1-ramp(F.title[0]-1.1,F.title[0]-.1,t)),false,a.id])
   }
   const river=atlas.captions||[
     {name:'Lac Saint-Louis',ll:[-73.708,45.412],at:[3.6,5.3]},
     {name:'Rapides de Lachine',ll:[-73.581,45.428],at:[7.89,9.29]},
-    {name:'Îles de Boucherville',ll:[-73.48,45.608],at:[16.85,21.6]},
-    {name:'Varennes',ll:[-73.433,45.681],at:[19,23.5]}
+    // Dec 19: along the new route down the river and up the Rivière des
+    // Prairies (Boucherville 16.85-21.6 and Varennes 19-23.5 before).
+    {name:'Îles de Boucherville',ll:[-73.48,45.608],at:[18.6,22.4]},
+    {name:'Varennes',ll:[-73.433,45.681],at:[20.6,24]},
+    {name:'Rivière des Prairies',ll:[-73.6205,45.6369],at:[23.8,27.6]}
   ]
   for(const {name,ll,at:[a,b]} of river)
     labels.unshift([name,ll,.06,ramp(a,a+.45,t)*(1-ramp(b-.64,b,t)),true])
-  const heights={champlain:.471,habitat:.17,biosphere:.241,cartier:.43,lock:.321,stade:.568,port:.366,refinery:.546}
-  for(const spot of atlas.places){
-    const [begin,duration]=F.landmarks[spot.kind]
-    const a=begin+duration*.63
-    labels.unshift([spot.name,spot.label||spot.ll,heights[spot.kind],ramp(a,a+.58,t)*(1-ramp(a+3.2,a+3.9,t)),false])
-  }
+  // (Landmark names are paper signs now, signs.js, Dec 19.)
   for(const h of atlas.hills)
-    labels.push([h.name,h.ll,(atlas.heightAt?atlas.heightAt(...xy(h.ll)):h.height)+.06,ramp(8,9,t)*(1-ramp(24,27,t))*.79,false])
+    labels.push([h.name,h.ll,(atlas.heightAt?atlas.heightAt(...xy(h.ll)):h.height)+.06,ramp(8,9,t)*(1-ramp(...F.hillNames,t))*.79,false])
   const size=Math.max(phone?13:12,Math.min(23,H*.021)),used=[]
   // Islands that sit close together get their names off to the side, on a
   // thin leader line, so each name points at its own dot (Dec 17).

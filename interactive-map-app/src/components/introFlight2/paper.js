@@ -6,12 +6,39 @@ import { FLIGHT as F } from './flightConfig.js'
 const tau=2*Math.PI, {cos,sin}=Math
 const cream=0xefe1ba, light=0xffefc8, red=0x934c30, ink=0x493929,
       brass=0xb08a4a, gold=0xe0bd76, blue=0x426066, shade=0x886342, umber=0x654a32
+// Infrastructure in the main map's colours (Dec 19, Liz: which
+// infrastructure, and what colour): the chart's cream paper, its sepia
+// shades and its ink, with water in the chart's grey-green. Only the ships
+// keep their red.
+const water=0x6c9294, steelInk=0x5b4c3e, kraft=[0xd9c6a0,0xc4ad88,0xb39872,0xe9d8b0,0x9c8159,0xcdb48c,0x8a6e52]
 const pt=(r,a,y=0)=>[r*sin(a),y,-r*cos(a)]
 const minus=(a,b)=>a.map((x,i)=>x-b[i])
 const add=(a,b)=>a.map((x,i)=>x+b[i])
 const mult=(a,n)=>a.map(x=>x*n)
 const unit=a=>mult(a,1/(Math.hypot(...a)||1))
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+
+// Where a bridge's deck ends on each side (Dec 19: the Champlain's east end
+// stood in the air over the shore). From the middle outwards the deck runs
+// on until the land under it comes up to within 3 cm of the road, or to
+// 2.5 km; past that it ramps down to the ground over RAMP km. Distances
+// along the bridge (local x); heights relative to the bridge's base.
+export const RAMP=.55
+export function bridgeSpan(atlas,kind,yaw){
+  const spot=atlas.places?.find(p=>p.kind===kind),H=atlas.heightAt??(()=>0)
+  if(!spot)return null
+  const [cx,cz]=xy(spot.ll),base=H(cx,cz),c=Math.cos(yaw),s=Math.sin(yaw)
+  const ground=lx=>H(cx+lx*c,cz-lx*s)-base
+  const ends=[-1,1].map(side=>{
+    let lx=0
+    while(Math.abs(lx)<2.5){
+      if(ground(lx)>.152-.03)return {end:lx,ramp:null}
+      lx+=side*.04
+    }
+    return {end:lx,ramp:ground(lx+side*RAMP)}
+  })
+  return {ends,ground}
+}
 
 export function paperModels(atlas,phone=false){
   const parts=[]
@@ -193,11 +220,7 @@ export function paperModels(atlas,phone=false){
           if(!phone&&r>.11&&(i+j)%2===0)beam(a,v(i,j,.107),.00066,ink)
         }
       }
-      for(let i=0;i<22;i++){
-        const angle=i*2.4,rad=.14+.019*sin(i)
-        const u=rad*cos(angle),b=rad*sin(angle),r=.022+.019*cos(i*6.6)**2
-        for(const s of [-1,1])tri([u-r*.26,0,b+s*.14*r],[u+r*.26,0,b-s*.14*r],[u,r,b],s<0?0x536249:0x788060)
-      }
+      // The ring of paper trees round the dome was removed (Dec 19, Liz).
     }
     if(kind==='stade'){
       start(0,.18)
@@ -229,30 +252,30 @@ export function paperModels(atlas,phone=false){
       box(0,0,0,.131,.006,1.34,blue,ink,0x6c9294)
       for(const sign of [-1,1]){
         box(sign*.077,0,0,.04,.036,1.37,shade,umber,cream)
-        for(let i=-9;i<=9;i++)box(sign*.067,.036,i*.073,.009,.012,.011,red,brass,ink)
-        box(sign*.113,.002,.29,.048,.059,.11,cream,umber,red)
+        for(let i=-9;i<=9;i++)box(sign*.067,.036,i*.073,.009,.012,.011,umber,shade,ink)
+        box(sign*.113,.002,.29,.048,.059,.11,cream,umber,shade)
       }
       for(const end of [-1,1]){
         const lane=end*.471
         for(const sign of [-1,1]){
           const dist=sign*.057
           start(.035,yaw,{gate:sign*end,center:[x+dist*cos(yaw)+lane*sin(yaw),.024,z-dist*sin(yaw)+lane*cos(yaw)]})
-          box(-sign*.0297,0,0,.0596,.045,.007,red,ink,brass)
+          box(-sign*.0297,0,0,.0596,.045,.007,umber,ink,shade)
           for(let j=1;j<=5;j++)box(-sign*j*.0107,0,.004,.0018,.045,.0018,ink)
         }
         start(.04,yaw)
         for(const side of [-1,1]){
           const u=side*.143
-          box(side*.375,.052,lane,.435,.013,.051,shade,blue,cream)
+          box(side*.375,.052,lane,.435,.013,.051,shade,steelInk,cream)
           for(const v of [-1,1]){
             const b=lane+.035*v
             for(const k of [-1,1])beam([u+k*.019,0,b],[u+k*.019,.283,b],.006,ink)
-            for(let k=0;k<6;k++)beam([u-.019,k*.044,b],[u+.019,k*.044+.044,b],.0025,blue)
+            for(let k=0;k<6;k++)beam([u-.019,k*.044,b],[u+.019,k*.044+.044,b],.0025,steelInk)
           }
-          box(u,.273,lane,.059,.014,.097,brass,ink,light)
+          box(u,.273,lane,.059,.014,.097,shade,ink,light)
         }
         start(.06,yaw,{lift:true})
-        box(0,.055,lane,.268,.012,.05,blue,ink,shade)
+        box(0,.055,lane,.268,.012,.05,steelInk,ink,shade)
         for(const v of [-1,1]){
           const b=lane+v*.025
           beam([-.13,.099,b],[.13,.099,b],.004,ink)
@@ -269,9 +292,36 @@ export function paperModels(atlas,phone=false){
       beam([0,.029,-.258],[0,.099,-.258],.002,brass)
     }
     if(kind==='port'){
-      for(let i=0;i<3;i++){
-        start(i*.105,.31)
-        const u=(i-1)*.235,h=.203-i*.016,steel=i===1?blue:red
+      // Dec 19 (Liz: the port runs along the whole shore; focus on the
+      // containers): a long container terminal along the quay, stacks of
+      // one to four boxes in two blocks, rising in a wave along the shore,
+      // with one gantry crane at the water's edge. Water is on +z, the yard
+      // on the land side (-z). Was: three cranes with a few stacks behind,
+      // facing south. The terminal is turned to follow the shore (yaw 1.1)
+      // and set 0.4 km east of the landmark point, on the water's edge
+      // (checked against land-mask.png).
+      const yaw=1.1,colours=[...kraft,0xa86a4f,0x6f8a86,0xb98d5a]  // with a few faded reds and teals, so the boxes read as containers
+      const ax=origin[0]+.4*sin(yaw),az=origin[2]+.4*cos(yaw)
+      // On the level pad under the terminal (terrain.js landmarkPads).
+      const at=[ax,.016+(atlas.heightAt?atlas.heightAt(ax,az):0),az]
+      const start=(delay,yaw)=>part(kind,at,{delay,yaw})
+      start(0,yaw)
+      // Quay apron, long along the shore, and its edge.
+      box(0,0,-.2,1.62,.006,.5,0xcdbd9c,shade,0xd9cbaa)
+      box(0,0,.06,1.62,.012,.03,shade,umber,cream)
+      const columns=phone?8:13,rows=phone?[-.13,-.18,-.23,-.33,-.38]:[-.12,-.165,-.21,-.255,-.33,-.375,-.42]
+      for(let c=0;c<columns;c++){
+        start(.018*c,yaw)
+        const x=-.72+1.44*c/(columns-1)
+        for(const [r,z] of rows.entries()){
+          const n=1+Math.floor(((sin(c*12.9898+r*78.233)*43758.5453)%1+1)%1*4)
+          for(let j=0;j<n;j++)box(x,.006+.024*j,z,.088,.023,.034,colours[(c*3+r*5+j*2)%colours.length],shade,cream)
+        }
+      }
+      // One gantry crane on the quay edge.
+      start(.12,yaw)
+      {
+        const u=.18,h=.2,steel=steelInk
         for(const s of [-1,1]){
           const a=u+s*.074
           beam([a,0,-.11],[a,h,.01],.013,steel)
@@ -281,12 +331,79 @@ export function paperModels(atlas,phone=false){
           beam([u,h+.124,0],[a,h,-.21],.0025,ink)
           box(a,h,.08,.014,.018,.615,steel,ink,steel)
         }
-        box(u,h,.066,.158,.01,.59,steel,ink,brass)
+        box(u,h,.066,.158,.01,.59,steel,ink,shade)
         box(u,h+.01,-.154,.133,.056,.12,cream,shade,steel)
         for(let j of [-1,1])beam([u+j*.055,h,.25],[u+j*.055,h-.105,.25],.002,ink)
-        box(u,h-.128,.25,.124,.026,.042,blue,ink,light)
-        for(let a=-2;a<=2;a++)for(let j=0;j<(a+i+3)%3+1;j++)
-          box(u+a*.044,.033*j,-.211,.042,.032,.121,[red,blue,brass,cream][(a+j+3)%4],shade,cream)
+        box(u,h-.128,.25,.124,.026,.042,steel,ink,light)
+      }
+    }
+    if(kind==='marcotte'){
+      // Station d'épuration Jean-R.-Marcotte (Dec 19, from Liz's aerial
+      // photo): long rows of settling basins with walkways across them, the
+      // round treatment building, low brick halls and the incinerator's
+      // tall stack. On land at the island's east end.
+      const yaw=.62
+      start(0,yaw)
+      box(0,0,0,.78,.005,.46,0xcdbd9c,shade,0xd9cbaa)
+      // Basins: two banks of long tanks; water inside low walls.
+      for(const [bank,u0] of [[0,-.02],[1,.25]]){
+        start(.05+.06*bank,yaw)
+        const n=phone?4:7
+        for(let i=0;i<n;i++){
+          const z=-.17+.34*i/(n-1),w=.22,d=.036
+          box(u0,.005,z,w,.016,d,cream,shade,cream)
+          box(u0,.019,z,w-.014,.003,d-.012,water,water,water)
+          if(i%2===0)for(const k of [-1,0,1])box(u0+k*.07,.021,z,.006,.006,d,ink,ink,steelInk)
+        }
+      }
+      // The round building and its ring of round tanks.
+      start(.11,yaw)
+      drum(-.27,.005,-.1,.085,.05,cream,shade,phone?24:40)
+      ring(.087,.07,.056,umber,phone?24:40,[-.27,0,-.1])
+      for(let i=0;i<(phone?3:5);i++){
+        const a=i*1.26+.4,u=-.27+.15*cos(a),b=.06+.11*sin(a)
+        drum(u,.005,b,.038,.012,shade,water,20)
+      }
+      // Halls and the stack.
+      start(.16,yaw)
+      box(-.3,.005,.14,.12,.045,.07,0xb98a6a,umber,shade)
+      box(-.17,.005,.17,.08,.032,.05,0xc49a78,umber,shade)
+      drum(-.36,.005,.17,.012,.2,cream,ink,12)
+      for(let j=1;j<=4;j++)drum(-.36,j*.045,.17,.014,.004,umber,umber,12)
+    }
+    if(kind==='centrale'){
+      // Centrale de la Rivière-des-Prairies and its dam (Dec 19): the
+      // powerhouse at the Montréal end, half over the water, and the dam
+      // running from its wall across the river (the same line as the main
+      // map's dam: 45.59032, -73.65755 to 45.58523, -73.65368). Local x runs
+      // along the dam; downstream (north-east) is -z.
+      const yaw=-1.083
+      const along=[.469,.883],mid=[-.4373,-7.5362],house=[-.205,-7.248]
+      const there=(p,y=.016+(atlas.heightAt?atlas.heightAt(p[0],p[1]):0))=>[p[0],y,p[1]]
+      // The powerhouse: a long hall with tall arched windows.
+      part(kind,there(house),{delay:0,yaw})
+      box(0,0,0,.2,.012,.1,shade,umber,cream)
+      box(0,.012,0,.18,.062,.08,cream,shade,light)
+      for(let i=-6;i<=6;i++){
+        for(const side of [-1,1]){
+          const z=side*.0401
+          quad([i*.0125-.0035,.024,z],[i*.0125+.0035,.024,z],[i*.0125+.0035,.064,z],[i*.0125-.0035,.064,z],steelInk)
+        }
+      }
+      box(0,.074,0,.186,.008,.086,umber,ink,shade)
+      // The dam: piers and gates across the river, a deck on top.
+      part(kind,there(mid,.016),{delay:.12,yaw})
+      const L=.6,n=phone?10:16
+      box(0,.03,0,L+.04,.008,.03,cream,shade,light)
+      for(let i=0;i<=n;i++){
+        const u=-L/2+L*i/n
+        box(u,-.004,0,.012,.034,.05,cream,shade,cream)
+      }
+      for(let i=0;i<n;i++){
+        const u=-L/2+L*(i+.5)/n
+        box(u,-.004,.004,L/n-.014,.022,.006,steelInk,ink,umber)
+        // The weir's lip and the white water below it (more in moving.js).
+        if(!phone)for(let k=0;k<3;k++)quad([u-.012,.0005,-.03-k*.018],[u+.012,.0005,-.03-k*.018],[u+.009,.0005,-.04-k*.018],[u-.009,.0005,-.04-k*.018],k?0xe9e2cc:0xf8f3e2)
       }
     }
     if(kind==='refinery'){
@@ -312,27 +429,72 @@ export function paperModels(atlas,phone=false){
       tri([.19,.475,-.134],[.222,.54,-.134],[.213,.475,-.134],brass)
     }
     if(kind==='champlain'||kind==='cartier'){
-      const cable=kind==='champlain',steel=cable?cream:0x3d614d
-      start(.02,cable?.0:-.205)
-      for(let j=-22;j<22;j++)box(.1*j+.05,.133,0,.1001,.019,.089,steel,shade,cable?light:steel)
-      for(let i=-5;i<=5;i++)if(i!==0)box(.391*i,0,0,.049,.133,.075,shade,umber,light)
-      if(cable){
-        for(const s of [-1,1]){
-          beam([0,0,s*.086],[0,.425,s*.056],.019,cream)
-          for(let j=1;j<=22;j++){
-            const side=j%2?1:-1,d=Math.ceil(j/2)
-            beam([0,.234+.016*d,s*.054],[side*.068*d,.154,s*.043],.0016,0xb39d73)
-          }
+      // Dec 19 (Tianshun: more folded paper, more edges): the bridges are
+      // now built from folds. The deck is a strip folded down into a keel
+      // (a V underneath), its panels creased at each pier; piers are
+      // four-sided tapered folds; members are three-faced paper prisms, each
+      // face its own shade. Jacques-Cartier in sepia-grey (Liz: the green
+      // stood out; was 0x3d614d), Champlain in cream.
+      const cable=kind==='champlain',steel=cable?cream:0x6a5a48
+      const tones=cable?[light,cream,0xd9c6a0,shade]:[0x8a7864,0x6a5a48,0x54473a,ink]
+      // A three-faced prism from a to b, its faces in three tones.
+      const prism=(a,b,r,t=tones)=>{
+        const v=unit(minus(b,a)),u=unit(cross(v,Math.abs(v[1])>.95?[1,0,0]:[0,1,0])),w=cross(v,u)
+        const c=[0,1,2].map(k=>add(mult(u,r*cos(k*tau/3+.5)),mult(w,r*sin(k*tau/3+.5))))
+        for(let k=0;k<3;k++)quad(add(a,c[k]),add(b,c[k]),add(b,c[(k+1)%3]),add(a,c[(k+1)%3]),t[k])
+      }
+      const yaw=cable?0:-.205
+      start(.02,yaw)
+      // The deck: panels between creases, the top alternately lit, the two
+      // underside faces meeting in a keel. It runs to where the land comes
+      // up to it, or ramps down to the ground (bridgeSpan).
+      const span=bridgeSpan(atlas,kind,yaw),D=.089,top=.152,keel=.118
+      const [west,east]=span.ends,x0=west.end,x1=east.end
+      const panel=(a,b,ya,yb,j)=>{
+        const lit=j%2?tones[0]:tones[1],ka=Math.max(ya-.034,Math.min(ya,keel)),kb=Math.max(yb-.034,Math.min(yb,keel))
+        quad([a,ya,-D/2],[b,yb,-D/2],[b,yb,D/2],[a,ya,D/2],lit)
+        quad([a,ya,-D/2],[b,yb,-D/2],[b,kb,0],[a,ka,0],tones[2])
+        quad([a,ya,D/2],[b,yb,D/2],[b,kb,0],[a,ka,0],tones[3])
+        // A thin parapet fold along each edge.
+        for(const sd of [-1,1])quad([a,ya,sd*D/2],[b,yb,sd*D/2],[b,yb+.008,sd*D*.47],[a,ya+.008,sd*D*.47],tones[2])
+      }
+      const n=Math.max(4,Math.round((x1-x0)/.2))
+      for(let j=0;j<n;j++)panel(x0+(x1-x0)*j/n,x0+(x1-x0)*(j+1)/n,top,top,j)
+      // Ramps down to the ground where the deck ends in the air.
+      for(const [e,side] of [[west,-1],[east,1]])if(e.ramp!=null){
+        const g=Math.max(0,e.ramp)+.006,steps=4
+        for(let k=0;k<steps;k++){
+          const a=e.end+side*RAMP*k/steps,b=e.end+side*RAMP*(k+1)/steps
+          const ya=top+(g-top)*k/steps,yb=top+(g-top)*(k+1)/steps
+          side<0?panel(b,a,yb,ya,k):panel(a,b,ya,yb,k)
         }
-        box(0,.413,0,.047,.03,.158,cream,shade,light)
+      }
+      // Piers: tapered, four folded faces, standing on the ground or the
+      // river bed, only under the deck.
+      for(let i=-6;i<=6;i++)if(i!==0&&.391*i>x0+.05&&.391*i<x1-.05){
+        const x=.391*i,bw=.034,tw=.02,bd=.05,td=.03,y1=keel+.004
+        if(span.ground(x)>keel-.02)continue
+        const B=[[x-bw,0,-bd],[x+bw,0,-bd],[x+bw,0,bd],[x-bw,0,bd]],T=[[x-tw,y1,-td],[x+tw,y1,-td],[x+tw,y1,td],[x-tw,y1,td]]
+        for(let k=0;k<4;k++)quad(B[k],B[(k+1)%4],T[(k+1)%4],T[k],k%2?shade:cream)
+      }
+      if(cable){
+        // The pylon: two folded legs leaning together, a capped head.
+        for(const sd of [-1,1])prism([0,0,sd*.088],[0,.43,sd*.03],.018,[light,cream,shade])
+        prism([0,.43,-.034],[0,.43,.034],.016,[cream,light,shade])
+        // Stays: fine paper strips fanning to the deck.
+        for(const sd of [-1,1])for(let j=1;j<=22;j++){
+          const side=j%2?1:-1,d=Math.ceil(j/2)
+          prism([0,.24+.016*d,sd*.044],[side*.068*d,top+.004,sd*.04],.0019,[0xb39d73,0xc9b48a,0x9c8159])
+        }
       }else{
-        const height=i=>.166+.204*Math.max(0,1-Math.abs(Math.abs(i)-7)/7)**1.56
-        for(const s of [-1,1])for(let i=-14;i<14;i++){
-          const q=(n,top)=>[n*.058,top?height(n):.15,s*.043]
-          beam(q(i,true),q(i+1,true),.009,steel)
-          beam(q(i,false),q(i,true),.005,steel)
-          beam(q(i,!!(i%2)),q(i+1,!(i%2)),.0058,steel)
-          if(i%2===0)beam(q(i,true),[i*.058,height(i),-s*.043],.004,steel)
+        // The cantilever trusses: top chord, posts and diagonals, folded.
+        const height=i=>.168+.204*Math.max(0,1-Math.abs(Math.abs(i)-7)/7)**1.56
+        for(const sd of [-1,1])for(let i=-14;i<14;i++){
+          const q=(m,up)=>[m*.058,up?height(m):top,sd*.043]
+          prism(q(i,true),q(i+1,true),.0095)
+          prism(q(i,false),q(i,true),.0055)
+          prism(q(i,!!(i%2)),q(i+1,!(i%2)),.006)
+          if(i%2===0)prism(q(i,true),[i*.058,height(i),-sd*.043],.0042)
         }
       }
     }

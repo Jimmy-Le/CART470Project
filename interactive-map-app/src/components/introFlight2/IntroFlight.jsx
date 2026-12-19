@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { FLIGHT as F } from './flightConfig.js'
-import { ramp } from './channels.js'
+import { FLIGHT as F, paceAt } from './flightConfig.js'
+import { ramp, clock } from './channels.js'
 import { setIdle } from './sequence.js'
 import atlas from './atlas.generated.json'
 import './IntroFlight.css'
@@ -57,6 +57,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
     if(ref.complete)paintSoft()
     fit()
     const observer=new ResizeObserver(fit);observer.observe(el)
+    clock.wall=0
     let auto=!forced&&!phone&&!capture,previous=null,elapsed=0,hold=!capture&&!again.current,idle=0
     const samples=[]
     const playback={complete:false,leaving:false,ready:false,disposed:false}
@@ -70,7 +71,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
     }
     const show=(t,clean=false)=>{
       const style=el.style
-      style.setProperty('--hf-fx',1-ramp(37,40,t))
+      style.setProperty('--hf-fx',1-ramp(...F.fxOut,t))
       // The soft map comes in under the title (was ramp(...F.dissolve,t)).
       style.setProperty('--hf-map',ramp(F.title[0],F.title[0]+1.4,t))
       for(const [key,range] of [['title',F.title],['one',F.lines[0]],['two',F.lines[1]],['go',F.explore]]){
@@ -110,7 +111,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
       if(playback.disposed||playback.complete)return
       if(document.hidden){raf=requestAnimationFrame(tick);return}
       const dt=previous===null?0:Math.max(0,now-previous)
-      previous=now;elapsed+=dt
+      previous=now;elapsed+=dt;clock.wall+=dt*.001
       try{
         if(auto&&dt>0){
           samples.push(dt)
@@ -121,9 +122,12 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
             stage.upgrade()
           }
         }
-        const rate=stage.quality==='low'?(F.duration-1)/(F.phoneDuration-1):1
+        // Phones play at the same pace as desktops (Dec 19; they ran 1.35x
+        // faster: rate (F.duration-1)/(F.phoneDuration-1) at low quality).
+        const rate=1
         if(hold){idle+=dt*.001;setIdle(idle)}
-        const t=hold?-F.prelude:Math.min(F.duration,last+dt*.001*(last<0||elapsed<=1000?1:rate))
+        // Dec 19: the flight's clock runs at FLIGHT.pace (slower than real time).
+        const t=hold?-F.prelude:Math.min(F.duration,last+dt*.001*paceAt(last)*(last<0||elapsed<=1000?1:rate))
         for(const cue of stage.plan.cues)if(cue.t>last&&cue.t<=t)actions.current.onCue?.(cue.name,cue)
         last=t;show(t)
         if(t>=F.duration)finish()
@@ -167,7 +171,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
       const n=++drawToken
       delete el.dataset.frame
       const t=Math.max(-F.prelude,Math.min(value,F.duration))
-      show(t);setDone(t>=F.duration)
+      clock.wall=t;show(t);setDone(t>=F.duration)
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
         if(!playback.disposed&&drawToken===n)el.dataset.frame=String(t)
       }))

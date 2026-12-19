@@ -1,13 +1,17 @@
 import * as THREE from 'three'
-import { FLIGHT as F } from './flightConfig.js'
-import { ramp, xy, mix } from './channels.js'
+import { FLIGHT as F, standing as stands } from './flightConfig.js'
+import { ramp, xy, mix, clock, revealer } from './channels.js'
 import city from './cityscape.generated.js'
+import { bridgeSpan } from './paper.js'
 
 // Small things that move (Dec 18), so the east end is alive as the flight
 // passes: cars crossing the Pont Jacques-Cartier (with the car sound), a
 // laker going down the river past the port, and paper smoke from the
 // refinery's stack and flare. All paper, like the landmarks; they come with
 // their landmark and sink with it before the landing.
+// Dec 19: the refinery left the flight; its paper smoke now rises as steam
+// from the Jean-R.-Marcotte plant's stack. Sailboats drift on Lac
+// Saint-Louis at the start. The cars go when the bridge folds back.
 
 const red=0x934c30, ink=0x493929, cream=0xefe1ba, shade=0x886342, blue=0x426066, light=0xffefc8
 
@@ -66,21 +70,33 @@ export function makeMoving(scene,atlas,quality){
     }
   }
 
-  // Cars on the Pont Jacques-Cartier: two lanes, opposite ways.
-  const bridge=place('cartier'),[bx,bz]=bridge?xy(bridge.ll):[0,0],by=.016+H(bx,bz),yaw=-.205
-  const [cartierStart,cartierLength]=F.landmarks.cartier
-  const cars=[]
-  const carColors=[[red,0x7a3b26],[blue,0x2f4a4f],[cream,shade],[0x6f7a5a,0x4e5740]]
-  const carCount=lean?4:10
-  for(let i=0;i<carCount;i++){
-    const [body,roof]=carColors[i%carColors.length]
-    const geo=paperMesh(({box})=>{box(0,0,0,.05,.012,.024,body,ink,body);box(-.004,.012,0,.026,.008,.021,roof,ink,light)})
-    cars.push({mesh:add(geo,false),lane:i%2?1:-1,phase:i/carCount+(i%2)*.37,speed:.42+.06*(i%3)})
+  // Traffic on both bridges (Dec 19: the Champlain too, and buses and
+  // trucks among the cars): two lanes, opposite ways, moving in real time.
+  const bridge=place('cartier')
+  const carColors=[[red,0x7a3b26],[blue,0x2f4a4f],[cream,shade],[0x6f7a5a,0x4e5740],[0xb98d5a,0x7d5a3e]]
+  const kinds=[
+    ({box},[body,roof])=>{box(0,0,0,.05,.012,.024,body,ink,body);box(-.004,.012,0,.026,.008,.021,roof,ink,light)},
+    ({box})=>{box(0,0,0,.11,.02,.026,0xd8a548,ink,0xe9c77a);box(.045,.02,0,.018,.003,.024,ink,ink,ink)},          // a bus
+    ({box},[body])=>{box(-.018,0,0,.074,.022,.027,cream,shade,light);box(.034,0,0,.026,.016,.025,body,ink,body)}   // a truck
+  ]
+  const crossings=[]
+  for(const [kind,yaw] of [['cartier',-.205],['champlain',0]]){
+    const spot=place(kind)
+    if(!spot)continue
+    const [x,z]=xy(spot.ll),list=[]
+    const count=lean?4:kind==='cartier'?12:10
+    for(let i=0;i<count;i++){
+      const shape=i%6===5?1:i%7===3?2:0
+      const geo=paperMesh(api=>kinds[shape](api,carColors[i%carColors.length]))
+      list.push({mesh:add(geo,false),lane:i%2?1:-1,phase:i/count+(i%2)*.37,speed:(.42+.06*(i%3))*(shape?.8:1)})
+    }
+    const span=bridgeSpan(atlas,kind,yaw)
+    crossings.push({kind,x,z,y:.016+H(x,z),yaw,cars:list,from:span.ends[0].end,to:span.ends[1].end})
   }
 
   // Smoke from the refinery: paper puffs rising and drifting with the wind.
-  const refinery=place('refinery'),[rx,rz]=refinery?xy(refinery.ll):[0,0],ry=.016+H(rx,rz)
-  const [refineryStart,refineryLength]=F.landmarks.refinery
+  const plant=place('marcotte'),[rx,rz]=plant?xy(plant.ll):[0,0],ry=.016+H(rx,rz)
+  const [plantStart,plantLength]=F.landmarks.marcotte
   const puffGeo=new THREE.IcosahedronGeometry(1,0).toNonIndexed()
   {
     const n=puffGeo.attributes.position.count,c=new Float32Array(n*3),color=new THREE.Color()
@@ -88,7 +104,9 @@ export function makeMoving(scene,atlas,quality){
     puffGeo.setAttribute('color',new THREE.Float32BufferAttribute(c,3));puffGeo.computeVertexNormals()
   }
   geometries.push(puffGeo)
-  const stacks=[[-.033,.414,0],[.201,.54,-.134]]
+  // The stack in paper.js stands at (-.36, .2, .17) in the plant's frame, turned .62.
+  const stackAt=(u,y,v)=>[u*Math.cos(.62)+v*Math.sin(.62),y,-u*Math.sin(.62)+v*Math.cos(.62)]
+  const stacks=[stackAt(-.36,.205,.17),stackAt(-.36,.205,.17)]
   const puffs=[]
   for(let i=0;i<(lean?5:14);i++){
     const mesh=new THREE.Mesh(puffGeo,material)
@@ -96,40 +114,71 @@ export function makeMoving(scene,atlas,quality){
     puffs.push({mesh,stack:stacks[i%2],phase:i/(lean?5:14),turn:i*1.7})
   }
 
-  return {draw(t){
+  // Sailboats on Lac Saint-Louis (Dec 19), drifting and leaning in the
+  // wind while the flight crosses the lake.
+  const boatGeo=paperMesh(({tri,box})=>{
+    box(0,0,0,.05,.009,.016,cream,shade,light)
+    tri([-.004,.009,0],[.016,.009,0],[-.002,.075,0],0xfbf5e6)
+    tri([.018,.009,0],[.03,.009,0],[.018,.05,0],0xe9dfc8)
+    tri([-.004,.009,.0004],[.016,.009,.0004],[-.002,.075,.0004],0xe2d6bd)
+  })
+  const boats=[[-11.3,12.3],[-9.4,11.1],[-7.6,12.7],[-5.7,11.4],[-8.7,13.1],[-10.4,10.6],[-6.6,10.5]]
+    .slice(0,lean?4:7).map(([x,z],i)=>({mesh:add(boatGeo,true),x,z,heading:.9+.25*Math.sin(i*2.3),phase:i*1.9,seen:revealer()}))
+  const lakerSeen=revealer()
+
+  return {draw(t,view){
     const relief=1-ramp(...F.flatten,t)
+    const wall=clock.wall
+
+    // Sailboats: on the lake from the start; each goes only once it is off
+    // screen after the rapids (no popping up or vanishing in view).
+    for(const b of boats){
+      const drift=.012*wall,x=b.x+drift*Math.sin(b.heading),z=b.z-drift*Math.cos(b.heading)
+      b.mesh.visible=b.seen(t<10.4,view,t,x,.04,z,.08)&&relief>.01
+      if(!b.mesh.visible)continue
+      b.mesh.position.set(x,.006+.0015*Math.sin(wall*1.3+b.phase),z)
+      b.mesh.rotation.set(.06*Math.sin(wall*.9+b.phase),b.heading,.12+.05*Math.sin(wall*.7+b.phase))
+      b.mesh.scale.set(1.6,1.6*relief,1.6)
+    }
 
     // Laker.
-    const sail=ramp(shipFrom-.6,shipFrom+.4,t)*relief
+    // It comes and goes off screen (Dec 19; it rose in place before).
+    const [lx,lz,ldx,ldz]=along(Math.min(1,Math.max(0,(t-shipFrom)/(shipTo-shipFrom))))
+    const sail=lakerSeen(t>shipFrom-.6&&t<shipTo+.6,view,t,lx,.03,lz,.3)?relief:0
     ship.visible=!!bridge&&sail>.01
     if(ship.visible){
-      const [x,z,dx,dz]=along(Math.min(1,Math.max(0,(t-shipFrom)/(shipTo-shipFrom))))
+      const [x,z,dx,dz]=[lx,lz,ldx,ldz]
       ship.position.set(x,.004,z)
       ship.rotation.set(0,Math.atan2(-dx,-dz),0)
       ship.scale.set(1,sail,1)
     }
 
-    // Cars, once the bridge stands.
-    const open=ramp(cartierStart,cartierStart+cartierLength,t)*relief
-    const shown=ramp(.85,1,open)
-    const c=Math.cos(yaw),u=Math.sin(yaw)
-    for(const car of cars){
-      car.mesh.visible=!!bridge&&shown>.01
-      if(!car.mesh.visible)continue
-      const span=4.2,s=((car.phase+t*car.speed/span)%1)*span-span/2
-      const lx=car.lane>0?s:-s,lz=car.lane*.021,ly=.152
-      car.mesh.position.set(bx+lx*c+lz*u,by*relief+ly*ramp(0,.45,open),bz-lx*u+lz*c)
-      car.mesh.rotation.set(0,yaw+(car.lane>0?0:Math.PI),0)
-      car.mesh.scale.setScalar(shown)
+    // Traffic, once each bridge stands; it goes as the bridge folds back.
+    for(const {kind,x:bx,z:bz,y:by,yaw,cars,from,to} of crossings){
+      const open=stands(kind,t)*relief
+      const shown=ramp(.85,1,open)
+      const c=Math.cos(yaw),u=Math.sin(yaw)
+      for(const car of cars){
+        car.mesh.visible=shown>.01
+        if(!car.mesh.visible)continue
+        // Along the deck between its ends; cars fade in and out at the ends.
+        const span=to-from,s=from+((car.phase+wall*.6*car.speed/span)%1)*span
+        const lx=car.lane>0?s:from+to-s,lz=car.lane*.021,ly=.152
+        const ends=ramp(0,.15,lx-from)*ramp(0,.15,to-lx)
+        car.mesh.position.set(bx+lx*c+lz*u,by*relief+ly*ramp(0,.45,open),bz-lx*u+lz*c)
+        car.mesh.rotation.set(0,yaw+(car.lane>0?0:Math.PI),0)
+        car.mesh.scale.setScalar(shown*ends)
+        car.mesh.visible=shown*ends>.01
+      }
     }
 
     // Smoke.
-    const standing=ramp(refineryStart,refineryStart+refineryLength,t)*relief
-    const lit=ramp(refineryStart+.8,refineryStart+refineryLength+.6,t)*relief
+    const standing=stands('marcotte',t)*relief
+    const lit=ramp(plantStart+.8,plantStart+plantLength+.6,t)*standing
     for(const puff of puffs){
-      puff.mesh.visible=!!refinery&&lit>.01
+      puff.mesh.visible=!!plant&&lit>.01
       if(!puff.mesh.visible)continue
-      const k=(t/3.4+puff.phase)%1,[sx,sy,sz]=puff.stack
+      const k=(wall/4.2+puff.phase)%1,[sx,sy,sz]=puff.stack
       const size=(.012+.034*k)*Math.sin(Math.PI*Math.min(1,k*1.1))*lit
       puff.mesh.position.set(rx+sx+.16*k*k,ry*relief+sy*ramp(0,.45,standing)+.32*k,rz+sz-.05*k)
       puff.mesh.rotation.set(puff.turn+k*1.4,puff.turn*2+k,0)

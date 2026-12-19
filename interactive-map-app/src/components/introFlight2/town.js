@@ -2,9 +2,11 @@ import * as THREE from 'three'
 import { FLIGHT as F } from './flightConfig.js'
 import { ramp } from './channels.js'
 import city from './cityscape.generated.js'
+import { nameFootprints, nearName } from './signs.js'
 
-// The paper town (Dec 18): Montréal's east end between the Stade and the
-// refinery, so the second half of the low flight is not over blank paper.
+// The paper town (Dec 18): Montréal's east end along the low flight (Dec 19:
+// from the Pont Jacques-Cartier to the port; it reached the Stade and the
+// refinery before), so the second half of the flight is not over blank paper.
 // Rows of plexes (flat roofs with a dark cornice), some pitched and mansard
 // roofs, churches with their steeples, the trees of Parc Maisonneuve, the
 // Jardin botanique and the Promenade Bellerive, and street trees. Placed on
@@ -52,8 +54,11 @@ export function makeTown(scene,atlas,quality){
   }
   const pick=(list,seed)=>list[Math.abs(Math.floor(seed))%list.length]
 
+  // Dec 19: no house, tree or church on a 3D name or just in front of it.
+  const feet=nameFootprints(lean)
   for(const [x,z,w,d,h,roof,phone,start,end] of city.houses){
     if(lean&&!phone)continue
+    if(nearName(feet,x,z))continue
     ox=x;oz=z;oy=.016+H(x,z);at=[x,oy,z,start];gone=end
     const seed=x*977+z*613
     const wall=pick(WALLS,seed),top=0xe4d3ab
@@ -83,6 +88,7 @@ export function makeTown(scene,atlas,quality){
 
   for(const [x,z,s,phone,start,end] of city.trees){
     if(lean&&!phone)continue
+    if(nearName(feet,x,z))continue
     ox=x;oz=z;oy=.012+H(x,z);at=[x,oy,z,start];gone=end
     const seed=x*1531+z*829
     // Three crossed paper cut-outs, like the trees by the Biosphère.
@@ -93,6 +99,7 @@ export function makeTown(scene,atlas,quality){
   }
 
   for(const [x,z,h,start,end] of city.spires){
+    if(nearName(feet,x,z))continue
     ox=x;oz=z;oy=.016+H(x,z);at=[x,oy,z,start];gone=end
     // A church: nave along the street, a square tower, a tin spire.
     block(.02,0,.1,.05,0,.04,cream,shade,null)

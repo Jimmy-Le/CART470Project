@@ -5,6 +5,34 @@ export const mix = (a,b,t) => a+(b-a)*t
 export const clamp = x => Math.max(0,Math.min(1,x))
 export function ramp(a,b,t){const x=clamp((t-a)/(b-a));return x*x*(3-2*x)}
 
+// Real seconds since the intro mounted (Dec 19). The flight's own time (t)
+// now runs slower than the clock (see FLIGHT.pace); wing beats and other
+// living motion use this instead, so birds don't flap in slow motion.
+export const clock={wall:0}
+
+// Is a point (km) on screen, with a margin for the object's size r?
+export function inView(view,x,y,z,r=.1){
+  if(!view)return false
+  const [u,v,d]=view.project(x,y,z)
+  if(d<=.05)return false
+  const m=.06+r*view.f/d
+  return u>-m&&u<1+m&&v>-m&&v<1+m
+}
+
+// Things that come and go without being seen to (Dec 19, Tianshun: a boat
+// popped up in front of the camera). want: whether the thing should be
+// there now. It appears, and goes, only while it is off screen; a jump in
+// time (a still frame, ?at=) sets it straight away.
+export function revealer(){
+  let shown=false,last=null
+  return (want,view,t,x,y,z,r)=>{
+    if(last===null||Math.abs(t-last)>.5||!view)shown=want
+    else if(want!==shown&&!inView(view,x,y,z,r))shown=want
+    last=t
+    return shown
+  }
+}
+
 // map-meta.json specifies the chart size and horizontal correction.
 
 export const km=1745.99252/north,origin=[764.1392922083269,504.97912138950085]

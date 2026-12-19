@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import IntroFlight from '../components/introFlight2/IntroFlight.jsx'
+import { FLIGHT, realSeconds } from '../components/introFlight2/flightConfig.js'
 import { useMapTransition } from '../components/mapTransition/mapTransitionContext.js'
 import { getIntroLanguage, INTRO_LANGUAGE_KEY } from '../components/opening/introLanguage.js'
 import { createIntroAudio } from '../components/opening/introAudio.js'
@@ -55,7 +56,17 @@ const FLIGHT_AUDIO={
   ambient:{...introConfig.audio.ambient,windVolume:.6,riverVolume:.75,transitionMs:2600}
 }
 // The fade as the camera climbs away ends 1.5 s before the title.
-const WIND_AFTER_MS=1200,AWAY_FADE_MS=11500,SKIP_FADE_MS=700
+// Dec 19: measured in real time from the flight's pace (was a fixed 11.5 s;
+// with the slower pace it is about 13 s).
+const WIND_AFTER_MS=1200,SKIP_FADE_MS=700
+const AWAY_FADE_MS=Math.round((realSeconds(FLIGHT.cues.away,FLIGHT.title[0])-1.5)*1000)
+
+// /intro?at=17.9 shows the flight stopped at that moment (flight seconds),
+// for checking a frame or taking a screenshot (Dec 19). No sound.
+const stillAt=(()=>{
+  try{const v=new URLSearchParams(location.search).get('at');return v!=null&&v!==''&&Number.isFinite(+v)?+v:undefined}
+  catch{return undefined}
+})()
 
 export default function Opening(){
   const { phase, start, openingReady }=useMapTransition()
@@ -90,7 +101,8 @@ export default function Opening(){
     else if(name==='tick')sound.play('tick')
     else if(name==='landmark'){
       sound.play(folds.current++%2?'paperFold':'paperTurn')
-      if(detail?.kind==='port')sound.seagull()
+      // Gulls call at the port and at the dam's white water (Dec 19).
+      if(detail?.kind==='port'||detail?.kind==='centrale')sound.seagull()
     }
     else if(name==='away'){
       sound.quiet(4000)
@@ -107,7 +119,7 @@ export default function Opening(){
     <main className="opening-page prototype-main" inert={phase!=='idle'}
       data-map-transition={departing?'departing':undefined}>
       <IntroFlight lang={lang} onLang={choose} onReady={openingReady}
-        onBegin={begin} onExplore={explore} onSkip={skip} onCue={cue} />
+        onBegin={begin} onExplore={explore} onSkip={skip} onCue={cue} time={stillAt} />
     </main>
   )
 }

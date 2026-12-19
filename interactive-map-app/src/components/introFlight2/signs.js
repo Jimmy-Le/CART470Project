@@ -1,0 +1,179 @@
+import * as THREE from 'three'
+import { Font } from 'three/examples/jsm/loaders/FontLoader.js'
+import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js'
+import { FLIGHT as F, standing } from './flightConfig.js'
+import { ramp } from './channels.js'
+import { planCamera } from './sequence.js'
+import letters from './letters.generated.json'
+
+// Names in 3D letters (Dec 19, Tianshun), in the chart's typeface (IM Fell,
+// letters.generated.json from generateLetters.py), cut from thick paper: ink
+// on the face, paper on the edges, casting shadows. Each stands on the
+// ground or on the water where the camera will look, large enough to read,
+// facing the camera as it comes. At the start the names of the two rivers
+// stand on Lac Saint-Louis, brown over the Ottawa's water and green over the
+// St. Lawrence's, and "Tiohtià:ke" stands in the outlet where they meet.
+// They replace the screen labels for the landmarks (hud.js). Both languages
+// are built; the visit's language shows. (Earlier on Dec 19 the names hung
+// in mid-air across the camera's path and unfolded there; it looked
+// unnatural.)
+
+const font=new Font(letters)
+const ink=0x3f3125, edge=0xe9d8b0
+
+// [French, English]; '|' starts a second line.
+// Every name is there before the camera sees it (Dec 19, Tianshun: names
+// unfolding in mid-air looked unnatural), standing on the ground or on the
+// water where the camera will look, facing the camera at the moment `at`
+// (flight seconds), and folds down once the camera has passed (with its
+// landmark, `leave`). spot: where it stands [x, z] (km). stand: [x, z] of a
+// landmark it stands just beyond, as seen from the camera at `at`.
+// Positions (Dec 19, late) from a search over each reading stop (the
+// slow stretches of FLIGHT.pace): on screen throughout, the right size, and
+// overlapping no landmark or other name in the picture. Houses are kept
+// clear in front of each name (town.js, nameFootprints).
+const NAMES=[
+  {at:4.6,spot:[-7.0,10.9],text:['Rivière des Outaouais','Ottawa River'],colour:0x6e4b2c,size:.19,leave:7.2},
+  {at:4.6,spot:[-6.6,12.7],text:['Fleuve Saint-Laurent','St. Lawrence River'],colour:0x2d5257,size:.19,leave:7.2},
+  {at:6.1,spot:[-2.6,10.9],text:['Tiohtià:ke','Tiohtià:ke'],size:.26,track:.45,leave:8.4},
+  {kind:'champlain',at:9.0,spot:[11.36,4.29],size:.13,leave:10.6,text:['Pont Samuel-De Champlain','Samuel De Champlain Bridge']},
+  {kind:'lock',at:10.9,spot:[11.35,2.11],size:.12,text:['Écluse de Saint-Lambert','Saint-Lambert Lock']},
+  {kind:'biosphere',at:14.0,spot:[9.97,-1.51],size:.12,text:['La Biosphère','The Biosphere']},
+  {kind:'cartier',at:15.9,spot:[8.19,-3.34],size:.14,text:['Pont Jacques-Cartier','Jacques Cartier Bridge']},
+  {kind:'port',at:18.35,spot:[9.82,-6.56],size:.13,text:['Port de Montréal','Port of Montréal']},
+  {kind:'marcotte',at:22.5,spot:[10.12,-17.15],size:.1,text:["Station d'épuration|Jean-R.-Marcotte",'Jean-R.-Marcotte|Wastewater Plant']},
+  {kind:'centrale',at:27.35,spot:[-.67,-7.09],size:.15,text:['Centrale de la|Rivière-des-Prairies','Rivière-des-Prairies|Generating Station']}
+]
+
+const advanceOf=(ch,size)=>((letters.glyphs[ch]?.ha??letters.resolution*.3)/letters.resolution)*size
+// Where each name stands, which way it faces and how wide it is (km), for
+// keeping houses out of the way (town.js) and for the names themselves.
+export function nameFootprints(lean=false){
+  const cam=planCamera(lean)
+  return NAMES.map(n=>{
+    const size=n.size??(lean?.13:.12),[sx,sz]=n.spot,eye=cam(n.at,16/9).eye
+    const half=Math.max(...n.text.flatMap(t=>t.split('|')).map(l=>[...l].reduce((w,c)=>w+advanceOf(c,size),0)+size*(n.track??0)*([...l].length-1)))/2
+    return {n,size,sx,sz,yaw:Math.atan2(eye[0]-sx,eye[2]-sz),half}
+  })
+}
+// True if a point (x, z) is on a name or just in front of it.
+export function nearName(feet,x,z){
+  for(const f of feet){
+    const dx=x-f.sx,dz=z-f.sz,c=Math.cos(f.yaw),s=Math.sin(f.yaw)
+    const along=dx*c-dz*s,across=dx*s+dz*c
+    if(Math.abs(along)<f.half+.07&&across>-.08&&across<.45)return true
+  }
+  return false
+}
+
+export function makeSigns(scene,atlas,quality){
+  const lean=quality==='low'
+  const H=atlas.heightAt??(()=>0)
+  const cam=planCamera(lean)
+  const disposables=[],words=[]
+  const sides=new THREE.MeshLambertMaterial({color:edge})
+  disposables.push(sides)
+  const faces={}
+  const faceOf=c=>faces[c]??=(m=>(disposables.push(m),m))(new THREE.MeshLambertMaterial({color:c}))
+
+  // Letters, one mesh each (cached per character and size), so each can
+  // stand on the ground under it (Dec 19: long names sank into the swells
+  // of the land, which rose and fell under them).
+  const cache={}
+  const letter=(ch,size)=>{
+    const key=ch+'@'+size
+    if(!cache[key]){
+      const geo=new TextGeometry(ch,{font,size,depth:size*.14,curveSegments:1,bevelEnabled:false})
+      disposables.push(geo);cache[key]=geo
+    }
+    return cache[key]
+  }
+  const advance=advanceOf
+  // One line of letters laid out by the font's advances (track: extra
+  // space between letters, in letter heights), centred on x=0.
+  function line(text,size,colour,track=0){
+    const chars=[...text],gaps=size*track
+    const width=chars.reduce((w,c)=>w+advance(c,size),0)+gaps*(chars.length-1)
+    let x=-width/2
+    const out=[]
+    for(const c of chars){
+      if(c!==' '){
+        const mesh=new THREE.Mesh(letter(c,size),[faceOf(colour),sides])
+        mesh.castShadow=!lean
+        out.push({mesh,x:x+advance(c,size)*.5,left:x,right:x+advance(c,size)})
+        mesh.position.x=x
+      }
+      x+=advance(c,size)+gaps
+    }
+    return {letters:out,width}
+  }
+
+  for(const f of nameFootprints(lean)){
+    const {n,size,sx,sz}=f
+    if(n.kind&&!atlas.places?.some(p=>p.kind===n.kind))continue
+    const gap=size*.45
+    const eye=cam(n.at,16/9).eye
+    // Each language: one or two lines.
+    const layouts=n.text.map(t=>t.split('|').map(s=>line(s,size,n.colour??ink,n.track??0)))
+    const yaw=Math.atan2(eye[0]-sx,eye[2]-sz),c=Math.cos(yaw),s=Math.sin(yaw)
+    // A point along the name (local x) in the world.
+    const at=x=>[sx+x*c,sz-x*s]
+    const groundAt=(a,b)=>{
+      // The highest ground under a letter (its two ends and middle).
+      let g=0
+      for(const x of [a,a*.75+b*.25,(a+b)/2,a*.25+b*.75,b])for(const z of [-.03,0,.03]){
+        const [wx,wz]=at(x),ox=z*s,oz=z*c
+        g=Math.max(g,H(wx+ox,wz+oz))
+      }
+      return g
+    }
+    const base=Math.max(0,H(sx,sz))
+    const root=new THREE.Group()
+    root.position.set(sx,.016+base,sz)
+    root.rotation.y=yaw
+    const langs=layouts.map(lines=>{
+      const group=new THREE.Group(),parts=[]
+      // Raised by the descenders (J, q, g, p go below the line) and a
+      // margin, so no letter dips into the ground.
+      const lift=.02+size*.3+(n.lift??0)
+      // The bottom line stands on the ground under each letter; a top line
+      // sits above the bottom line's highest letter.
+      const bottom=lines.at(-1)
+      let top=0
+      for(const L of bottom.letters){
+        const g=groundAt(L.left,L.right)-base
+        L.mesh.position.set(L.mesh.position.x,g+lift,-size*.07)
+        top=Math.max(top,g)
+        group.add(L.mesh);parts.push(L.mesh)
+      }
+      if(lines.length>1)for(const L of lines[0].letters){
+        // No shadow from the top line: it fell between the lines as a
+        // second, mirrored copy of the name.
+        L.mesh.castShadow=false
+        L.mesh.position.set(L.mesh.position.x,top+lift+size+gap*.5,-size*.07)
+        group.add(L.mesh);parts.push(L.mesh)
+      }
+      group.visible=false;root.add(group)
+      return {group,parts}
+    })
+    root.visible=false;scene.add(root)
+    words.push({root,langs,kind:n.kind,leave:n.leave??F.leave[n.kind]??99})
+  }
+
+  return {
+    draw(t,view,lang='en'){
+      const l=lang==='fr'?0:1
+      const relief=1-ramp(...F.flatten,t)
+      for(const w of words){
+        // Standing from the start; folds down after the camera has passed,
+        // with its landmark, and flattens with the chart before the landing.
+        const k=(1-ramp(w.leave,w.leave+F.fold,t))*relief
+        w.root.visible=k>.01
+        if(!w.root.visible)continue
+        w.langs.forEach((g,i)=>{g.group.visible=i===l})
+        for(const m of w.langs[l].parts)m.scale.set(1,k,1)
+      }
+    },
+    dispose(){disposables.forEach(d=>d.dispose())}
+  }
+}

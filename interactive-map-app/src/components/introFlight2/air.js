@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { ramp } from './channels.js'
+import { ramp, clock, revealer } from './channels.js'
+import { FLIGHT as F } from './flightConfig.js'
 
 export function cutOuts(scene,quality){
   const low=quality==='low',objects=[]
@@ -30,31 +31,35 @@ export function cutOuts(scene,quality){
   const wing=shape(false),cloud=shape(true)
   if(!low)for(let i=0;i<5;i++){
     const obj=new THREE.Mesh(cloud,paper);scene.add(obj)
-    objects.push({obj,i,cloud:true})
+    objects.push({obj,i,cloud:true,seen:revealer()})
   }
   for(let i=0;i<(low?2:5);i++){
     const obj=new THREE.Group()
     for(const sign of [-1,1]){
       const mesh=new THREE.Mesh(wing,paper);mesh.scale.x=sign;obj.add(mesh)
     }
-    scene.add(obj);objects.push({obj,i})
+    scene.add(obj);objects.push({obj,i,seen:revealer()})
   }
-  return {draw(t){
-    for(const {obj,i,cloud} of objects){
+  // Dec 19: clouds and birds no longer grow out of nothing in view: each
+  // appears, and goes, only while it is off screen (channels.js revealer).
+  return {draw(t,view){
+    for(const {obj,i,cloud,seen} of objects){
       if(cloud){
-        obj.visible=t>3.3&&t<24
-        const fade=ramp(3.3,4.65,t)*(1-ramp(19.5,24,t))
-        obj.scale.setScalar((1.2+i*.32)*fade)
+        const size=1.2+i*.32
         obj.position.set(-3+5*i+.059*t,1.26+i*.115,10-i*3.83+Math.cos(i*7)*3.7)
+        obj.visible=seen(t>3.3&&t<F.clouds[1],view,t,...obj.position.toArray(),size)
+        obj.scale.setScalar(size)
         obj.rotation.y=-1.17+i*.36
       }else{
-        const a=i<3?5.37+.19*i:17.85+(i-3)*.19,f=t-a
-        obj.visible=f>0&&f<2.07
-        obj.scale.setScalar(.044*ramp(0,.3,f)*(1-ramp(1.69,2.07,f)))
-        obj.position.set(i<3?-4.92+1.4*f:10.22+.96*f,i<3?.67+.06*i+.075*Math.sin(t*4):.79+.081*i,
+        // Dec 19: the second three cross as the camera leaves the port (was
+        // 17.85); their flights run longer either side, off screen.
+        const a=i<3?5.37+.19*i:19.75+(i-3)*.19,f=t-a
+        obj.scale.setScalar(.044)
+        obj.position.set(i<3?-4.92+1.4*f:10.22+.96*f,i<3?.67+.06*i+.075*Math.sin(clock.wall*4):.79+.081*i,
           i<3?11.31+1.77*f:-9.95+.74*f)
         obj.rotation.y=i<3?1.27:.16
-        obj.children.forEach(m=>{m.rotation.z=m.scale.x*.34*Math.sin(t*9.3+i)})
+        obj.visible=seen(f>-1.5&&f<3.6,view,t,...obj.position.toArray(),.08)
+        obj.children.forEach(m=>{m.rotation.z=m.scale.x*.34*Math.sin(clock.wall*9.3+i)})
       }
     }
   },dispose(){wing.dispose();cloud.dispose();paper.dispose()}}

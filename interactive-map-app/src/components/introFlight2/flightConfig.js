@@ -1,7 +1,16 @@
 // Each camera key is time in seconds, eye and target in km east/up/south from Montréal.
 const key=(time,position,target)=>({time,position,target})
+
+// Dec 19 (Liz's notes, second round): the flight follows the water round
+// Montréal and visits the archipelago's infrastructure as the main map shows
+// it today (the Saint-Lambert lock, the port, the Jean-R.-Marcotte plant, the
+// Rivière-des-Prairies generating station and its dam), then climbs from the
+// dam. That added 6.5 s of flight before the climb, so every time from the
+// climb on is 6.5 s later than on Dec 18 (LATE below): 37 -> 43.5, 40 -> 46.5.
+export const LATE=6.5
+
 export const FLIGHT={
-  duration:40,phoneDuration:30,fov:43,
+  duration:46.5,fov:43,
   // Opening act (Dec 17, for the museum): the whole map waits for a tap,
   // then the camera dives for this many seconds down to the compass (t=0).
   prelude:5.5,
@@ -9,54 +18,109 @@ export const FLIGHT={
     key(0,[-12.15,2.95,13.45],[-12.15,0,13.45]),
     key(1.8,[-12.15,2.67,13.45],[-12.15,0,13.45]),
     key(3,[-12.74,2.34,13.56],[-11.68,0,13.45]),
+    // Over Lac Saint-Louis and down the Lachine rapids, where the currents
+    // meet (the Tiohtià:ke line and the current lines, hud.js).
     key(4.9,[-11.1,.94,13.27],[-4.3,0,12.7]),
     key(6.65,[-4.3,.69,12.91],[2.8,0,10.58]),
     key(8,[4.2,.78,10.12],[9,0,6.2]),
+    // The Pont Samuel-De Champlain and the Saint-Lambert lock.
     key(9.15,[9.84,.51,6.88],[11.20,.12,5.77]),
     key(10,[10.41,.40,6.52],[11.28,.14,5.79]),
-    // Dec 18: Habitat 67 left the flight, so its stop is gone. The camera
-    // now drifts back from the lock as the ship leaves it (11.0) and meets
-    // the Biosphère from the south (12.02, 12.83), the way it is heading, so
-    // it no longer swings round twice. The Stade and the refinery are also
-    // seen a little more from the south (15.87, 16.32, 19.55, 20.15; the
-    // last two were at 19.35 and 19.94), easing the turns either side.
-    // Before: key(10.65,[10.34,.67,3.24],[10.80,.10,2.22]),
-    // key(11.19,[10.62,.66,3.11],[10.80,.09,2.21]),
-    // key(12.02,[8.61,.43,3.91],[8.08,.098,3.00]), key(12.83,[8.30,.305,3.71],[8.08,.086,2.99]),
-    // key(15.87,[8.05,.59,-2.71],[7.66,.23,-4.2]), key(16.32,[7.96,.49,-3.15],[7.66,.21,-4.2]),
-    // key(19.35,[11.21,.52,-12.38],[10.66,.19,-13.34]), key(19.94,[11.07,.534,-12.57],[10.65,.228,-13.36]).
-    // Turn rate through the low flight: peak 39 to 31 deg/s, mean 16 to 12.
     key(11.0,[9.3,.55,5.6],[10.06,.1,3.97]),
     key(12.02,[7.90,.43,4.03],[8.08,.098,3.00]),
     key(12.83,[8.01,.305,3.74],[8.08,.086,2.99]),
-    key(13.48,[8.97,.46,1.97],[9.08,.10,.53]),
-    key(14.05,[9.145,.30,1.12],[9.105,.13,.50]),
-    key(14.78,[8.80,.467,.413],[8.54,.16,-.23]),
-    key(15.87,[7.74,.59,-2.67],[7.66,.23,-4.2]),
-    key(16.32,[7.76,.49,-3.11],[7.66,.21,-4.2]),
-    key(17.12,[9.26,.50,-4.05],[9.61,.14,-5.05]),
-    key(18,[9.28,.42,-4.29],[9.61,.13,-5.05]),
-    key(18.59,[10.84,.81,-6.14],[11.9,.03,-10.5]),
-    key(19.55,[10.85,.52,-12.26],[10.66,.19,-13.34]),
-    key(20.15,[10.81,.534,-12.47],[10.65,.228,-13.36]),
-    key(21.2,[14.27,3.92,-15.66],[11.81,0,-18.3]),
-    key(23.3,[21.6,18.6,-13.3],[5.3,0,-3.6]),
-    key(26.2,[20.0,38.4,9.7],[1.15,0,-1.7]),
-    key(29.6,[1,58,12],[-3.7,0,-3.5]),
-    key(33.7,[-3.55,65,-2.7],[-4.08,0,-3.5]),
-    key(37,[-4.08,73,-3.5],[-4.08,0,-3.5])
+    // Biosphère, then the Pont Jacques-Cartier.
+    key(13.6,[8.97,.46,1.97],[9.08,.10,.53]),
+    key(14.7,[9.145,.30,1.12],[9.105,.13,.50]),
+    key(15.6,[8.98,.50,.80],[8.52,.15,-.12]),
+    key(16.3,[8.93,.48,.62],[8.58,.15,-.22]),
+    // The port's container terminal.
+    key(17.7,[9.30,.50,-4.02],[9.82,.14,-4.98]),
+    key(19.1,[9.36,.44,-4.30],[9.86,.13,-5.02]),
+    // Down the St. Lawrence, a little higher, past the Îles de Boucherville,
+    // to the Jean-R.-Marcotte wastewater plant at the island's east end.
+    key(20.5,[10.9,1.9,-9.4],[10.2,0,-13.3]),
+    key(22.3,[12.4,.8,-16.0],[10.84,.06,-17.07]),
+    key(23.0,[12.45,.78,-16.54],[10.7,.06,-17.1]),
+    // Over the end of the island to the Rivière des Prairies, then up the
+    // river, above the water (the heading turns evenly from the port's,
+    // about 25 deg east of north, to the dam's, about 140 deg west)...
+    key(24.4,[8.6,1.5,-17.6],[4.66,0,-16.9]),
+    key(25.7,[3.6,1.1,-14.1],[.32,0,-11.8]),
+    // ...to the generating station and its dam, seen from downstream, with
+    // the water pouring through the gates towards the camera.
+    key(27.0,[1.05,.8,-9.35],[-.38,.05,-7.6]),
+    key(27.8,[.85,.7,-9.05],[-.42,.05,-7.55]),
+    // The climb: back from the dam, then over the east end and round to
+    // the whole map (the last three keys are the Dec 18 ones, LATE later).
+    key(28.9,[2.4,3.4,-11.0],[-.6,0,-7.2]),
+    key(30.7,[8.5,15,-16.5],[-1.5,0,-6.5]),
+    key(33,[16,36,4],[0,0,-2.5]),
+    key(36.1,[1,58,12],[-3.7,0,-3.5]),
+    key(40.2,[-3.55,65,-2.7],[-4.08,0,-3.5]),
+    key(43.5,[-4.08,73,-3.5],[-4.08,0,-3.5])
   ],
-  // Beginning and duration of each fold. (habitat is no longer in the
-  // atlas, so its entry is unused.)
+  // Beginning and duration of each fold. (habitat, stade and refinery are
+  // no longer in the atlas, so their entries are unused.)
   landmarks:{champlain:[7.52,1.47],lock:[9.2,1.13],habitat:[10.71,1.26],
-    biosphere:[12.42,1.25],cartier:[13.02,1.22],stade:[14.2,1.35],
-    port:[15.64,1.29],refinery:[17.62,1.37]},
+    biosphere:[12.42,1.25],cartier:[14.3,1.22],stade:[14.2,1.35],
+    port:[16.35,1.4],refinery:[17.62,1.37],
+    marcotte:[20.95,1.4],centrale:[25.55,1.45]},
+  // When each folds back into the chart (Dec 19), like the town's houses:
+  // once the camera has gone past it, or (the generating station) as the
+  // camera climbs away. Each takes FOLD seconds.
+  leave:{champlain:12.4,lock:13.25,biosphere:16.2,cartier:17.35,port:20.7,
+    marcotte:24.5,centrale:31.2},
+  fold:1.15,
   gates:[10.05,10.98],lift:[9.94,10.92],ship:[10.37,12.50],hills:[4.1,8.2],
-  ink:{first:15,last:30,stagger:.14,starts:[15,22.7,25.6,27.9],shore:1.24},
-  flatten:[31.4,36.7],dissolve:[37.25,39.95],title:[34.5,35.8],
-  lines:[[35.9,37.15],[37.3,38.48]],explore:[38.65,39.82],
+  // The first connections (from Montréal) now draw slowly through the tour
+  // of the island (17 to 29 s); the rest as before, LATE later.
+  ink:{first:17,last:36.5,stagger:.14,starts:[17,29.2,32.1,34.4],shore:1.24},
+  // Montréal's shore is traced, and its name shown, as the camera climbs.
+  montreal:28.97,
+  flatten:[37.9,43.2],dissolve:[43.75,46.45],
+  // The title and the two lines come in a little more slowly (Dec 19).
+  title:[41,42.5],lines:[[42.9,44.3],[44.8,46.1]],explore:[45.5,46.5],
+  // Times that were written out in the code before (Dec 18 value + LATE).
+  fit:[27.5,36.4],land:[36.6,43.5],smoothEnd:[35,36.5],end:43.5,
+  fxOut:[43.5,46.5],inkOut:[38.95,43.1],contactOut:[38,43.1],noon:[25.5,40.5],
+  clouds:[26,30.5],aperture:[26.4,30.5],hillNames:[30.5,33.5],
   // away (Dec 18): the camera climbs away from the river; the sounds fade.
-  cues:{rotor:.22,river:4.08,away:21.5,arrive:34.5},
+  cues:{rotor:.22,river:4.08,away:28.3,arrive:41},
   bridges:{champlain:[-73.504,45.468],cartier:[-73.5411,45.5214]},
-  budget:{high:18.7,medium:27,probeMs:890}
+  budget:{high:18.7,medium:27,probeMs:890},
+  // Pace (Dec 19, Liz: "slow it down"): flight seconds per real second, by
+  // flight time, eased between the keys. All the times above are in flight
+  // seconds; only the clock that drives them changes. 1 = the Dec 18 speed.
+  // Late on Dec 19 (Tianshun): slower at each name, to read it (0.5), and
+  // a little quicker between (0.78); a first try at 0.4 / 0.95 swung too
+  // much. The generating station is slowest (0.4, about 4 s). About 76 s in
+  // all, on desktops and phones alike.
+  pace:[[-5.5,0.7],[0,0.75],[3.6,0.78],[3.7,0.78],[4.2,0.5],[6.4,0.5],[6.9,0.78],[7.9,0.78],[8.4,0.5],[9.6,0.5],[10.1,0.78],[10.4,0.5],[11.4,0.5],[11.9,0.78],[12.9,0.78],[13.4,0.5],[14.6,0.5],[15.1,0.78],[15.4,0.5],[16.4,0.5],[16.9,0.78],[17.2,0.78],[17.7,0.5],[19,0.5],[19.5,0.78],[21.5,0.78],[22,0.5],[23,0.5],[23.5,0.78],[26,0.78],[26.5,0.4],[28.1,0.4],[28.6,0.78],[31,0.85],[37,0.95],[41,0.8],[46.5,0.8]]
+}
+
+export function paceAt(t){
+  const k=FLIGHT.pace
+  if(t<=k[0][0])return k[0][1]
+  for(let i=1;i<k.length;i++)if(t<=k[i][0]){
+    const [a,x]=k[i-1],[b,y]=k[i],u=(t-a)/(b-a)
+    return x+(y-x)*u*u*(3-2*u) // eased, so the camera slows and speeds up smoothly
+  }
+  return k.at(-1)[1]
+}
+
+// Real seconds the flight takes from flight time a to b.
+export function realSeconds(a,b){
+  let t=a,s=0
+  while(t<b){t+=.01*paceAt(t);s+=.01}
+  return s
+}
+
+// How far a landmark stands (0 folded flat, 1 standing), before the final
+// flattening: it unfolds at FLIGHT.landmarks and folds back at FLIGHT.leave.
+export function standing(kind,t,delay=0){
+  const [start,duration]=FLIGHT.landmarks[kind]
+  const s=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
+  const back=FLIGHT.leave[kind]
+  return s((t-start-delay)/duration)*(back==null?1:1-s((t-back-delay*.5)/FLIGHT.fold))
 }

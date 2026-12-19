@@ -195,11 +195,11 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
   return {
     swap(tex){U.wet.value=tex},
     draw(t){
-      U.clockTime.value=t;U.fx.value=1-ramp(37,40,t)
+      U.clockTime.value=t;U.fx.value=1-ramp(...F.fxOut,t)
       // The map lies open throughout (Dec 17; it was rolled round the rose
       // and unrolled from 2.4 to 8 s).
       U.roll.value=999
-      U.contact.value=.23*ramp(7.5,10,t)*(1-ramp(31.5,36.6,t))
+      U.contact.value=.23*ramp(7.5,10,t)*(1-ramp(...F.contactOut,t))
       U.elevation.value=.014*(1-ramp(...F.flatten,t))
       U.relief.value=(1-ramp(...F.flatten,t))*(1-.5*(1-ramp(-F.prelude*.55,0,t)))
       U.roseFlat.value=1-ramp(5,8,t)

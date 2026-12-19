@@ -20,6 +20,20 @@ export function wideFrame() {
   const c = frame(14 / 9)
   return { x: c.x, z: c.z, width: c.width * 3, height: c.height * 3 }
 }
+// Where each landmark's model stands and how far it reaches (km). The port's
+// terminal and the generating station's powerhouse stand off their landmark
+// points (paper.js).
+export function landmarkPads(atlas) {
+  const out = []
+  for (const p of atlas.places || []) {
+    const [x, z] = xy(p.ll)
+    if (p.kind === 'port') out.push({ at: [x + .4 * Math.sin(1.1), z + .4 * Math.cos(1.1)], r: .92 })
+    else if (p.kind === 'marcotte') out.push({ at: [x, z], r: .52 })
+    else if (p.kind === 'centrale') out.push({ at: [-.205, -7.248], r: .16 })
+    else if (p.kind === 'biosphere') out.push({ at: [x, z], r: .16 })
+  }
+  return out
+}
 export function makeTerrain(maskImage, atlas) {
   const W = 1260, H = 810, b = wideFrame() // the mask covers the wide map
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H
@@ -86,6 +100,25 @@ export function makeTerrain(maskImage, atlas) {
       for (let k = -2; k <= 2; k++) { const yy = y + k; if (yy >= 0 && yy < H) { s += tmp[yy * W + x]; n++ } }
       h[y * W + x] = s / n
     }
+  }
+  // Level ground under the landmarks (Dec 19): the paper models have flat
+  // bases, and on the swells their corners floated or sank into the land.
+  // Each pad brings the land within r km of its centre to the height at the
+  // centre, easing back to the relief over the next EASE km.
+  const EASE = .35
+  for (const pad of landmarkPads(atlas)) {
+    const [cx, cz] = pad.at
+    const gx = ((cx - b.x) / b.width + .5) * W - .5, gy = ((cz - b.z) / b.height + .5) * H - .5
+    const level = h[Math.max(0, Math.min(H - 1, Math.round(gy))) * W + Math.max(0, Math.min(W - 1, Math.round(gx)))]
+    const reach = Math.ceil((pad.r + EASE) / cell) + 1
+    for (let y = Math.max(0, Math.floor(gy) - reach); y <= Math.min(H - 1, Math.ceil(gy) + reach); y++)
+      for (let x = Math.max(0, Math.floor(gx) - reach); x <= Math.min(W - 1, Math.ceil(gx) + reach); x++) {
+        const i = y * W + x
+        if (!d[i]) continue
+        const km = Math.hypot(x - gx, y - gy) * cell
+        const w = 1 - smooth((km - pad.r) / EASE)
+        h[i] += (level - h[i]) * w
+      }
   }
   // Water stays exactly at 0 after the blur (no bumps in the river).
   for (let i = 0; i < W * H; i++) if (!d[i]) h[i] = 0

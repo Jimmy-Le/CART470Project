@@ -92,12 +92,12 @@ export function makeLens(renderer,quality){
     resize(w,h){target.setSize(w,h);U.pixel.value.set(1/w,1/h)},
     draw(world,cam,t,view,focus,sun){
       renderer.setRenderTarget(target);renderer.render(world,cam);renderer.setRenderTarget(null)
-      const aperture=1-ramp(19.9,24,t)
+      const aperture=1-ramp(...F.aperture,t)
       // Less depth-of-field blur (Dec 17, sharper picture); was 4.3 / 2.5.
       U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7))
       // Daylight throughout (Dec 17): the opening is the day-lit map (was a
       // blue night before dawn, ramp(1.7,5.8,t)).
-      U.daylight.value=1;U.amount.value=1-ramp(37,40,t);U.seconds.value=t
+      U.daylight.value=1;U.amount.value=1-ramp(...F.fxOut,t);U.seconds.value=t
       const [x,y,z]=view.eye,[a,b,d]=view.project(x+sun.x,y+sun.y,z+sun.z)
       const beam=ramp(3.75,4.82,t)*(1-ramp(6.35,9.2,t))
       U.sunUV.value.set(d>.01?a:0,d>.01?1-b:0,d>.01?beam:0)
@@ -127,7 +127,7 @@ export function makeLight(scene,quality){
       const [x,y,z]=view.eye,[u,,v]=view.forward
       // Opening map (t<0): a high, even light like the end, so it reads as a
       // map; it lowers to the morning sun as the camera dives (Dec 17).
-      const morning=1,noon=Math.max(ramp(19,34,t),1-ramp(-F.prelude*.55,0,t)),plain=ramp(37,40,t)
+      const morning=1,noon=Math.max(ramp(...F.noon,t),1-ramp(-F.prelude*.55,0,t)),plain=ramp(...F.fxOut,t)
       const near=1.6+2*y+focus*.98
       scene.background.copy(dawn).lerp(dusk,morning).lerp(day,noon)
       scene.fog.color.copy(scene.background)

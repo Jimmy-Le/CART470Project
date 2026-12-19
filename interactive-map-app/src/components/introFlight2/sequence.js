@@ -1,4 +1,4 @@
-import { FLIGHT as F } from './flightConfig.js'
+import { FLIGHT as F, standing } from './flightConfig.js'
 import { frame, mix, clamp, ramp, xy } from './channels.js'
 
 const rad = Math.PI/180
@@ -8,8 +8,10 @@ let idle=0
 export function setIdle(s){idle=s}
 
 export function planCamera(phone){
-  // Keys left out on phones (Dec 18: 11 and 20.15 replace 11.19 and 19.94).
-  const keys=F.frames.filter(k=>!phone||![3,6.65,10,11,12.83,14.78,16.32,18,20.15].includes(k.time))
+  // Keys left out on phones (Dec 18: 11 and 20.15 replace 11.19 and 19.94;
+  // Dec 19: the stops keep both their keys on phones too, so phones get the
+  // same slow pauses).
+  const keys=F.frames.filter(k=>!phone||![3,6.65,10,11,12.83].includes(k.time))
   let yaw=0
   // Unwrap bearing before interpolation. At the pole we explicitly return to north.
   const rows=keys.map(k=>{
@@ -42,7 +44,7 @@ export function planCamera(phone){
   // Dec 18: sigma 0.6 s (was 0.45), with the Habitat stop gone.
   const sigma=.6*HZ,reach=Math.ceil(sigma*3),kernel=Array.from({length:2*reach+1},(_,i)=>Math.exp(-.5*((i-reach)/sigma)**2))
   const smooth=table.map((row,i)=>{
-    const w=ramp(3.2,4.4,i/HZ)*(1-ramp(28.5,30,i/HZ))
+    const w=ramp(3.2,4.4,i/HZ)*(1-ramp(...F.smoothEnd,i/HZ))
     if(!w)return row
     const out=row.map(()=>0);let sum=0
     for(let k=-reach;k<=reach;k++){
@@ -71,7 +73,7 @@ export function planCamera(phone){
     }
     const wide=Math.max(1,1/aspect), fov=2*Math.atan(Math.tan(F.fov*rad/2)*Math.min(wide,2))
     const f=.5/Math.tan(fov*.5)
-    const fit=ramp(21,29.9,t), land=ramp(30.1,37,t)
+    const fit=ramp(...F.fit,t), land=ramp(...F.land,t)
     const h=Math.max(46,58/aspect)*f
     const drift=0 // handheld sway removed (Dec 17); was ramp(3,6,t)*(1-ramp(20,26,t)) on desktop
     const a=mix(az,0,land)+.0025*Math.sin(t*2.7)*drift
@@ -79,7 +81,7 @@ export function planCamera(phone){
     const eye=[mix(x,end.x,land),mix(y+Math.max(0,h-56)*fit,end.height*f,land),mix(z,end.z,land)]
     const sn=Math.sin(a),cs=Math.cos(a),sp=Math.sin(b),cp=Math.cos(b)
     const right=[cs,0,sn],up=[sn*sp,cp,-cs*sp],forward=[sn*cp,-sp,-cs*cp]
-    return {eye,right,up,forward,f,fov,aspect,ortho:t>=37,end,project(x,y,z){
+    return {eye,right,up,forward,f,fov,aspect,ortho:t>=F.end,end,project(x,y,z){
       const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],depth=dx*forward[0]+dy*forward[1]+dz*forward[2]
       return [.5+(dx*cs+dz*sn)*f/(depth*aspect),.5-(dx*up[0]+dy*cp+dz*up[2])*f/depth,depth]
     }}
@@ -164,8 +166,8 @@ export function pose(part,t){
     const g=.014+(part.ground||0)
     y=g*relief+(y-g)*amount
   } else {
-    const [start,duration]=F.landmarks[part.kind]
-    const open=ramp(start+part.delay,start+duration+part.delay,t)*relief
+    // Unfolds at F.landmarks, folds back at F.leave (Dec 19).
+    const open=standing(part.kind,t,part.delay)*relief
     if(open<.002)return null
     rx=-Math.PI*.49*(1-open)
     s=ramp(0,.45,open)
