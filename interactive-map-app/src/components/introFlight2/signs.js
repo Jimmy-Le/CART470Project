@@ -38,8 +38,8 @@ const NAMES=[
   {at:6.1,spot:[-2.6,10.9],text:['Tiohtià:ke','Tiohtià:ke'],size:.26,track:.45,leave:8.4},
   {kind:'champlain',at:9.0,spot:[11.36,4.29],size:.13,leave:10.6,text:['Pont Samuel-De Champlain','Samuel De Champlain Bridge']},
   {kind:'lock',at:10.9,spot:[11.35,2.11],size:.12,text:['Écluse de Saint-Lambert','Saint-Lambert Lock']},
-  {kind:'biosphere',at:14.0,spot:[9.97,-1.51],size:.12,text:['La Biosphère','The Biosphere']},
-  {kind:'cartier',at:15.9,spot:[8.19,-3.34],size:.14,text:['Pont Jacques-Cartier','Jacques Cartier Bridge']},
+  {kind:'biosphere',at:13.2,spot:[8.59,.6],size:.1,text:['La Biosphère','The Biosphere']},
+  {kind:'cartier',at:15.4,spot:[8.6,.05],size:.085,text:['Pont|Jacques-Cartier','Jacques Cartier|Bridge']},
   {kind:'port',at:18.35,spot:[9.82,-6.56],size:.13,text:['Port de Montréal','Port of Montréal']},
   {kind:'marcotte',at:22.5,spot:[10.12,-17.15],size:.1,text:["Station d'épuration|Jean-R.-Marcotte",'Jean-R.-Marcotte|Wastewater Plant']},
   {kind:'centrale',at:27.35,spot:[-.67,-7.09],size:.15,text:['Centrale de la|Rivière-des-Prairies','Rivière-des-Prairies|Generating Station']}
@@ -53,7 +53,8 @@ export function nameFootprints(lean=false){
   return NAMES.map(n=>{
     const size=n.size??(lean?.13:.12),[sx,sz]=n.spot,eye=cam(n.at,16/9).eye
     const half=Math.max(...n.text.flatMap(t=>t.split('|')).map(l=>[...l].reduce((w,c)=>w+advanceOf(c,size),0)+size*(n.track??0)*([...l].length-1)))/2
-    return {n,size,sx,sz,yaw:Math.atan2(eye[0]-sx,eye[2]-sz),half}
+    const lines=n.text[0].split('|').length
+    return {n,size,sx,sz,yaw:Math.atan2(eye[0]-sx,eye[2]-sz),half,flat:!!n.flat,deep:size*lines*1.5}
   })
 }
 // True if a point (x, z) is on a name or just in front of it.
@@ -61,7 +62,9 @@ export function nearName(feet,x,z){
   for(const f of feet){
     const dx=x-f.sx,dz=z-f.sz,c=Math.cos(f.yaw),s=Math.sin(f.yaw)
     const along=dx*c-dz*s,across=dx*s+dz*c
-    if(Math.abs(along)<f.half+.07&&across>-.08&&across<.45)return true
+    // Standing: the name and a strip in front of it; lying: the name itself.
+    const [near,far]=f.flat?[.08,-f.deep-.08]:[.45,-.08]
+    if(Math.abs(along)<f.half+.07&&across>far&&across<near)return true
   }
   return false
 }
@@ -133,6 +136,27 @@ export function makeSigns(scene,atlas,quality){
     root.rotation.y=yaw
     const langs=layouts.map(lines=>{
       const group=new THREE.Group(),parts=[]
+      if(n.flat){
+        // Lying on the ground or the water in front of its landmark, like a
+        // chart's label, the tops of the letters away from the camera, so
+        // the camera reads the name and then comes to the place (Dec 19).
+        let g=0
+        const deep=size*(lines.length*1.5)
+        for(const L of lines.flatMap(l=>l.letters))for(const z of [0,-deep*.5,-deep]){
+          const [wx,wz]=at(L.x);g=Math.max(g,H(wx+z*s,wz+z*c))
+        }
+        group.rotation.x=-Math.PI/2
+        group.position.y=g-base+.006
+        lines.forEach((l,i)=>{
+          for(const L of l.letters){
+            L.mesh.castShadow=false
+            L.mesh.position.set(L.mesh.position.x,(lines.length-1-i)*size*1.35,0)
+            group.add(L.mesh);parts.push(L.mesh)
+          }
+        })
+        group.visible=false;root.add(group)
+        return {group,parts}
+      }
       // Raised by the descenders (J, q, g, p go below the line) and a
       // margin, so no letter dips into the ground.
       const lift=.02+size*.3+(n.lift??0)
@@ -165,9 +189,11 @@ export function makeSigns(scene,atlas,quality){
       const l=lang==='fr'?0:1
       const relief=1-ramp(...F.flatten,t)
       for(const w of words){
-        // Standing from the start; folds down after the camera has passed,
-        // with its landmark, and flattens with the chart before the landing.
-        const k=(1-ramp(w.leave,w.leave+F.fold,t))*relief
+        // A landmark's name unfolds out of the chart just before its
+        // landmark does (name first, then the place), and folds back with
+        // it. The river names and Tiohtià:ke stand from the start. All
+        // flatten with the chart before the landing.
+        const k=(w.kind?standing(w.kind,t,-.5):1-ramp(w.leave,w.leave+F.fold,t))*relief
         w.root.visible=k>.01
         if(!w.root.visible)continue
         w.langs.forEach((g,i)=>{g.group.visible=i===l})
