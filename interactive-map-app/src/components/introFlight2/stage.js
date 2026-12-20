@@ -4,7 +4,7 @@ import { ramp } from './channels.js'
 import { paperModels } from './paper.js'
 import { planCamera,pose,schedule } from './sequence.js'
 import { drawInk } from './hud.js'
-import { focusDistance,makeLens,makeLight } from './lighting.js'
+import { focusDistance,focusBand,makeLens,makeLight } from './lighting.js'
 import { cutOuts } from './air.js'
 import { makeGround } from './ground.js'
 import { makeTerrain } from './terrain.js'
@@ -12,6 +12,8 @@ import { makeTown } from './town.js'
 import { makeMoving } from './moving.js'
 import { makeSigns } from './signs.js'
 import { makeGulls } from './gulls.js'
+import { usePaperFibre } from './paperFibre.js'
+usePaperFibre()
 
 export function pickQuality(samples,phone){
   if(phone)return 'low'
@@ -159,7 +161,7 @@ export function makeStage(host,atlas,opts){
       mesh.visible=!!m
       if(m){mesh.matrix.fromArray(m);mesh.matrixWorldNeedsUpdate=true}
     }
-    if(lens&&t<F.duration)lens.draw(scene,cam,t,view,focus,sun)
+    if(lens&&t<F.duration)lens.draw(scene,cam,t,view,focus,sun,focusBand(t,view,atlas))
     else renderer.render(scene,cam)
     ctx.clearRect(0,0,W,H)
     drawInk(ctx,view,atlas,plan,t,W,H,active==='low',lang)

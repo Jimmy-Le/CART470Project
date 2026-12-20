@@ -173,7 +173,7 @@ export function makeMoving(scene,atlas,quality){
     }
 
     // Smoke.
-    const standing=stands('marcotte',t)*relief
+    const standing=Math.min(1,stands('marcotte',t))*relief
     const lit=ramp(plantStart+.8,plantStart+plantLength+.6,t)*standing
     for(const puff of puffs){
       puff.mesh.visible=!!plant&&lit>.01

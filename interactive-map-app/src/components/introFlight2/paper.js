@@ -382,6 +382,10 @@ export function paperModels(atlas,phone=false){
       const there=(p,y=.016+(atlas.heightAt?atlas.heightAt(p[0],p[1]):0))=>[p[0],y,p[1]]
       // The powerhouse: a long hall with tall arched windows.
       part(kind,there(house),{delay:0,yaw})
+      // Its foundation runs down to the water (Dec 19, Tianshun: the hall
+      // looked as if it floated): the half over the river stood on air.
+      const plinth=there(house)[1]-.012
+      if(plinth>.001)box(0,-plinth,0,.2,plinth,.1,shade,umber,cream)
       box(0,0,0,.2,.012,.1,shade,umber,cream)
       box(0,.012,0,.18,.062,.08,cream,shade,light)
       for(let i=-6;i<=6;i++){

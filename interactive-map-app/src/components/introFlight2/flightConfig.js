@@ -124,5 +124,17 @@ export function standing(kind,t,delay=0){
   const [start,duration]=FLIGHT.landmarks[kind]
   const s=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
   const back=FLIGHT.leave[kind]
-  return s((t-start-delay)/duration)*(back==null?1:1-s((t-back-delay*.5)/FLIGHT.fold))
+  const x=(t-start-delay)/duration
+  // Paper look (test, ?look=paper, Dec 19): the card springs up past
+  // upright (~13 %), quivers and settles, like a pop-up page.
+  const up=PAPER_LOOK?(x<=0?0:x>=1?1:1-Math.exp(-5*x)*Math.cos(2.5*Math.PI*x)):s(x)
+  return up*(back==null?1:1-s((t-back-delay*.5)/FLIGHT.fold))
 }
+
+// Test of a pop-up-book look (Dec 19): /intro?look=paper turns on a
+// tilt-shift lens, cut-edge ink lines and the springy unfold. Off by default,
+// so the version Liz sees is unchanged.
+// On the local dev server it is on by default (?look=plain turns it off);
+// the deployed site keeps the plain look unless ?look=paper.
+const lookParam=typeof location!=='undefined'?new URLSearchParams(location.search).get('look'):null
+export const PAPER_LOOK=lookParam==='paper'||(lookParam!=='plain'&&!!import.meta.env?.DEV)

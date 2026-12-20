@@ -32,14 +32,14 @@ const ink=0x3f3125, edge=0xe9d8b0
 // slow stretches of FLIGHT.pace): on screen throughout, the right size, and
 // overlapping no landmark or other name in the picture. Houses are kept
 // clear in front of each name (town.js, nameFootprints).
-const NAMES=[
+export const NAMES=[
   {at:4.6,spot:[-7.0,10.9],text:['Rivière des Outaouais','Ottawa River'],colour:0x6e4b2c,size:.19,leave:7.2},
   {at:4.6,spot:[-6.6,12.7],text:['Fleuve Saint-Laurent','St. Lawrence River'],colour:0x2d5257,size:.19,leave:7.2},
   {at:6.1,spot:[-2.6,10.9],text:['Tiohtià:ke','Tiohtià:ke'],size:.26,track:.45,leave:8.4},
   {kind:'champlain',at:9.0,spot:[11.36,4.29],size:.13,leave:10.6,text:['Pont Samuel-De Champlain','Samuel De Champlain Bridge']},
   {kind:'lock',at:10.9,spot:[11.35,2.11],size:.12,text:['Écluse de Saint-Lambert','Saint-Lambert Lock']},
   {kind:'biosphere',at:13.2,spot:[8.59,.6],size:.1,text:['La Biosphère','The Biosphere']},
-  {kind:'cartier',at:15.4,spot:[8.6,.05],size:.085,text:['Pont|Jacques-Cartier','Jacques Cartier|Bridge']},
+  {kind:'cartier',at:15.4,spot:[8.66,.24],size:.085,text:['Pont|Jacques-Cartier','Jacques Cartier|Bridge']},
   {kind:'port',at:18.35,spot:[9.82,-6.56],size:.13,text:['Port de Montréal','Port of Montréal']},
   {kind:'marcotte',at:22.5,spot:[10.12,-17.15],size:.1,text:["Station d'épuration|Jean-R.-Marcotte",'Jean-R.-Marcotte|Wastewater Plant']},
   {kind:'centrale',at:27.35,spot:[-.67,-7.09],size:.15,text:['Centrale de la|Rivière-des-Prairies','Rivière-des-Prairies|Generating Station']}
@@ -193,7 +193,7 @@ export function makeSigns(scene,atlas,quality){
         // landmark does (name first, then the place), and folds back with
         // it. The river names and Tiohtià:ke stand from the start. All
         // flatten with the chart before the landing.
-        const k=(w.kind?standing(w.kind,t,-.5):1-ramp(w.leave,w.leave+F.fold,t))*relief
+        const k=(w.kind?Math.min(1,standing(w.kind,t,-.5)):1-ramp(w.leave,w.leave+F.fold,t))*relief
         w.root.visible=k>.01
         if(!w.root.visible)continue
         w.langs.forEach((g,i)=>{g.group.visible=i===l})

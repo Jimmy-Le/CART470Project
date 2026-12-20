@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { ramp, mix, clamp, xy } from './channels.js'
-import { FLIGHT as F } from './flightConfig.js'
+import { FLIGHT as F, PAPER_LOOK } from './flightConfig.js'
+import { NAMES } from './signs.js'
 
 export function focusDistance(t,view,atlas){
   let y=view.eye[1],focus=mix(y-.12,Math.max(2.8,y*3.5),ramp(2.75,4.81,t))
@@ -15,6 +16,31 @@ export function focusDistance(t,view,atlas){
   return Math.max(.21,focus)
 }
 
+// Paper-look test: where the tilt-shift band sits (0 bottom, 1 top of the
+// frame). It follows the landmark being shown, and its name next to it.
+export function focusBand(t,view,atlas){
+  // [centre, half-height]: covers the landmark and its standing name.
+  let band=.55,half=.2
+  for(const p of atlas.places){
+    const [begin,dt]=F.landmarks[p.kind],a=begin+.78*dt
+    const k=ramp(a-1.4,a-.4,t)*(1-ramp(a+1.2,a+2,t))
+    if(!k)continue
+    const [px,pz]=xy(p.ll)
+    const [,b,d]=view.project(px,.127,pz)
+    if(d<=.14)continue
+    const on=v=>Math.min(.95,Math.max(.05,v))
+    let lo=on(1-b),hi=on(1-b+.08)
+    const n=NAMES.find(n=>n.kind===p.kind)
+    if(n){
+      const [,nb,nd]=view.project(n.spot[0],.17,n.spot[1])
+      if(nd>.14){lo=Math.min(lo,on(1-nb-.04));hi=Math.max(hi,on(1-nb+.06))}
+    }
+    band=mix(band,Math.min(.85,Math.max(.3,(lo+hi)/2)),k)
+    half=mix(half,Math.min(.34,Math.max(.2,(hi-lo)/2+.06)),k)
+  }
+  return [band,half]
+}
+
 export function makeLens(renderer,quality){
   const high=quality==='high'
   // Multisampled, so edges stay smooth through the lens pass (Dec 17).
@@ -23,9 +49,9 @@ export function makeLens(renderer,quality){
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1)
   const U={source:{value:target.texture},depths:{value:target.depthTexture},
     lens:{value:new THREE.Vector4()},pixel:{value:new THREE.Vector2()},sunUV:{value:new THREE.Vector3()},
-    daylight:{value:0},amount:{value:1},seconds:{value:0}}
+    daylight:{value:0},amount:{value:1},seconds:{value:0},tilt:{value:new THREE.Vector3()},ink:{value:0}}
   const material=new THREE.ShaderMaterial({
-    uniforms:U,depthTest:false,depthWrite:false,defines:{TAPS:high?10:5,SHAFTS:high?1:0},
+    uniforms:U,depthTest:false,depthWrite:false,defines:{TAPS:high?10:5,TILT_TAPS:high?18:9,SHAFTS:high?1:0,PAPER:PAPER_LOOK?1:0},
     vertexShader:'varying vec2 tc;void main(){tc=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
     varying vec2 tc;
@@ -33,7 +59,8 @@ export function makeLens(renderer,quality){
     uniform vec4 lens;
     uniform vec3 sunUV;
     uniform vec2 pixel;
-    uniform float seconds,daylight,amount;
+    uniform float seconds,daylight,amount,ink;
+    uniform vec3 tilt;
     float linearDepth(vec2 q){
       float z=texture2D(depths,q).r;
       return lens.x*lens.y/max(.00001,lens.y-z*(lens.y-lens.x));
@@ -57,6 +84,41 @@ export function makeLens(renderer,quality){
         }
         rgb/=sum;
       }
+      #if PAPER == 1
+      // Tilt-shift (paper-look test): one sharp band across the middle,
+      // blur growing above and below, as in a macro photo of a model.
+      float band=abs(tc.y-tilt.x);
+      float tiltR=tilt.z*smoothstep(tilt.y,tilt.y+.2,band);
+      if(tiltR>radius+.6){
+        vec3 acc=vec3(0.);float sum2=0.;
+        float spin=6.2832*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
+        for(int i=0;i<TILT_TAPS;i++){
+          float n=float(i)+.5;
+          float ang=n*2.39996+spin;
+          vec2 p=tc+vec2(cos(ang),sin(ang))*sqrt(n/float(TILT_TAPS))*pixel*tiltR;
+          acc+=texture2D(source,p).rgb;sum2+=1.;
+        }
+        rgb=mix(rgb,acc/sum2,smoothstep(radius+.6,radius+2.,tiltR));
+      }
+      // Cut edges: a thin dark-brown line where depth jumps (a card's
+      // silhouette against what is behind it), never on folds.
+      if(ink>.001){
+        float dl=linearDepth(tc-vec2(pixel.x,0.)),dr=linearDepth(tc+vec2(pixel.x,0.));
+        float du=linearDepth(tc+vec2(0.,pixel.y)),dd=linearDepth(tc-vec2(0.,pixel.y));
+        float jump=max(max(dl,dr),max(du,dd))-d;
+        float near=min(min(dl,dr),min(du,dd));
+        // Only the nearer side of a jump gets the line; relative to depth so
+        // the slopes of the far ground stay clean.
+        float edge=smoothstep(.022,.06,jump/max(d,.01))*step(d,near+.03*d);
+        edge*=1.-smoothstep(4.,9.,d);
+        float fade=ink*(1.-smoothstep(2.,6.,tiltR));
+        // A pale lip just inside the top edge (the edge facing the light).
+        float above=linearDepth(tc+vec2(0.,2.*pixel.y));
+        float lip=smoothstep(.022,.06,(above-d)/max(d,.01))*(1.-edge)*(1.-smoothstep(4.,9.,d));
+        rgb=mix(rgb,min(vec3(1.),rgb*1.18+.06),lip*fade*.7);
+        rgb=mix(rgb,vec3(.29,.2,.14),edge*fade*.85);
+      }
+      #endif
       float ratio=pixel.y/pixel.x;
       vec2 toSun=sunUV.xy-tc;
       float r=length(toSun*vec2(ratio,1.));
@@ -90,7 +152,7 @@ export function makeLens(renderer,quality){
   quad.frustumCulled=false;scene.add(quad)
   return {
     resize(w,h){target.setSize(w,h);U.pixel.value.set(1/w,1/h)},
-    draw(world,cam,t,view,focus,sun){
+    draw(world,cam,t,view,focus,sun,band=[.55,.2]){
       renderer.setRenderTarget(target);renderer.render(world,cam);renderer.setRenderTarget(null)
       const aperture=1-ramp(...F.aperture,t)
       // Less depth-of-field blur (Dec 17, sharper picture); was 4.3 / 2.5.
@@ -98,6 +160,13 @@ export function makeLens(renderer,quality){
       // Daylight throughout (Dec 17): the opening is the day-lit map (was a
       // blue night before dawn, ramp(1.7,5.8,t)).
       U.daylight.value=1;U.amount.value=1-ramp(...F.fxOut,t);U.seconds.value=t
+      if(PAPER_LOOK){
+        // On while low over the water, off before the climb to the map.
+        const on=ramp(4.6,6.2,t)*(1-ramp(28.4,30.4,t))
+        const px=18*U.pixel.value.y**-1/1080
+        U.tilt.value.set(band[0],band[1],px*on)
+        U.ink.value=ramp(4.2,5.4,t)*(1-ramp(29,31,t))
+      }
       const [x,y,z]=view.eye,[a,b,d]=view.project(x+sun.x,y+sun.y,z+sun.z)
       const beam=ramp(3.75,4.82,t)*(1-ramp(6.35,9.2,t))
       U.sunUV.value.set(d>.01?a:0,d>.01?1-b:0,d>.01?beam:0)
@@ -121,7 +190,8 @@ export function makeLight(scene,quality){
   const sunBlue=new THREE.Color(0xb6caed),sunGold=new THREE.Color(0xffc27b),sunWhite=new THREE.Color(0xfff1db)
   const endWhite=new THREE.Color(0xffffff)
   scene.background=dawn.clone();scene.fog=new THREE.Fog(dawn,5,43)
-  const dir=new THREE.Vector3()
+  const dir=new THREE.Vector3(),paperDir=new THREE.Vector3()
+  const paperKey=new THREE.Color(0xffe6c4),paperSky=new THREE.Color(0xe7c9a6),paperFloor=new THREE.Color(0xc9925e)
   return {
     set(t,view,focus){
       const [x,y,z]=view.eye,[u,,v]=view.forward
@@ -141,6 +211,15 @@ export function makeLight(scene,quality){
       // (a flat face gets almost no light from a sun on the horizon).
       const climb=.5*ramp(.6,3,t)*(1-ramp(3.7,5.6,t))
       dir.set(cw+.34*sw,mix(.119,.38,ramp(4.5,10,t))+climb+.62*noon,sw-.34*cw).normalize()
+      // Paper look (test): one low key 55 deg off the camera axis and ~50 deg
+      // up, a little toward the camera, so shadows fall sideways and behind
+      // where the lens sees them; shadows tinted warm amber by the fill.
+      const pw=PAPER_LOOK?ramp(4.4,6.6,t)*(1-ramp(27.7,29.9,t)):0
+      if(pw>0){
+        const h=Math.hypot(u,v)||1,bx=-u/h,bz=-v/h,c=Math.cos(.96),q=Math.sin(.96)
+        const side=paperDir.set((bx*c-bz*q)*.64,.77,(bx*q+bz*c)*.64).normalize()
+        dir.lerp(side,pw).normalize()
+      }
       key.target.position.set(a,0,b)
       key.position.copy(key.target.position).addScaledVector(dir,65)
       key.color.copy(sunBlue).lerp(sunGold,morning).lerp(sunWhite,noon)
@@ -148,6 +227,11 @@ export function makeLight(scene,quality){
       sky.intensity=mix(1.6+.17*noon,Math.PI,plain)
       sky.color.set(0xc4d7e9).lerp(endWhite,plain)
       sky.groundColor.set(0xe5bc91).lerp(endWhite,plain)
+      if(pw>0){
+        key.color.lerp(paperKey,pw);key.intensity=mix(key.intensity,1.85,pw)
+        sky.intensity=mix(sky.intensity,1.0,pw)
+        sky.color.lerp(paperSky,pw);sky.groundColor.lerp(paperFloor,pw)
+      }
       rim.position.set(a-u*20,4,b-v*20)
       rim.target.position.copy(key.target.position)
       rim.intensity=(1-plain)*morning*(.24+.47*clamp(u*dir.x+v*dir.z))
