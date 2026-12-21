@@ -25,7 +25,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
   const state=useRef({}),actions=useRef({})
   const [done,setDone]=useState(false)
   // Opening act: the map waits for a tap (not after Watch again).
-  const [waiting,setWaiting]=useState(true),again=useRef(false)
+  const [waiting,setWaiting]=useState(!Number.isFinite(time))
   const text=atlas.copy[lang]||atlas.copy.en
   const capture=Number.isFinite(time)
   useLayoutEffect(()=>{actions.current={onCue,onBegin,onReady,onExplore,onSkip,lang,onCaptureReady}})
@@ -58,7 +58,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
     fit()
     const observer=new ResizeObserver(fit);observer.observe(el)
     clock.wall=0
-    let auto=!forced&&!phone&&!capture,previous=null,elapsed=0,hold=!capture&&!again.current,idle=0
+    let auto=!forced&&!phone&&!capture,previous=null,elapsed=0,hold=!capture&&run===0,idle=0
     const samples=[]
     const playback={complete:false,leaving:false,ready:false,disposed:false}
     state.current=playback
@@ -79,7 +79,10 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
       }
       el.dataset.time=t.toFixed(3)
       // Once the soft map covers it, the 3D scene stops drawing.
-      if(stage&&playback.ready&&(t<F.title[0]+1.45||capture))stage.draw(t,actions.current.lang)
+      if(stage&&playback.ready&&(t<F.title[0]+1.45||capture)){
+        const field=stage.draw(t,actions.current.lang)
+        if(field)actions.current.onCue?.('space',field)
+      }
     }
     function finish(skipped=false){
       if(playback.complete||playback.disposed)return
@@ -176,7 +179,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
         if(!playback.disposed&&drawToken===n)el.dataset.frame=String(t)
       }))
     }
-    setDone(false);setWaiting(hold);show(-F.prelude)
+    show(-F.prelude)
     document.addEventListener('visibilitychange',visibility)
     window.addEventListener('keydown',key)
     mq.addEventListener('change',change)
@@ -217,7 +220,7 @@ export default function IntroFlight({lang='en',onLang,onBegin,onExplore,onSkip,o
       {/* Top right: Skip during the flight, then Watch again in its place (Dec 17). */}
       {done
         ?<button type="button" className="hf-skip hf-replay"
-          onClick={e=>{e.stopPropagation();again.current=true;setRun(n=>n+1);actions.current.onBegin?.()}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
+          onClick={e=>{e.stopPropagation();setDone(false);setWaiting(false);setRun(n=>n+1);actions.current.onBegin?.()}}>{text.replay||(lang==='fr'?'Revoir':'Watch again')}</button>
         :<button type="button" className="hf-skip"
           onClick={e=>{e.stopPropagation();state.current.skip()}}>{text.skip}</button>}
     </section>

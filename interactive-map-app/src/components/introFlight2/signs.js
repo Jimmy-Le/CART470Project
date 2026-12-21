@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Font } from 'three/examples/jsm/loaders/FontLoader.js'
 import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js'
-import { FLIGHT as F, standing } from './flightConfig.js'
+import { FLIGHT as F, standing, CRAFT_LOOK } from './flightConfig.js'
 import { ramp } from './channels.js'
 import { planCamera } from './sequence.js'
 import letters from './letters.generated.json'
@@ -37,7 +37,7 @@ export const NAMES=[
   {at:4.6,spot:[-6.6,12.7],text:['Fleuve Saint-Laurent','St. Lawrence River'],colour:0x2d5257,size:.19,leave:7.2},
   {at:6.1,spot:[-2.6,10.9],text:['Tiohtià:ke','Tiohtià:ke'],size:.26,track:.45,leave:8.4},
   {kind:'champlain',at:9.0,spot:[11.36,4.29],size:.13,leave:10.6,text:['Pont Samuel-De Champlain','Samuel De Champlain Bridge']},
-  {kind:'lock',at:10.9,spot:[11.35,2.11],size:.12,text:['Écluse de Saint-Lambert','Saint-Lambert Lock']},
+  {kind:'lock',at:10.9,spot:[9.46,2.04],size:CRAFT_LOOK ? .094:.12,text:['Écluse de Saint-Lambert','Saint-Lambert Lock']},
   {kind:'biosphere',at:13.2,spot:[8.59,.6],size:.1,text:['La Biosphère','The Biosphere']},
   {kind:'cartier',at:15.4,spot:[8.66,.24],size:.085,text:['Pont|Jacques-Cartier','Jacques Cartier|Bridge']},
   {kind:'port',at:18.35,spot:[9.82,-6.56],size:.13,text:['Port de Montréal','Port of Montréal']},
@@ -50,7 +50,11 @@ const advanceOf=(ch,size)=>((letters.glyphs[ch]?.ha??letters.resolution*.3)/lett
 // keeping houses out of the way (town.js) and for the names themselves.
 export function nameFootprints(lean=false){
   const cam=planCamera(lean)
-  return NAMES.map(n=>{
+  return NAMES.map(entry=>{
+    // Stack the bilingual lock label beside the channel on compact screens.
+    const n=lean&&entry.kind==='lock'
+      ?{...entry,size:.066,spot:[9.76,1.77],text:entry.text.map(t=>t.replace(/ (?!.* )/,'|'))}
+      :entry
     const size=n.size??(lean?.13:.12),[sx,sz]=n.spot,eye=cam(n.at,16/9).eye
     const half=Math.max(...n.text.flatMap(t=>t.split('|')).map(l=>[...l].reduce((w,c)=>w+advanceOf(c,size),0)+size*(n.track??0)*([...l].length-1)))/2
     const lines=n.text[0].split('|').length
@@ -74,6 +78,19 @@ export function makeSigns(scene,atlas,quality){
   const H=atlas.heightAt??(()=>0)
   const cam=planCamera(lean)
   const disposables=[],words=[]
+  // One soft contact strip per baseline. Real cast shadows remain on
+  // high quality; the strip also grounds the letters on low quality.
+  const contact=CRAFT_LOOK?new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
+    vertexShader:`varying vec2 v;
+      void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 v;
+      void main(){
+        float a=1.-smoothstep(.0,.5,abs(v.y-.5));
+        gl_FragColor=vec4(.28,.16,.08,.38*a*smoothstep(0.,.1,min(v.x,1.-v.x)));
+      }`
+  }):null
+  if(contact)disposables.push(contact)
   const sides=new THREE.MeshLambertMaterial({color:edge})
   disposables.push(sides)
   const faces={}
@@ -169,6 +186,18 @@ export function makeSigns(scene,atlas,quality){
         L.mesh.position.set(L.mesh.position.x,g+lift,-size*.07)
         top=Math.max(top,g)
         group.add(L.mesh);parts.push(L.mesh)
+      }
+      if(contact&&bottom.width>0){
+        const geo=new THREE.PlaneGeometry(bottom.width+size*.3,size*.48,24,1).rotateX(-Math.PI/2)
+        const pos=geo.attributes.position
+        for(let i=0;i<pos.count;i++){
+          const [wx,wz]=at(pos.getX(i))
+          pos.setY(i,Math.max(0,H(wx,wz))-base+.002)
+        }
+        disposables.push(geo)
+        const shadow=new THREE.Mesh(geo,contact)
+        shadow.position.z=-size*.07
+        group.add(shadow)
       }
       if(lines.length>1)for(const L of lines[0].letters){
         // No shadow from the top line: it fell between the lines as a

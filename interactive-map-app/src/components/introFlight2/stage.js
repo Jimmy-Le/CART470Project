@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { FLIGHT as F } from './flightConfig.js'
-import { ramp } from './channels.js'
+import { cloudLight,dust,soundField,wakeSheet } from './livingMap.js'
+import { FLIGHT as F, CRAFT_LOOK } from './flightConfig.js'
+import { ramp,inverse } from './channels.js'
 import { paperModels } from './paper.js'
 import { planCamera,pose,schedule } from './sequence.js'
 import { drawInk } from './hud.js'
@@ -12,8 +13,8 @@ import { makeTown } from './town.js'
 import { makeMoving } from './moving.js'
 import { makeSigns } from './signs.js'
 import { makeGulls } from './gulls.js'
-import { usePaperFibre } from './paperFibre.js'
-usePaperFibre()
+import { installPaperFibre } from './paperFibre.js'
+installPaperFibre()
 
 export function pickQuality(samples,phone){
   if(phone)return 'low'
@@ -23,9 +24,16 @@ export function pickQuality(samples,phone){
   return p<=F.budget.high?'high':p<=F.budget.medium?'medium':'low'
 }
 
-export function makeStage(host,atlas,opts){
+export function makeStage(host,source,opts){
+  // Reposition only the intro model and its dependent effects, never the map data.
+  const site=F.lockSite
+  const atlas={...source,places:source.places.map(p=>p.kind==='lock'
+    ?{...p,ll:inverse([site.x,site.z])}:p)}
   const {base,phone,quality,capture,onFailure}=opts
+  const hoistMatrix=new THREE.Matrix4()
   const plan=schedule(atlas)
+  const clouds=CRAFT_LOOK?cloudLight():null
+  const spatial=CRAFT_LOOK&&!capture?soundField(atlas):null
   // antialias: MSAA on (Dec 17; was off, edges and shores were jagged).
   const renderer=new THREE.WebGLRenderer({alpha:false,antialias:true,powerPreference:'default',preserveDrawingBuffer:capture})
   renderer.debug.onShaderError=(gl,program,vs,fs)=>{
@@ -36,6 +44,7 @@ export function makeStage(host,atlas,opts){
   const overlay=document.createElement('canvas'),ctx=overlay.getContext('2d')
   host.append(renderer.domElement,overlay)
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(43,1,.012,340),ortho=new THREE.OrthographicCamera()
+  let lockWake
   let disposed=false,active=quality,mask,maskWide,terrain,ground,light,lens,air,town,traffic,gulls,signs,pieces=[],camAt,W,H,ratio
   const paper=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})
   // The compass rose's own material (Dec 17): while flat it is printed on
@@ -55,7 +64,11 @@ export function makeStage(host,atlas,opts){
   for(let i=0;i<256;i++)linear[i]=new THREE.Color().setRGB(i/255,0,0,THREE.SRGBColorSpace).r
 
   function clearScene(){
-    pieces.forEach(o=>o.mesh.geometry.dispose())
+    lockWake?.dispose()
+    for(const {mesh,eddies} of pieces){
+      mesh.geometry.dispose()
+      eddies?.forEach(e=>e.wake.dispose())
+    }
     lens?.dispose();light?.dispose();ground?.dispose();air?.dispose();town?.dispose();traffic?.dispose();gulls?.dispose();signs?.dispose()
     scene.clear()
   }
@@ -96,9 +109,21 @@ export function makeStage(host,atlas,opts){
       // Rose layers in order: drawn flat, they would fight in the depth buffer.
       if(part.kind==='rose')mesh.renderOrder=10+parts++
       scene.add(mesh)
-      const {verts,colors,...moving}=part;return {mesh,part:moving}
+      // Release the source arrays now that the typed buffers own the data.
+      delete part.verts
+      delete part.colors
+      // Use the pier list from the actual bridge builder, skipping dry land.
+      const eddies=part.piers?.flatMap(offset=>{
+        const yaw=part.yaw||0
+        const x=part.center[0]+offset*Math.cos(yaw),z=part.center[2]-offset*Math.sin(yaw)
+        if(atlas.heightAt(x,z)>.001)return []
+        return [{x,z,yaw,wake:wakeSheet(scene)}]
+      })
+      return {mesh,part,eddies}
     })
   
+    if(CRAFT_LOOK)lockWake=wakeSheet(scene,true)
+    clouds?.apply(scene)
     resize()
   }
   function loadTex(url,color){
@@ -151,20 +176,47 @@ export function makeStage(host,atlas,opts){
     cam.near=Math.max(.008,y*.052);cam.position.set(x,y,z);cam.up.fromArray(view.up)
     cam.lookAt(x+dx,y+dy,z+dz);cam.updateProjectionMatrix()
     const focus=focusDistance(t,view,atlas),sun=light.set(t,view,focus)
+    if(clouds)clouds.time.value=t
     ground.draw(t);air.draw(t,view);town.draw(t);traffic.draw(t,view);gulls.draw(t,view);signs.draw(t,view,lang)
     // Printed while flat; the layers draw in order, ignoring depth, until it
     // has some height.
     printed.value=Math.max(1-ramp(-3.3,-1.5,t),ramp(3.5,4.5,t))
     rose.depthTest=!(t<-2.6||t>4.2)
-    for(const {part,mesh} of pieces){
+    for(const {part,mesh,eddies} of pieces){
       const m=pose(part,t)
+      if(eddies){
+        const [begin,duration]=F.landmarks[part.kind]
+        const flow=ramp(begin+.57*duration,begin+duration,t)*(1-ramp(F.leave[part.kind]-.2,F.leave[part.kind]+.06,t))
+        eddies.forEach(({x,z,yaw,wake},i)=>wake.draw(t+i*.43,x,z,yaw+Math.PI,.31,.23,.018,flow*.86))
+      }
+      if(lockWake&&part.ship){
+        const strength=ramp(F.ship[0],F.ship[0]+.24,t)*(1-ramp(F.ship[1]-.18,F.ship[1],t))
+        lockWake.draw(t,m?.[12]??0,m?.[14]??0,part.yaw,.108*site.scale,.24*site.scale,.277*site.scale,m?strength:0,(m?.[13]??0)+.007*site.scale)
+      }
       mesh.visible=!!m
-      if(m){mesh.matrix.fromArray(m);mesh.matrixWorldNeedsUpdate=true}
+      if(m){
+        mesh.matrix.fromArray(m)
+        if(part.hoist){
+          // Move the spreader and both suspension cables in crane-local space.
+          const rise=ramp(17.2,18.18,t)*(1-ramp(19.23,20.12,t))
+          const travel=ramp(17.93,19.16,t)
+          const lift=.071*rise
+          const local=hoistMatrix.makeTranslation(0,part.hoist==='cable'?0:lift,-.145*travel)
+          if(part.hoist==='cable'){
+            local.elements[5]=1-lift/.105
+            local.elements[13]=.2*(1-local.elements[5])
+          }
+          mesh.matrix.multiply(local)
+        }
+        mesh.matrixWorldNeedsUpdate=true
+      }
     }
     if(lens&&t<F.duration)lens.draw(scene,cam,t,view,focus,sun,focusBand(t,view,atlas))
     else renderer.render(scene,cam)
     ctx.clearRect(0,0,W,H)
+    if(CRAFT_LOOK&&active!=='low')dust(ctx,t,W,H,view,sun)
     drawInk(ctx,view,atlas,plan,t,W,H,active==='low',lang)
+    if(spatial&&t>F.cues.river&&t<F.cues.away)return spatial(view)
   }
   function dispose(){
     if(disposed)return

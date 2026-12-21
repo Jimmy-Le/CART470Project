@@ -1,5 +1,5 @@
 import { xy } from './channels.js'
-import { FLIGHT as F } from './flightConfig.js'
+import { FLIGHT as F, CRAFT_LOOK } from './flightConfig.js'
 
 // Kilometre units, exaggerated vertical relief. A part is one merged mesh with
 // vertex colours, even when there are hundreds of engraved rules on its face.
@@ -247,7 +247,7 @@ export function paperModels(atlas,phone=false){
       for(let j=-6;j<=6;j++)beam([-.134,.493,.004*j],q(13+j*1.66,.189,.153,.144),.0022,ink)
     }
     if(kind==='lock'){
-      const yaw=.15
+      const {yaw,scale}=F.lockSite
       start(0,yaw)
       box(0,0,0,.131,.006,1.34,blue,ink,0x6c9294)
       for(const sign of [-1,1]){
@@ -258,8 +258,8 @@ export function paperModels(atlas,phone=false){
       for(const end of [-1,1]){
         const lane=end*.471
         for(const sign of [-1,1]){
-          const dist=sign*.057
-          start(.035,yaw,{gate:sign*end,center:[x+dist*cos(yaw)+lane*sin(yaw),.024,z-dist*sin(yaw)+lane*cos(yaw)]})
+          const dist=sign*.057*scale
+          start(.035,yaw,{gate:sign*end,center:[x+dist*cos(yaw)+scale*lane*sin(yaw),origin[1]+.008*scale,z-dist*sin(yaw)+scale*lane*cos(yaw)]})
           box(-sign*.0297,0,0,.0596,.045,.007,umber,ink,shade)
           for(let j=1;j<=5;j++)box(-sign*j*.0107,0,.004,.0018,.045,.0018,ink)
         }
@@ -333,7 +333,9 @@ export function paperModels(atlas,phone=false){
         }
         box(u,h,.066,.158,.01,.59,steel,ink,shade)
         box(u,h+.01,-.154,.133,.056,.12,cream,shade,steel)
+        if(CRAFT_LOOK)part(kind,at,{delay:.12,yaw,hoist:'cable'})
         for(let j of [-1,1])beam([u+j*.055,h,.25],[u+j*.055,h-.105,.25],.002,ink)
+        if(CRAFT_LOOK)part(kind,at,{delay:.12,yaw,hoist:'load'})
         box(u,h-.128,.25,.124,.026,.042,steel,ink,light)
       }
     }
@@ -378,7 +380,7 @@ export function paperModels(atlas,phone=false){
       // map's dam: 45.59032, -73.65755 to 45.58523, -73.65368). Local x runs
       // along the dam; downstream (north-east) is -z.
       const yaw=-1.083
-      const along=[.469,.883],mid=[-.4373,-7.5362],house=[-.205,-7.248]
+      const mid=[-.4373,-7.5362],house=[-.205,-7.248]
       const there=(p,y=.016+(atlas.heightAt?atlas.heightAt(p[0],p[1]):0))=>[p[0],y,p[1]]
       // The powerhouse: a long hall with tall arched windows.
       part(kind,there(house),{delay:0,yaw})
@@ -439,7 +441,7 @@ export function paperModels(atlas,phone=false){
       // four-sided tapered folds; members are three-faced paper prisms, each
       // face its own shade. Jacques-Cartier in sepia-grey (Liz: the green
       // stood out; was 0x3d614d), Champlain in cream.
-      const cable=kind==='champlain',steel=cable?cream:0x6a5a48
+      const cable=kind==='champlain'
       const tones=cable?[light,cream,0xd9c6a0,shade]:[0x8a7864,0x6a5a48,0x54473a,ink]
       // A three-faced prism from a to b, its faces in three tones.
       const prism=(a,b,r,t=tones)=>{
@@ -478,6 +480,10 @@ export function paperModels(atlas,phone=false){
       for(let i=-6;i<=6;i++)if(i!==0&&.391*i>x0+.05&&.391*i<x1-.05){
         const x=.391*i,bw=.034,tw=.02,bd=.05,td=.03,y1=keel+.004
         if(span.ground(x)>keel-.02)continue
+        if(CRAFT_LOOK){
+          p.piers??=[]
+          p.piers.push(x)
+        }
         const B=[[x-bw,0,-bd],[x+bw,0,-bd],[x+bw,0,bd],[x-bw,0,bd]],T=[[x-tw,y1,-td],[x+tw,y1,-td],[x+tw,y1,td],[x-tw,y1,td]]
         for(let k=0;k<4;k++)quad(B[k],B[(k+1)%4],T[(k+1)%4],T[k],k%2?shade:cream)
       }

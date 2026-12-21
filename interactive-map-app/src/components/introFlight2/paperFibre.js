@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { PAPER_LOOK } from './flightConfig.js'
+import { CRAFT_LOOK, PAPER_LOOK } from './flightConfig.js'
 
 // Paper look (test, Dec 19): every lit model gets the quiet fibre of
 // cardstock, fixed to the model in world space (so it doesn't swim like a
@@ -7,7 +7,7 @@ import { PAPER_LOOK } from './flightConfig.js'
 // face. Patches three's shared shader chunks once, before any material
 // compiles; nothing changes unless /intro?look=paper.
 let done=false
-export function usePaperFibre(){
+export function installPaperFibre(){
   if(!PAPER_LOOK||done)return
   done=true
   const C=THREE.ShaderChunk
@@ -35,7 +35,7 @@ float paperNoise(vec3 x){
     float fibre=paperNoise(w)*.6+paperNoise(w*2.7+3.1)*.4;
     float tooth=paperNoise(vPaperWorld*1400.);
     float far=1.-smoothstep(1.5,5.,length(vPaperWorld-cameraPosition));
-    gl_FragColor.rgb*=1.+far*(.07*(fibre-.5)+.035*(tooth-.5));
+    gl_FragColor.rgb*=1.+far*(${CRAFT_LOOK?'.125':'.07'}*(fibre-.5)+${CRAFT_LOOK?'.055':'.035'}*(tooth-.5));
   }
 `+C.dithering_fragment
 }

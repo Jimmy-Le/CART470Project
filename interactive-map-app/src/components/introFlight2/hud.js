@@ -1,5 +1,5 @@
-import { xy, clamp, mix, ramp, clock } from './channels.js'
-import { FLIGHT as F } from './flightConfig.js'
+import { xy, clamp, mix, ramp } from './channels.js'
+import { FLIGHT as F, CRAFT_LOOK } from './flightConfig.js'
 
 // Labels and nibs live in screen space. They never intersect the 3D mesh.
 export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
@@ -18,6 +18,8 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   if(inkAlpha>0)for(const e of routes){
     if(t<=e.begin)continue
     const progress=ramp(e.begin,e.end,t)
+    // Each segment dries independently after the nib has passed.
+    const fresh=CRAFT_LOOK&&t<e.end+1.6?[]:null
     let last,draw=false,tip=null
     ctx.beginPath()
     for(const point of e.points){
@@ -28,6 +30,13 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
       }
       const [u,v,d]=project(x,.04,z)
       if(d>.25&&d<eye[1]*4+10&&u>-W&&v>-H&&u<W*2&&v<H*2){
+        if(draw&&fresh){
+          const fraction=Math.min(progress,s)
+          // Inverse smoothstep gives the time at which this point was drawn.
+          const at=.5-Math.sin(Math.asin(1-2*fraction)/3)
+          const amount=1-ramp(.04,1.6,t-mix(e.begin,e.end,at))
+          if(amount>0)fresh.push([tip[0],tip[1],u,v,amount])
+        }
         if(draw)ctx.lineTo(u,v)
         else ctx.moveTo(u,v)
         draw=true;tip=[u,v]
@@ -39,11 +48,38 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     // under the colour, so even the teal ones read over the blue water.
     // Was: a .61 halo and the colour at the group's opacity, 1.5x thinner.
     const style=atlas.styles[e.group],col=style.color,pen=1.5*width*(.44+.23*style.width)
+    // A wet edge expands behind the nib and dries into the final line.
+    const wet=CRAFT_LOOK?1-ramp(e.end,e.end+.86,t):0
+    if(wet>0){
+      ctx.strokeStyle=col
+      ctx.globalAlpha=.17*wet*inkAlpha
+      ctx.lineWidth=pen+6+width*(1-wet)
+      ctx.stroke()
+    }
     // All solid (Dec 17: the dashed ones were hard to read).
     ctx.strokeStyle='#2a2017';ctx.lineWidth=pen+5;ctx.globalAlpha=.42*inkAlpha;ctx.stroke()
     ctx.strokeStyle='#fbefcc';ctx.lineWidth=pen+2.8;ctx.globalAlpha=.92*inkAlpha;ctx.stroke()
     ctx.strokeStyle=col;ctx.lineWidth=pen;ctx.globalAlpha=Math.min(1,style.opacity+.15)*inkAlpha;ctx.stroke()
-    if(tip&&progress<1){
+    if(fresh?.length){
+      ctx.lineCap='butt'
+      ctx.strokeStyle='#30211b'
+      for(const [x,y,u,v,amount] of fresh){
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v)
+        ctx.lineWidth=pen*(1+.23*amount)
+        ctx.globalAlpha=.49*amount*inkAlpha
+        ctx.stroke()
+      }
+      ctx.lineCap='round'
+    }
+    if(tip&&wet>0){
+      const radius=width*(1.7+2.6*(1-wet))
+      for(let i=0;i<9;i++){
+        const a=i*2.39996+e.begin,d=radius*(.75+.2*Math.sin(i*31+e.begin))
+        pool(tip[0]+d*Math.cos(a),tip[1]+d*Math.sin(a),radius*.57,col,.21*wet*inkAlpha)
+      }
+      pool(...tip,radius*.92,col,.84*wet*inkAlpha)
+      pool(...tip,radius*.52,'#38271c',.37*wet*inkAlpha)
+    }else if(tip&&progress<1){
       if(!phone){
         const [x,y]=tip,g=ctx.createRadialGradient(x,y,0,x,y,24)
         g.addColorStop(0,'rgba(255,233,155,.79)');g.addColorStop(1,'rgba(250,180,90,0)')

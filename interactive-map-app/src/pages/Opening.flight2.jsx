@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import IntroFlight from '../components/introFlight2/IntroFlight.jsx'
-import { FLIGHT, realSeconds } from '../components/introFlight2/flightConfig.js'
+import { FLIGHT, realSeconds, CRAFT_LOOK } from '../components/introFlight2/flightConfig.js'
 import { useMapTransition } from '../components/mapTransition/mapTransitionContext.js'
 import { getIntroLanguage, INTRO_LANGUAGE_KEY } from '../components/opening/introLanguage.js'
 import { createIntroAudio } from '../components/opening/introAudio.js'
@@ -41,6 +41,7 @@ function startLanguage(){
 // were tried and left out: the mix was clearer without them.
 const FLIGHT_AUDIO={
   ...introConfig.audio,
+  spatial:CRAFT_LOOK,
   files:{bell:'BellShort.mp3',wind:'Wind.mp3',river:'River.mp3',seagull:'Seagull.mp3',
     paperTurn:'PaperTurn.mp3',paperFold:'PaperFold.mp3',tick:'CompassTick.mp3'},
   // Paper files re-exported louder and brighter (Dec 18), so lower gains:
@@ -97,7 +98,8 @@ export default function Opening(){
   const cue=(name,detail)=>{
     const sound=audio.current
     if(!sound)return
-    if(name==='river')sound.network()
+    if(name==='space')sound.position(detail)
+    else if(name==='river')sound.network()
     else if(name==='tick')sound.play('tick')
     else if(name==='landmark'){
       sound.play(folds.current++%2?'paperFold':'paperTurn')

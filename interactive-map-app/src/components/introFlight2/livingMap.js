@@ -1,0 +1,99 @@
+import * as THREE from 'three'
+import {ramp,xy} from './channels.js'
+
+// Project the same drifting field onto the chart, letters and folded models.
+// Wrap each Lambert material only once, including across quality changes.
+export function cloudLight(){
+  const time={value:0},seen=new WeakSet()
+  function wrap(mat){
+    if(!mat?.isMeshLambertMaterial||seen.has(mat))return
+    seen.add(mat)
+    const compile=mat.onBeforeCompile,key=mat.customProgramCacheKey()
+    mat.customProgramCacheKey=()=>key+'-cloud'
+    mat.onBeforeCompile=function(shader,renderer){
+      compile.call(this,shader,renderer)
+      shader.uniforms.cloudTime=time
+      shader.fragmentShader='uniform float cloudTime;\n'+shader.fragmentShader.replace(
+        '#include <dithering_fragment>',`
+        #include <dithering_fragment>
+        float cloudWeight=smoothstep(3.5,6.,cloudTime)*(1.-smoothstep(27.5,31.,cloudTime));
+        if(cloudWeight>.001){
+          vec2 skyP=vPaperWorld.xz*vec2(.51,.73)+vec2(-.085,.057)*cloudTime;
+          float shade=paperNoise(vec3(skyP,8.2))+.26*paperNoise(vec3(skyP*2.6,2.1));
+          gl_FragColor.rgb*=1.-vec3(.144,.115,.079)*cloudWeight*smoothstep(.51,.89,shade);
+        }`)
+    }
+  }
+  return {time,apply(scene){scene.traverse(o=>{
+    if(Array.isArray(o.material))o.material.forEach(wrap)
+    else wrap(o.material)
+  })}}
+}
+
+// A tapered pair of broken lines in the wake of a vessel moving along -Z.
+export function wakeSheet(scene,lock=false){
+  const geo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0,.5)
+  const mat=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,uniforms:{time:{value:0},amount:{value:1}},
+    vertexShader:`varying vec2 st;
+      void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 st;uniform float time,amount;
+      void main(){
+        float t=1.-st.y,x=abs(st.x-.5);
+        float u=x-mix(${lock?'.27':'.105'},.465,t);
+        float w=max(.009,fwidth(u));
+        float edge=1.-smoothstep(.005,.005+w,abs(u+.006*sin(24.*t-time*2.)));
+        float ripple=1.-smoothstep(.003,.003+w,abs(u+.048+.009*sin(17.*t-time)));
+        float broken=.68+.32*sin(41.*t-3.*time+st.x*7.);
+        float fade=smoothstep(0.,.08,t)*(1.-smoothstep(.32,1.,t));
+        gl_FragColor=vec4(.94,.86,.64,amount*fade*broken*(.74*edge+.38*ripple));
+      }`
+  })
+  const mesh=new THREE.Mesh(geo,mat)
+  scene.add(mesh)
+  return {draw(t,x,z,yaw,width,length,stern,strength,height=.002){
+    mesh.visible=strength>.001
+    if(!mesh.visible)return
+    mesh.position.set(x+stern*Math.sin(yaw),height,z+stern*Math.cos(yaw))
+    mesh.rotation.y=yaw
+    mesh.scale.set(width,1,length)
+    mat.uniforms.time.value=t
+    mat.uniforms.amount.value=strength
+  },dispose(){geo.dispose();mat.dispose()}}
+}
+
+// A sparse layer of backlit fibre. Use flight time for reproducible stills.
+export function dust(ctx,t,w,h,view,sun){
+  const light=Math.max(0,view.forward[0]*sun.x+view.forward[2]*sun.z)
+  const strength=ramp(2,5,t)*(1-ramp(26,29,t))*(.18+.58*light)
+  if(!strength)return
+  ctx.save()
+  ctx.fillStyle='#ffefd1'
+  for(let i=1;i<=48;i++){
+    const depth=.5+.5*Math.sin(i*31.1),speed=.006+.008*depth
+    const x=i*.618+t*speed-view.eye[0]*speed+.014*Math.sin(i+t*.7)
+    const y=i*.413-t*speed+view.eye[2]*speed+.018*Math.cos(i*.7+t*.5)
+    ctx.globalAlpha=strength*(.45+.4*Math.cos(i+t*1.3))
+    ctx.beginPath()
+    ctx.ellipse((x-Math.floor(x))*w,(y-Math.floor(y))*h,.6+depth*1.3,.58,i+t*.4,0,Math.PI*2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+export function soundField(atlas){
+  const sites=atlas.places.map(p=>[p.kind,...xy(p.ll)])
+  return view=>{
+    let near=0,pan=0,river=0
+    for(const [kind,x,z] of sites){
+      const dx=x-view.eye[0],dz=z-view.eye[2]
+      const dist=Math.hypot(dx,dz,view.eye[1])
+      const weight=1-ramp(.35,2.8,dist)
+      if(weight<=near)continue
+      near=weight
+      pan=(dx*view.right[0]+dz*view.right[2])/Math.max(.1,dist)
+      river=['lock','port','centrale'].includes(kind)?1:.45
+    }
+    return {pan:pan*near*.62,water:river*near}
+  }
+}

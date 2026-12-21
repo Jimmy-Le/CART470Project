@@ -179,11 +179,23 @@ export function createIntroAudio(config) {
 
             const overlap = crossfadeSeconds(name, buffer.duration);
             const master = context.createGain();
-            master.connect(context.destination);
+            // Keep the scheduled ducking and fade envelopes on the master.
+            let space;
+            if (config.spatial && context.createStereoPanner) {
+                const pan = context.createStereoPanner();
+                const level = context.createGain();
+                const filter = context.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 16000;
+                filter.Q.value = 0;
+                master.connect(filter).connect(level).connect(pan).connect(context.destination);
+                space = { pan, level, filter };
+            } else master.connect(context.destination);
             const track = {
                 name,
                 buffer,
                 master,
+                space,
                 overlap,
                 period: buffer.duration - overlap,
                 nextTime: context.currentTime + 0.025,
@@ -342,6 +354,19 @@ export function createIntroAudio(config) {
             if (!context || disposed) return;
             phase = 'zoom';
             ensureLoop('wind', config.windFadeInMs);
+        },
+        position({ pan, water }) {
+            if (!context || phase !== 'network' || disposed) return;
+            const now = context.currentTime;
+            for (const track of tracks.values()) {
+                const space = track.space;
+                if (!space || now - (track.lastSpace ?? -1) < .05) continue;
+                track.lastSpace = now;
+                const river = track.name === 'river';
+                space.pan.pan.setTargetAtTime(river ? pan : -.32 * pan, now, .15);
+                space.level.gain.setTargetAtTime(river ? .74 + .26 * water : 1 - .2 * water, now, .22);
+                space.filter.frequency.setTargetAtTime(river ? 3600 + 10500 * water : 14000 - 6000 * water, now, .24);
+            }
         },
         network() {
             if (!context || disposed) return;

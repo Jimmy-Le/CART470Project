@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { ramp,frame,xy } from './channels.js'
 import { wideFrame } from './terrain.js'
-import { FLIGHT as F } from './flightConfig.js'
+import { FLIGHT as F, CRAFT_LOOK } from './flightConfig.js'
 
 // Signed distance to the shore, in map units (land > 0): the detailed chart
 // field inside the chart, the wide one beyond it, blended at the chart's
@@ -22,6 +22,14 @@ const shoreFn=`
     float sc=(texture2D(wet,pc).r*255.-128.)/16.;
     return mix(sw,sc,ec);
   }
+`
+// Emboss the inked shore without moving the coastline.
+const impressions=`
+  float living=smoothstep(1.,4.,clockTime)*(1.-smoothstep(29.,36.,clockTime));
+  float bevel=(1.-smoothstep(.018,.16,abs(sd)))*fine;
+  vec2 sideLight=normalize(vec2(-.82,.57));
+  float ridge=dot(normalize(gr+vec2(.00001)),sideLight);
+  base*=1.+living*(.19*ridge*bevel*sign(sd)-.08*inkI*islA);
 `
 const surface=`
   vec2 uvChart=(chartXZ-frame.xy)/frame.zw+0.5;
@@ -84,6 +92,7 @@ const surface=`
   base*=1.+.07*fbm(chartXZ*.3+7.,px)+.06*fbm(chartXZ*4.+1.,px);
   float fib=sin(chartXZ.x*190.+sin(chartXZ.y*23.)*3.)*sin(chartXZ.y*61.+chartXZ.x*7.);
   base*=1.+.018*fib*(1.-smoothstep(.004,.03,px));
+  ${CRAFT_LOOK?impressions:''}
   float landAlpha=landA;
   if(level>.5&&landAlpha<.004)discard;
   vec2 p=chartXZ;
@@ -95,22 +104,17 @@ const surface=`
     float sds=sdAt(chartXZ+shift*.5);
     float aws=max(fwidth(sds)*.7,.01);
     float side=smoothstep(-aws,aws,sds);
-    float phase=p.y*92.0+sin(p.x*7.+p.y)*2.2+clockTime*.83;
-    float fine=1.-smoothstep(.014,.083,fwidth(p.y));
-    float shine=pow(max(0.,sin(phase)),8.)*pow(max(0.,cos(p.x*14.8+sin(p.y*11.)+clockTime*.81)),6.);
-    vec3 viewDir=normalize(vec3(p.x,0.,p.y)-cameraPosition);
-    float alignment=pow(max(0.,dot(viewDir,normalize(vec3(1.,-.19,-.34)))),8.);
-    base+=vec3(1.,.82,.51)*shine*(.026+.62*alignment)*water*fine*fx;
+
     base*=1.-.32*side*(1.-landA)*fx*insideW;
   }
   float fronts=sin(p.x*.48+p.y*.48-clockTime*.131+sin(p.y*.79))+.74*cos(p.y*.72-p.x*.23-clockTime*.178+cos(p.x*.88));
   // Drifting cloud shadows: softer, and gone before the camera climbs, where
   // they read as diagonal stripes from high up (Dec 17; was .092, until 18-29 s).
-  base*=1.-.05*smoothstep(.28,1.49,fronts)*fx*(1.-smoothstep(12.,17.,clockTime));
+  ${CRAFT_LOOK?'':'base*=1.-.05*smoothstep(.28,1.49,fronts)*fx*(1.-smoothstep(12.,17.,clockTime));'}
   float line=sin(p.y*252.+sin(p.x*29.1)*2.5+sin(p.x*63.));
   float tooth=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-  base*=1.+fx*(.035*(tooth-.5)+.014*line*(1.-smoothstep(.002,.018,fwidth(p.y))));
-  base*=1.-contact*texture2D(contactMap,paperUV).r*inside;
+  base*=1.+fx*(.035*(tooth-.5)+.014*landA*line*(1.-smoothstep(.002,.018,fwidth(p.y))));
+  base*=1.-${CRAFT_LOOK?'vec3(.76,1.03,1.32)*':''}contact*texture2D(contactMap,paperUV).r*inside;
   float fold=length(p-rose)-roll;
   base=mix(base,vec3(.36,.302,.224),smoothstep(-.06,.19,fold));
   base+=vec3(.19,.157,.09)*exp(-abs(fold)*11.);

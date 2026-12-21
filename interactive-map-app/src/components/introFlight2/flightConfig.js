@@ -72,6 +72,8 @@ export const FLIGHT={
   leave:{champlain:12.4,lock:13.25,biosphere:16.2,cartier:17.35,port:20.7,
     marcotte:24.5,centrale:31.2},
   fold:1.15,
+  // Model space placement in the narrow channel on the printed chart.
+  lockSite:{x:10.184,z:2.09,yaw:.235,scale:.68},
   gates:[10.05,10.98],lift:[9.94,10.92],ship:[10.37,12.50],hills:[4.1,8.2],
   // The first connections (from Montréal) now draw slowly through the tour
   // of the island (17 to 29 s); the rest as before, LATE later.
@@ -127,14 +129,14 @@ export function standing(kind,t,delay=0){
   const x=(t-start-delay)/duration
   // Paper look (test, ?look=paper, Dec 19): the card springs up past
   // upright (~13 %), quivers and settles, like a pop-up page.
-  const up=PAPER_LOOK?(x<=0?0:x>=1?1:1-Math.exp(-5*x)*Math.cos(2.5*Math.PI*x)):s(x)
+  // A damped crease with a smooth start and a quiet second rebound.
+  const spring=x=>1-Math.exp(-6.8*x)*(Math.cos(10*x)+.68*Math.sin(10*x))
+  const up=CRAFT_LOOK?spring(Math.max(0,Math.min(1,x)))/spring(1):PAPER_LOOK?(x<=0?0:x>=1?1:1-Math.exp(-5*x)*Math.cos(2.5*Math.PI*x)):s(x)
   return up*(back==null?1:1-s((t-back-delay*.5)/FLIGHT.fold))
 }
 
-// Test of a pop-up-book look (Dec 19): /intro?look=paper turns on a
-// tilt-shift lens, cut-edge ink lines and the springy unfold. Off by default,
-// so the version Liz sees is unchanged.
-// On the local dev server it is on by default (?look=plain turns it off);
-// the deployed site keeps the plain look unless ?look=paper.
+// The opening uses the finished look on both development and production.
+// Keep the two previous render modes available for visual comparisons.
 const lookParam=typeof location!=='undefined'?new URLSearchParams(location.search).get('look'):null
-export const PAPER_LOOK=lookParam==='paper'||(lookParam!=='plain'&&!!import.meta.env?.DEV)
+export const CRAFT_LOOK=lookParam!=='paper'&&lookParam!=='plain'
+export const PAPER_LOOK=lookParam!=='plain'

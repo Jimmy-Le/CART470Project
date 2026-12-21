@@ -1,4 +1,4 @@
-import { FLIGHT as F, standing } from './flightConfig.js'
+import { FLIGHT as F, standing, CRAFT_LOOK } from './flightConfig.js'
 import { frame, mix, clamp, ramp, xy } from './channels.js'
 
 const rad = Math.PI/180
@@ -6,6 +6,27 @@ const rad = Math.PI/180
 // Seconds the opening map has been waiting, for its slow drift.
 let idle=0
 export function setIdle(s){idle=s}
+
+// Reframe the bridge trusses and the crane on the water side of
+// the quay. Keep the same key times and the original approach/handoff.
+const craftShots={
+  11:[[9.72,.68,4.55],[10.16,.09,2.12]],
+  12.02:[[9.69,.63,3.48],[10.15,.075,2.08]],
+  15.6:[[9.12,.61,.98],[8.52,.18,-.12]],
+  16.3:[[9.09,.63,.91],[8.58,.18,-.22]],
+  17.7:[[9.05,.76,-3.79],[9.95,.085,-4.94]],
+  19.1:[[9.18,.72,-3.94],[9.96,.075,-4.96]],
+  27:[[.62,.58,-8.92],[-.36,.085,-7.53]],
+  27.8:[[.48,.52,-8.65],[-.37,.08,-7.49]]
+}
+
+// Short portrait pans toward the tower, dome, truss, gantry and basins.
+// The eye stays on the same rail. Blend the shortest angular correction.
+const portraitStops=[
+  [9.45,11.37,5.78,1.05],[11.5,10.18,2.09,.85],
+  [14.6,9.07,.5,.8],[15.9,8.48,-.16,.62],
+  [18.6,10,-5,1.6],[22.8,10.84,-17.07,1.45]
+]
 
 export function planCamera(phone){
   // Keys left out on phones (Dec 18: 11 and 20.15 replace 11.19 and 19.94;
@@ -15,7 +36,7 @@ export function planCamera(phone){
   let yaw=0
   // Unwrap bearing before interpolation. At the pole we explicitly return to north.
   const rows=keys.map(k=>{
-    const p=k.position, q=k.target
+    const [p,q]=(CRAFT_LOOK&&craftShots[k.time])||[k.position,k.target]
     const x=q[0]-p[0],z=q[2]-p[2]
     let a=Math.hypot(x,z)<.00001?0:Math.atan2(x,-z)
     while(a-yaw>Math.PI)a-=2*Math.PI
@@ -76,6 +97,14 @@ export function planCamera(phone){
     const fit=ramp(...F.fit,t), land=ramp(...F.land,t)
     const h=Math.max(46,58/aspect)*f
     const drift=0 // handheld sway removed (Dec 17); was ramp(3,6,t)*(1-ramp(20,26,t)) on desktop
+    if(CRAFT_LOOK&&aspect<1){
+      for(const [time,px,pz,span] of portraitStops){
+        const w=(1-ramp(.25,span,Math.abs(t-time)))*ramp(0,.45,1-aspect)
+        if(!w)continue
+        const delta=Math.atan2(px-x,z-pz)-az
+        az+=w*Math.atan2(Math.sin(delta),Math.cos(delta))
+      }
+    }
     const a=mix(az,0,land)+.0025*Math.sin(t*2.7)*drift
     const b=mix(pitch,Math.PI*.5,land)+.0017*Math.sin(t*3.4)*drift
     const eye=[mix(x,end.x,land),mix(y+Math.max(0,h-56)*fit,end.height*f,land),mix(z,end.z,land)]
@@ -146,7 +175,7 @@ export function schedule(atlas){
 
 // Every moving paper part is rigid. Each matrix is also used by the still renderer.
 export function pose(part,t){
-  let [x,y,z]=part.center, rx=0,ry=part.yaw||0,s=1,leaf=1
+  let [x,y,z]=part.center, rx=0,ry=part.yaw||0,s,leaf=1
   const relief=1-ramp(...F.flatten,t)
   if(part.kind==='rose'){
     if(t>6.4)return null
@@ -174,13 +203,14 @@ export function pose(part,t){
     leaf=ramp(.03,.94,open)
     y*=relief
     if(part.gate)ry+=part.gate*((1-ramp(...F.gates,t))*.32-ramp(...F.gates,t)*1.545)
-    if(part.lift)y+=.146*ramp(...F.lift,t)*relief
+    if(part.lift)y+=F.lockSite.scale*.146*ramp(...F.lift,t)*relief
     if(part.ship){
-      const slide=mix(.117,-.87,ramp(...F.ship,t))
+      const slide=F.lockSite.scale*mix(.117,-.79,ramp(...F.ship,t))
       x+=slide*Math.sin(ry);z+=slide*Math.cos(ry)
     }
   }
   if(s<.0001)return null
   const c=Math.cos(ry),u=Math.sin(ry),a=Math.cos(rx),b=Math.sin(rx)
-  return [c,0,-u,0, u*b*s,a*s,c*b*s,0, u*a*leaf,-b*leaf,c*a*leaf,0, x,y,z,1]
+  const k=part.kind==='lock'?F.lockSite.scale:1
+  return [c*k,0,-u*k,0, u*b*s*k,a*s*k,c*b*s*k,0, u*a*leaf*k,-b*leaf*k,c*a*leaf*k,0, x,y,z,1]
 }

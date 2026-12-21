@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { FLIGHT as F, standing as stands } from './flightConfig.js'
+import { wakeSheet } from './livingMap.js'
+import { FLIGHT as F, CRAFT_LOOK, standing as stands } from './flightConfig.js'
 import { ramp, xy, mix, clock, revealer } from './channels.js'
 import city from './cityscape.generated.js'
 import { bridgeSpan } from './paper.js'
@@ -125,6 +126,8 @@ export function makeMoving(scene,atlas,quality){
   const boats=[[-11.3,12.3],[-9.4,11.1],[-7.6,12.7],[-5.7,11.4],[-8.7,13.1],[-10.4,10.6],[-6.6,10.5]]
     .slice(0,lean?4:7).map(([x,z],i)=>({mesh:add(boatGeo,true),x,z,heading:.9+.25*Math.sin(i*2.3),phase:i*1.9,seen:revealer()}))
   const lakerSeen=revealer()
+  const stern=CRAFT_LOOK?wakeSheet(scene):null
+  if(CRAFT_LOOK)for(const boat of boats)boat.wake=wakeSheet(scene)
 
   return {draw(t,view){
     const relief=1-ramp(...F.flatten,t)
@@ -135,6 +138,7 @@ export function makeMoving(scene,atlas,quality){
     for(const b of boats){
       const drift=.012*wall,x=b.x+drift*Math.sin(b.heading),z=b.z-drift*Math.cos(b.heading)
       b.mesh.visible=b.seen(t<10.4,view,t,x,.04,z,.08)&&relief>.01
+      b.wake?.draw(t,x,z,-b.heading,.12,.16,.012,b.mesh.visible ? .57:0)
       if(!b.mesh.visible)continue
       b.mesh.position.set(x,.006+.0015*Math.sin(wall*1.3+b.phase),z)
       b.mesh.rotation.set(.06*Math.sin(wall*.9+b.phase),b.heading,.12+.05*Math.sin(wall*.7+b.phase))
@@ -146,6 +150,8 @@ export function makeMoving(scene,atlas,quality){
     const [lx,lz,ldx,ldz]=along(Math.min(1,Math.max(0,(t-shipFrom)/(shipTo-shipFrom))))
     const sail=lakerSeen(t>shipFrom-.6&&t<shipTo+.6,view,t,lx,.03,lz,.3)?relief:0
     ship.visible=!!bridge&&sail>.01
+    stern?.draw(t,lx,lz,Math.atan2(-ldx,-ldz),.38,.72,.276,
+      ship.visible?ramp(shipFrom,shipFrom+.35,t)*(1-ramp(shipTo,shipTo+.45,t)):0)
     if(ship.visible){
       const [x,z,dx,dz]=[lx,lz,ldx,ldz]
       ship.position.set(x,.004,z)
@@ -184,5 +190,5 @@ export function makeMoving(scene,atlas,quality){
       puff.mesh.rotation.set(puff.turn+k*1.4,puff.turn*2+k,0)
       puff.mesh.scale.set(size*1.5,size*.65,size*1.15)
     }
-  },dispose(){geometries.forEach(g=>g.dispose());material.dispose()}}
+  },dispose(){stern?.dispose();boats.forEach(b=>b.wake?.dispose());geometries.forEach(g=>g.dispose());material.dispose()}}
 }

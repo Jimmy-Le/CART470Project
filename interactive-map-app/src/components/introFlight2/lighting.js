@@ -1,16 +1,19 @@
 import * as THREE from 'three'
 import { ramp, mix, clamp, xy } from './channels.js'
-import { FLIGHT as F, PAPER_LOOK } from './flightConfig.js'
+import { FLIGHT as F, PAPER_LOOK, CRAFT_LOOK } from './flightConfig.js'
 import { NAMES } from './signs.js'
 
 export function focusDistance(t,view,atlas){
   let y=view.eye[1],focus=mix(y-.12,Math.max(2.8,y*3.5),ramp(2.75,4.81,t))
   for(const p of atlas.places){
     const [begin,dt]=F.landmarks[p.kind],a=begin+.78*dt
-    const k=ramp(a-.68,a+.06,t)*(1-ramp(a+1,a+1.72,t))
+    const k=CRAFT_LOOK?ramp(a-.92,a+.12,t)*(1-ramp(a+1.18,a+2.08,t))
+      :ramp(a-.68,a+.06,t)*(1-ramp(a+1,a+1.72,t))
     if(!k)continue
     const [px,pz]=xy(p.ll)
-    const d=view.project(px,.127,pz)[2]
+    // The crane is on the quay, offset from the port's map pin.
+    const quay=CRAFT_LOOK&&p.kind==='port'
+    const d=view.project(px+(quay ? .44:0),quay ? .20:.127,pz+(quay ? .06:0))[2]
     if(d>.14)focus=mix(focus,d,k)
   }
   return Math.max(.21,focus)
@@ -23,13 +26,23 @@ export function focusBand(t,view,atlas){
   let band=.55,half=.2
   for(const p of atlas.places){
     const [begin,dt]=F.landmarks[p.kind],a=begin+.78*dt
-    const k=ramp(a-1.4,a-.4,t)*(1-ramp(a+1.2,a+2,t))
+    const lead=CRAFT_LOOK&&p.kind==='cartier'? .56:1.4
+    const k=ramp(a-lead,a-(CRAFT_LOOK ? .15:.4),t)*(1-ramp(a+1.2,a+2,t))
     if(!k)continue
     const [px,pz]=xy(p.ll)
     const [,b,d]=view.project(px,.127,pz)
     if(d<=.14)continue
     const on=v=>Math.min(.95,Math.max(.05,v))
     let lo=on(1-b),hi=on(1-b+.08)
+    if(CRAFT_LOOK){
+      // Keep both the foot and crown sharp as the camera passes overhead.
+      const height={champlain:.45,lock:.29,biosphere:.20,cartier:.39,port:.33,marcotte:.21,centrale:.09}[p.kind]
+      const ground=.016+(atlas.heightAt?.(px,pz)??0)
+      if(height){
+        lo=Math.min(lo,on(1-view.project(px,ground,pz)[1]))
+        hi=Math.max(hi,on(1-view.project(px,ground+height,pz)[1]))
+      }
+    }
     const n=NAMES.find(n=>n.kind===p.kind)
     if(n){
       const [,nb,nd]=view.project(n.spot[0],.17,n.spot[1])
@@ -51,7 +64,7 @@ export function makeLens(renderer,quality){
     lens:{value:new THREE.Vector4()},pixel:{value:new THREE.Vector2()},sunUV:{value:new THREE.Vector3()},
     daylight:{value:0},amount:{value:1},seconds:{value:0},tilt:{value:new THREE.Vector3()},ink:{value:0}}
   const material=new THREE.ShaderMaterial({
-    uniforms:U,depthTest:false,depthWrite:false,defines:{TAPS:high?10:5,TILT_TAPS:high?18:9,SHAFTS:high?1:0,PAPER:PAPER_LOOK?1:0},
+    uniforms:U,depthTest:false,depthWrite:false,defines:{TAPS:high?10:5,TILT_TAPS:high?18:9,SHAFTS:high?1:0,CRAFT:CRAFT_LOOK?1:0,PAPER:PAPER_LOOK?1:0},
     vertexShader:'varying vec2 tc;void main(){tc=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
     varying vec2 tc;
@@ -113,7 +126,12 @@ export function makeLens(renderer,quality){
         edge*=1.-smoothstep(4.,9.,d);
         float fade=ink*(1.-smoothstep(2.,6.,tiltR));
         // A pale lip just inside the top edge (the edge facing the light).
+        #if CRAFT == 1
+        vec2 litDir=normalize(sunUV.xy-vec2(.5)+vec2(0.,.0001));
+        float above=linearDepth(tc+litDir*pixel*2.2);
+        #else
         float above=linearDepth(tc+vec2(0.,2.*pixel.y));
+        #endif
         float lip=smoothstep(.022,.06,(above-d)/max(d,.01))*(1.-edge)*(1.-smoothstep(4.,9.,d));
         rgb=mix(rgb,min(vec3(1.),rgb*1.18+.06),lip*fade*.7);
         rgb=mix(rgb,vec3(.29,.2,.14),edge*fade*.85);
@@ -156,7 +174,7 @@ export function makeLens(renderer,quality){
       renderer.setRenderTarget(target);renderer.render(world,cam);renderer.setRenderTarget(null)
       const aperture=1-ramp(...F.aperture,t)
       // Less depth-of-field blur (Dec 17, sharper picture); was 4.3 / 2.5.
-      U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7))
+      U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7)*(CRAFT_LOOK?1+1.65*ramp(5,8,t)*(1-ramp(28,31,t)):1))
       // Daylight throughout (Dec 17): the opening is the day-lit map (was a
       // blue night before dawn, ramp(1.7,5.8,t)).
       U.daylight.value=1;U.amount.value=1-ramp(...F.fxOut,t);U.seconds.value=t
@@ -228,8 +246,8 @@ export function makeLight(scene,quality){
       sky.color.set(0xc4d7e9).lerp(endWhite,plain)
       sky.groundColor.set(0xe5bc91).lerp(endWhite,plain)
       if(pw>0){
-        key.color.lerp(paperKey,pw);key.intensity=mix(key.intensity,1.85,pw)
-        sky.intensity=mix(sky.intensity,1.0,pw)
+        key.color.lerp(paperKey,pw);key.intensity=mix(key.intensity,CRAFT_LOOK?2.03:1.85,pw)
+        sky.intensity=mix(sky.intensity,CRAFT_LOOK ? .88:1.0,pw)
         sky.color.lerp(paperSky,pw);sky.groundColor.lerp(paperFloor,pw)
       }
       rim.position.set(a-u*20,4,b-v*20)
