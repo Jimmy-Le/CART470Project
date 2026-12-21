@@ -3,6 +3,8 @@ import { ramp, mix, clamp, xy } from './channels.js'
 import { FLIGHT as F, PAPER_LOOK, CRAFT_LOOK } from './flightConfig.js'
 import { NAMES } from './signs.js'
 
+// Pull between the two distinct depth planes while both are in shot.
+const bridgePull=t=>ramp(14.48,15.22,t)
 export function focusDistance(t,view,atlas){
   let y=view.eye[1],focus=mix(y-.12,Math.max(2.8,y*3.5),ramp(2.75,4.81,t))
   for(const p of atlas.places){
@@ -14,7 +16,10 @@ export function focusDistance(t,view,atlas){
     // The crane is on the quay, offset from the port's map pin.
     const quay=CRAFT_LOOK&&p.kind==='port'
     const d=view.project(px+(quay ? .44:0),quay ? .20:.127,pz+(quay ? .06:0))[2]
-    if(d>.14)focus=mix(focus,d,k)
+    let weight=k
+    if(CRAFT_LOOK&&p.kind==='biosphere')weight=Math.max(k,ramp(13.65,14.3,t)*(1-bridgePull(t)))
+    if(CRAFT_LOOK&&p.kind==='cartier')weight=bridgePull(t)*(1-ramp(15.94,16.46,t))
+    if(d>.14)focus=mix(focus,d,weight*(CRAFT_LOOK?ramp(.14,.38,d):1))
   }
   return Math.max(.21,focus)
 }
@@ -26,12 +31,14 @@ export function focusBand(t,view,atlas){
   let band=.55,half=.2
   for(const p of atlas.places){
     const [begin,dt]=F.landmarks[p.kind],a=begin+.78*dt
-    const lead=CRAFT_LOOK&&p.kind==='cartier'? .56:1.4
-    const k=ramp(a-lead,a-(CRAFT_LOOK ? .15:.4),t)*(1-ramp(a+1.2,a+2,t))
+    let k=CRAFT_LOOK&&p.kind==='cartier'
+      ?bridgePull(t)*(1-ramp(15.94,16.46,t))
+      :ramp(a-1.4,a-(CRAFT_LOOK ? .15:.4),t)*(1-ramp(a+1.2,a+2,t))
     if(!k)continue
     const [px,pz]=xy(p.ll)
     const [,b,d]=view.project(px,.127,pz)
     if(d<=.14)continue
+    if(CRAFT_LOOK)k*=ramp(.14,.37,d)
     const on=v=>Math.min(.95,Math.max(.05,v))
     let lo=on(1-b),hi=on(1-b+.08)
     if(CRAFT_LOOK){
@@ -60,7 +67,8 @@ export function makeLens(renderer,quality){
   const target=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true,samples:high?4:2})
   target.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType)
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1)
-  const U={source:{value:target.texture},depths:{value:target.depthTexture},
+  const prior=new THREE.PerspectiveCamera()
+  const U={shutter:{value:0},reproject:{value:new THREE.Matrix4()},source:{value:target.texture},depths:{value:target.depthTexture},
     lens:{value:new THREE.Vector4()},pixel:{value:new THREE.Vector2()},sunUV:{value:new THREE.Vector3()},
     daylight:{value:0},amount:{value:1},seconds:{value:0},tilt:{value:new THREE.Vector3()},ink:{value:0}}
   const material=new THREE.ShaderMaterial({
@@ -70,6 +78,8 @@ export function makeLens(renderer,quality){
     varying vec2 tc;
     uniform sampler2D source,depths;
     uniform vec4 lens;
+    uniform float shutter;
+    uniform mat4 reproject;
     uniform vec3 sunUV;
     uniform vec2 pixel;
     uniform float seconds,daylight,amount,ink;
@@ -86,12 +96,23 @@ export function makeLens(renderer,quality){
       vec3 rgb=texture2D(source,tc).rgb;
       float d=linearDepth(tc);
       float radius=lens.w*min(1.,abs(1.-lens.z/max(d,.01)));
-      if(radius>.28){
+      // Reproject the visible surface, not a flat image. Limit exposure
+      // at depth breaks and keep the extra taps off during slow holds.
+      vec2 trail=vec2(0.);
+      #if CRAFT == 1
+      if(shutter>0.){
+        vec4 prev=reproject*vec4(tc*2.-1.,texture2D(depths,tc).r*2.-1.,1.);
+        vec2 delta=(prev.xy/max(.01,prev.w)*.5+.5-tc)/pixel;
+        float speed=length(delta);
+        trail=delta/max(1.,speed)*min(speed,8.)*smoothstep(2.,9.,speed)*shutter;
+      }
+      #endif
+      if(radius>.28||length(trail)>.6){
         float sum=1.;
         for(int i=0;i<TAPS;i++){
           float n=float(i)+.5;
           vec2 off=vec2(cos(n*2.39996),sin(n*2.39996))*sqrt(n/float(TAPS));
-          vec2 p=tc+off*pixel*radius;
+          vec2 p=tc+pixel*(off*radius+trail*(n/float(TAPS)-.5));
           float w=1.-.7*step(.2*lens.z,abs(d-linearDepth(p)));
           rgb+=w*texture2D(source,p).rgb;sum+=w;
         }
@@ -124,7 +145,7 @@ export function makeLens(renderer,quality){
         // the slopes of the far ground stay clean.
         float edge=smoothstep(.022,.06,jump/max(d,.01))*step(d,near+.03*d);
         edge*=1.-smoothstep(4.,9.,d);
-        float fade=ink*(1.-smoothstep(2.,6.,tiltR));
+        float fade=ink*(1.-smoothstep(2.,6.,max(tiltR,radius)));
         // A pale lip just inside the top edge (the edge facing the light).
         #if CRAFT == 1
         vec2 litDir=normalize(sunUV.xy-vec2(.5)+vec2(0.,.0001));
@@ -136,6 +157,12 @@ export function makeLens(renderer,quality){
         rgb=mix(rgb,min(vec3(1.),rgb*1.18+.06),lip*fade*.7);
         rgb=mix(rgb,vec3(.29,.2,.14),edge*fade*.85);
       }
+      #endif
+      #if CRAFT == 1
+      // Aerial perspective only beyond the subject. Clear on the map pullback.
+      float air=smoothstep(4.2,6.5,seconds)*(1.-smoothstep(27.85,30.,seconds));
+      float farLayer=smoothstep(1.18,4.5,d/max(1.,lens.z));
+      rgb=mix(rgb,vec3(.74,.69,.58),.235*air*farLayer);
       #endif
       float ratio=pixel.y/pixel.x;
       vec2 toSun=sunUV.xy-tc;
@@ -170,11 +197,21 @@ export function makeLens(renderer,quality){
   quad.frustumCulled=false;scene.add(quad)
   return {
     resize(w,h){target.setSize(w,h);U.pixel.value.set(1/w,1/h)},
-    draw(world,cam,t,view,focus,sun,band=[.55,.2]){
+    draw(world,cam,t,view,focus,sun,band=[.55,.2],before=null){
       renderer.setRenderTarget(target);renderer.render(world,cam);renderer.setRenderTarget(null)
+      U.shutter.value=before?ramp(4,5,t)*(1-ramp(28.5,30,t)):0
+      if(before){
+        prior.position.fromArray(before.eye)
+        prior.up.fromArray(before.up)
+        prior.lookAt(...before.eye.map((v,i)=>v+before.forward[i]))
+        prior.updateMatrixWorld()
+        U.reproject.value.copy(cam.projectionMatrix).multiply(prior.matrixWorldInverse)
+          .multiply(cam.matrixWorld).multiply(cam.projectionMatrixInverse)
+      }
       const aperture=1-ramp(...F.aperture,t)
-      // Less depth-of-field blur (Dec 17, sharper picture); was 4.3 / 2.5.
-      U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7)*(CRAFT_LOOK?1+1.65*ramp(5,8,t)*(1-ramp(28,31,t)):1))
+      const rack=ramp(13.68,14.42,t)*(1-ramp(15.54,16.24,t))
+      const scale=Math.min(1,1/(1080*U.pixel.value.y))
+      U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7)*(CRAFT_LOOK?1+scale*(3.3+5.7*rack)*ramp(5,8,t)*(1-ramp(28,31,t)):1))
       // Daylight throughout (Dec 17): the opening is the day-lit map (was a
       // blue night before dawn, ramp(1.7,5.8,t)).
       U.daylight.value=1;U.amount.value=1-ramp(...F.fxOut,t);U.seconds.value=t

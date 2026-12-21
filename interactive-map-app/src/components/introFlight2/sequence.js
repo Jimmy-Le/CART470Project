@@ -25,7 +25,7 @@ const craftShots={
 const portraitStops=[
   [9.45,11.37,5.78,1.05],[11.5,10.18,2.09,.85],
   [14.6,9.07,.5,.8],[15.9,8.48,-.16,.62],
-  [18.6,10,-5,1.6],[22.8,10.84,-17.07,1.45]
+  [18.6,10,-5,1.6],[22.8,10.84,-17.07,.72]
 ]
 
 export function planCamera(phone){
@@ -75,13 +75,52 @@ export function planCamera(phone){
     }
     return row.map((v,c)=>c?mix(v,out[c]/sum,w):v)
   })
+  // Ease through each viewing position without freezing or retiming cues.
+  // The derivative at the edges is 1, so the original rail joins smoothly.
+  const holds=[[9.35,.89],[11.45,.9],[14.22,.72],[15.55,.59],[18.4,1.1],[22.65,1.05],[27.35,.97]]
+  // Filter the portrait pan on the same time grid as the rail. Release
+  // landmarks before they pass behind the camera and their bearing wraps.
+  if(CRAFT_LOOK){
+    const pan=smooth.map(([t,x,,z,az])=>{
+      let correction=0
+      for(const [at,px,pz,span] of portraitStops){
+        const w=1-ramp(.25,span,Math.abs(t-at))
+        if(!w)continue
+        const delta=Math.atan2(px-x,z-pz)-az
+        correction+=w*ramp(0,.65,Math.cos(delta))*Math.sin(delta)
+      }
+      return correction
+    })
+    const width=HZ*.19
+    smooth.forEach((row,i)=>{
+      let total=0,weight=0
+      for(let j=-34;j<=34;j++){
+        const w=Math.exp(-.5*(j/width)**2)
+        total+=(pan[i+j]??0)*w
+        weight+=w
+      }
+      row.push(total/weight)
+    })
+  }
   function path(t){
+    if(CRAFT_LOOK)for(const [at,span] of holds){
+      const u=(t-at)/span
+      if(Math.abs(u)<1)t-=.32*(t-at)*(1-u*u)**3
+    }
     const f=Math.max(0,Math.min(N-1,t*HZ)),i=Math.min(N-2,Math.floor(f)),s=f-i
     return smooth[i].map((v,c)=>mix(v,smooth[i+1][c],s))
   }
   return (t,aspect)=>{
     const end=frame(aspect)
-    let [,x,y,z,az,pitch]=path(Math.max(0,t))
+    let [,x,y,z,az,pitch,pan=0]=path(Math.max(0,t))
+    // Pass just above the east truss. It sweeps across the lower frame
+    // as focus leaves the bridge, without adding scenery to the chart.
+    if(CRAFT_LOOK){
+      const pass=ramp(15.55,16.28,t)*(1-ramp(16.28,17.26,t))
+      x-=.105*pass
+      y-=.155*pass
+      pitch+=.055*pass
+    }
     // Before t=0: the whole map from above (as at the end, but higher and
     // with no connections), drifting slowly; then a dive into the compass,
     // the height easing down geometrically, around the compass point.
@@ -96,17 +135,9 @@ export function planCamera(phone){
     const f=.5/Math.tan(fov*.5)
     const fit=ramp(...F.fit,t), land=ramp(...F.land,t)
     const h=Math.max(46,58/aspect)*f
-    const drift=0 // handheld sway removed (Dec 17); was ramp(3,6,t)*(1-ramp(20,26,t)) on desktop
-    if(CRAFT_LOOK&&aspect<1){
-      for(const [time,px,pz,span] of portraitStops){
-        const w=(1-ramp(.25,span,Math.abs(t-time)))*ramp(0,.45,1-aspect)
-        if(!w)continue
-        const delta=Math.atan2(px-x,z-pz)-az
-        az+=w*Math.atan2(Math.sin(delta),Math.cos(delta))
-      }
-    }
-    const a=mix(az,0,land)+.0025*Math.sin(t*2.7)*drift
-    const b=mix(pitch,Math.PI*.5,land)+.0017*Math.sin(t*3.4)*drift
+    az+=pan*ramp(0,.45,1-aspect)
+    const a=mix(az,0,land)
+    const b=mix(pitch,Math.PI*.5,land)
     const eye=[mix(x,end.x,land),mix(y+Math.max(0,h-56)*fit,end.height*f,land),mix(z,end.z,land)]
     const sn=Math.sin(a),cs=Math.cos(a),sp=Math.sin(b),cp=Math.cos(b)
     const right=[cs,0,sn],up=[sn*sp,cp,-cs*sp],forward=[sn*cp,-sp,-cs*cp]

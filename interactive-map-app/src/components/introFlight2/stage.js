@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { cloudLight,dust,soundField,wakeSheet } from './livingMap.js'
-import { FLIGHT as F, CRAFT_LOOK } from './flightConfig.js'
+import { FLIGHT as F, CRAFT_LOOK, paceAt } from './flightConfig.js'
 import { ramp,inverse } from './channels.js'
 import { paperModels } from './paper.js'
 import { planCamera,pose,schedule } from './sequence.js'
@@ -157,9 +157,7 @@ export function makeStage(host,source,opts){
     atlas.heightAt=terrain.heightAt
     configure(active)
   })
-  function draw(t,lang='en'){
-    if(disposed||!ground)return
-    if(host.clientWidth!==W||host.clientHeight!==H)resize()
+  function cameraView(t){
     const view=camAt(t,W/H)
     // Keep the camera clear of the (higher) relief: at least 300 m above
     // the ground under it (Dec 17).
@@ -167,6 +165,12 @@ export function makeStage(host,source,opts){
       const g=atlas.heightAt(view.eye[0],view.eye[2])*(1-ramp(...F.flatten,t))*ramp(5,8,t)
       if(view.eye[1]<g+.3)view.eye[1]=g+.3
     }
+    return view
+  }
+  function draw(t,lang='en'){
+    if(disposed||!ground)return
+    if(host.clientWidth!==W||host.clientHeight!==H)resize()
+    const view=cameraView(t)
     const [x,y,z]=view.eye,[dx,dy,dz]=view.forward
     const cam=view.ortho?ortho:camera
     if(view.ortho){
@@ -211,7 +215,12 @@ export function makeStage(host,source,opts){
         mesh.matrixWorldNeedsUpdate=true
       }
     }
-    if(lens&&t<F.duration)lens.draw(scene,cam,t,view,focus,sun,focusBand(t,view,atlas))
+    if(lens&&t<F.duration){
+      // Sample the same rail a short shutter interval earlier. This also
+      // works for seeks, and never reuses a stale frame after a replay.
+      const before=CRAFT_LOOK&&t>4&&t<30?cameraView(t-paceAt(t)/90):null
+      lens.draw(scene,cam,t,view,focus,sun,focusBand(t,view,atlas),before)
+    }
     else renderer.render(scene,cam)
     ctx.clearRect(0,0,W,H)
     if(CRAFT_LOOK&&active!=='low')dust(ctx,t,W,H,view,sun)
