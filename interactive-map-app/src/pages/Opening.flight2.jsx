@@ -99,6 +99,7 @@ export default function Opening(){
     const sound=audio.current
     if(!sound)return
     if(name==='space')sound.position(detail)
+    else if(name==='daybreak'&&CRAFT_LOOK)sound.daybreak()
     else if(name==='river')sound.network()
     else if(name==='tick')sound.play('tick')
     else if(name==='landmark'){

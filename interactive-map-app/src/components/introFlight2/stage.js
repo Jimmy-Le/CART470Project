@@ -3,7 +3,7 @@ import { cloudLight,dust,soundField,wakeSheet } from './livingMap.js'
 import { FLIGHT as F, CRAFT_LOOK, paceAt } from './flightConfig.js'
 import { ramp,inverse } from './channels.js'
 import { paperModels } from './paper.js'
-import { planCamera,pose,schedule } from './sequence.js'
+import { planCamera,pose,schedule,craneMotion } from './sequence.js'
 import { drawInk } from './hud.js'
 import { drawMorning,focusDistance,focusBand,makeLens,makeLight } from './lighting.js'
 import { cutOuts } from './air.js'
@@ -70,6 +70,11 @@ export function makeStage(host,source,opts){
         vec3 pigment=vColor.rgb;
         float brass=step(.34,pigment.r)*step(.19,pigment.g)*step(pigment.b,.215);
         vec2 radial=vPaperWorld.xz-vec2(${F.frames[0].position[0]},${F.frames[0].position[2]});
+        // Grazing light picks out the sunward teeth of the embossed rose.
+        float rake=smoothstep(.0,.2,foilSun.y)*(1.-smoothstep(.2,.53,foilSun.y));
+        float edgeLight=smoothstep(-.24,.94,dot(radial,foilSun.xz));
+        totalEmissiveRadiance+=vec3(.31,.158,.032)*rake*edgeLight*(1.-printed)
+          *(.68*brass+.32*pigment.r);
         radial/=max(.001,length(radial));
         vec3 halfLight=normalize(foilSun+normalize(cameraPosition-vPaperWorld));
         float sheen=pow(abs(dot(radial,normalize(halfLight.xz+vec2(.0001)))),12.);
@@ -99,7 +104,8 @@ export function makeStage(host,source,opts){
     // Pixel budget per quality (Dec 17: raised, the picture was soft on
     // large screens; was 2.52M / 1.7M / 0.875M and at most 1.5x).
     const cap=active==='high'?8300000:active==='medium'?3700000:1200000
-    ratio=capture?1:Math.min(window.devicePixelRatio||1,phone?1.25:active==='high'?2:1.5,Math.sqrt(cap/(W*H)))
+    // Phones skip the lens pass. Use their spare pixel budget on fine geometry.
+    ratio=capture?1:Math.min(window.devicePixelRatio||1,phone?1.6:active==='high'?2:1.5,Math.sqrt(cap/(W*H)))
     renderer.setPixelRatio(ratio);renderer.setSize(W,H,false)
     overlay.width=renderer.domElement.width;overlay.height=renderer.domElement.height
     ctx.setTransform(ratio,0,0,ratio,0,0)
@@ -219,7 +225,7 @@ export function makeStage(host,source,opts){
     const focus=view.focus,sun=light.set(t,view,focus)
     foilSun.value.copy(sun)
     if(clouds)clouds.time.value=t
-    ground.draw(t);air.draw(t,view);town.draw(t)
+    ground.draw(t,sun);air.draw(t,view);town.draw(t)
     streets?.draw(t);streetLife?.draw(t)
     traffic.draw(t,view);gulls.draw(t,view);signs.draw(t,view,lang)
     // Printed while flat; the layers draw in order, ignoring depth, until it
@@ -242,10 +248,9 @@ export function makeStage(host,source,opts){
         mesh.matrix.fromArray(m)
         if(part.hoist){
           // Move the spreader and both suspension cables in crane-local space.
-          const rise=ramp(17.65,18.12,t)*(1-ramp(18.64,19.03,t))
-          const travel=ramp(18.08,18.64,t)
+          const {travel,lift:pickup}=craneMotion(t)
           const release=part.hoist==='cargo'?0:.056*ramp(19.06,19.36,t)
-          const lift=.071*rise-.012*ramp(18.64,19.03,t)+release
+          const lift=pickup+release
           const local=hoistMatrix.makeTranslation(0,part.hoist==='cable'?0:lift,-.25*travel)
           if(part.hoist==='cable'){
             local.elements[5]=1-lift/.105
@@ -267,6 +272,10 @@ export function makeStage(host,source,opts){
     if(!lens)drawMorning(ctx,view,t,W,H)
     if(CRAFT_LOOK&&active!=='low')dust(ctx,t,W,H,view,sun)
     drawInk(ctx,view,atlas,plan,t,W,H,active==='low',lang)
+    if(spatial&&t>1.3&&t<=F.cues.river){
+      const hush=ramp(1.3,2.21,t)*(1-ramp(2.7,4.04,t))
+      return {pan:0,water:0,breeze:1-.68*hush}
+    }
     if(spatial&&t>F.cues.river&&t<F.cues.away)return spatial(view)
   }
   function dispose(){

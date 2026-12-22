@@ -30,7 +30,7 @@ const LEAVES=[0x536249,0x788060,0x66704f]
 const RISE=1.1 // seconds a house takes to stand up
 const SINK=.9 // and to fold back
 
-export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[]}={}){
+export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],backdrop=[]}={}){
   const lean=quality==='low'
   const facades=printFacades()
   // Only fold balconies and stairs on the blocks passed at close range.
@@ -109,6 +109,66 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[]}={}
 
   // Dec 19: no house, tree or church on a 3D name or just in front of it.
   const feet=nameFootprints(lean)
+  // Fold the distant blocks into the same vertex buffers as the close-ups.
+  for(const {x,z,type,start,end,seed} of backdrop){
+    site(x,z,.2,.08,start,end)
+    const tone=pick(ROOF_PAPER,seed*37)
+    if(type==='centre'){
+      // Stepped stone podiums and narrow, muted glass towers.
+      const height=.071+.15*(seed*13%1)**2
+      block(0,0,.182,.075,0,.034,cream,shade,tone,1,3)
+      const glass=pick([0x6c8083,0x9b9482,0x717a76,0xb1a590],seed*19)
+      const offset=(seed-.35)*.122
+      block(offset,0,.068,.056,.034,height,glass,0x576162,cream)
+      block(offset,0,.049,.04,height,height+.012,glass,0x535959,tone)
+      if(!lean)for(let h=.048;h<height-.003;h+=.017)
+        for(const side of [-1,1]){
+          const v=side*.0281
+          quad(P(offset-.034,h,v),P(offset+.034,h,v),P(offset+.034,h+.002,v),P(offset-.034,h+.002,v),0xd5c5a2)
+        }
+    }else if(type==='works'){
+      // Sawtooth warehouse roof and two folded cylindrical storage tanks.
+      if(seed>.21){
+        const h=.021+.017*(seed*11%1)
+        block(0,0,.18,.062,0,h,cream,shade,tone,seed>.36?4:1,1)
+        for(const u of [-.055,0,.055])
+          block(u,0,.014,.048,h,h+.002,ink,shade,blue)
+        continue
+      }
+      block(-.034,0,.119,.071,0,.029,cream,shade,tone,4,1)
+      for(let i=0;i<3;i++){
+        const u=-.093+.039*i
+        quad(P(u,.029,-.036),P(u+.039,.043,-.036),P(u+.039,.043,.036),P(u,.029,.036),blue)
+        quad(P(u+.039,.043,-.036),P(u+.039,.029,-.036),P(u+.039,.029,.036),P(u+.039,.043,.036),cream)
+      }
+      for(const v of [-.021,.021]){
+        const p=(i,y)=>P(.063+.018*Math.cos(i*Math.PI/4),y,v+.018*Math.sin(i*Math.PI/4))
+        for(let i=0;i<8;i++){
+          quad(p(i,foot),p(i+1,foot),p(i+1,.044),p(i,.044),i%2?0xc7bdab:0xd4caba)
+          tri(p(i,.044),p(i+1,.044),P(.063,.048,v),light)
+        }
+      }
+    }else{
+      const stone=type==='stone',garden=type==='garden'
+      const count=garden?3:lean?2:4
+      for(let i=0;i<count;i++){
+        const u=.19*((i+.5)/count-.5),w=.19/count-(garden?.018:.002)
+        const h=(stone?.047:garden?.019:.029)+.012*((seed*31+i*.63)%1)
+        const style=stone?(i%2?1:4):pick([0,1,2,3,4,5],seed*41+i)
+        block(u,0,w,.058,0,h,cream,shade,stone?null:tone,style,garden?1:3)
+        if(stone)for(const side of [-1,1]){
+          const v=side*.03
+          quad(P(u-w/2,h,v),P(u+w/2,h,v),P(u+w/2,h+.017,0),P(u-w/2,h+.017,0),blue)
+        }
+        if(!lean&&!garden&&i%2===0)
+          block(u-.01,.014,.006,.006,h,h+(stone?.022:.007),red,umber,cream)
+        if(!lean&&!garden&&!stone){
+          for(const side of [-1,1])for(const y of [h*.34,h*.67])
+            block(u,.031*side,w*.74,.004,y,y+.0016,ink,shade,cream)
+        }
+      }
+    }
+  }
   for(const [x,z,w,d,h,roof,phone,start,end] of houses){
     if(lean&&!phone)continue
     if(nearName(feet,x,z))continue
@@ -139,11 +199,27 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[]}={}
           quad(P(-w*.43,y-.002,back),P(w*.43,y-.002,back),
             P(w*.43,y-.00095,back),P(-w*.43,y-.00095,back),umber)
           block(0,side*(d/2+.002),w*.86,.004,y-.001,y,ink,umber,cream)
+          if(!lean&&style%3===0&&j===1){
+            block(-w*.21,lip,.006,.0016,y,y+.002,red,shade,red)
+            block(-w*.21,lip,.0066,.002,y+.002,y+.0034,0x596849,0x586340,0x879154)
+          }
           quad(P(-w*.43,y+.002,lip),P(w*.43,y+.002,lip),P(w*.43,y+.0028,lip),P(-w*.43,y+.0028,lip),ink)
           for(const u of [-.42,0,.42])quad(P(w*u,y,lip),P(w*u+.0006,y,lip),P(w*u+.0006,y+.002,lip),P(w*u,y+.002,lip),ink)
         }
-        // A folded outside stair, with a sloping iron handrail.
+        // Some plexes have a curved exterior stair and a dark iron railing.
         const landing=side*w*.29,run=-side*w*.54,rise=h/floors
+        if(!lean&&style===2&&w>.02){
+          const stair=(i,r,lift=0)=>{
+            const a=Math.PI*i/10
+            return P(.004*side+r*Math.cos(a),rise+(foot-rise)*i/10+lift,lip+side*r*Math.sin(a))
+          }
+          for(let i=0;i<10;i++){
+            quad(stair(i,.001),stair(i,.004),stair(i+1,.004),stair(i+1,.001),i%2?shade:cream)
+            quad(stair(i,.004,.003),stair(i+1,.004,.003),stair(i+1,.004,.0036),stair(i,.004,.0036),ink)
+            if(i%2===0)quad(stair(i,.004),stair(i+.26,.004),stair(i+.26,.004,.003),stair(i,.004,.003),ink)
+          }
+          continue
+        }
         const step=(i,across,extra=0)=>P(landing+run*i,rise+(foot-rise)*i+extra,lip+side*across)
         quad(step(0,0),step(0,.004),step(1,.004),step(1,0),shade)
         quad(step(0,.004,.002),step(0,.004,.003),step(1,.004,.003),step(1,.004,.002),ink)
@@ -178,10 +254,11 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[]}={}
     if(nearName(feet,x,z))continue
     site(x,z,s*.84,s*.84,start,end,true)
     const seed=x*1531+z*829
+    const maple=Math.abs(Math.floor(seed))%17===0
     // Three crossed paper cut-outs, like the trees by the Biosphère.
     for(let i=0;i<3;i++){
       const a=i*Math.PI/3+seed%1,dx=Math.cos(a)*s*.42,dz=Math.sin(a)*s*.42
-      tri([x-dx,oy+foot,z-dz],[x+dx,oy+foot,z+dz],[x,oy+s*1.35,z],pick(LEAVES,seed+i))
+      tri([x-dx,oy+foot,z-dz],[x+dx,oy+foot,z+dz],[x,oy+s*1.35,z],maple?0xa74d31:pick(LEAVES,seed+i))
     }
   }
 
@@ -279,8 +356,8 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[]}={}
   mesh.castShadow=!lean;mesh.receiveShadow=!lean
   mesh.frustumCulled=true
   scene.add(mesh)
-  const first=Math.min(...city.houses.map(h=>h[7]),...city.trees.map(t=>t[4]))
-  const last=Math.max(...city.houses.map(h=>h[8]),...city.trees.map(t=>t[5]),...city.spires.map(s=>s[4]))+SINK
+  const first=Math.min(...backdrop.map(b=>b.start),...city.houses.map(h=>h[7]),...city.trees.map(t=>t[4]))
+  const last=Math.max(...backdrop.map(b=>b.end),...city.houses.map(h=>h[8]),...city.trees.map(t=>t[5]),...city.spires.map(s=>s[4]))+SINK
 
   return {
     draw(t){

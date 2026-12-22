@@ -35,7 +35,7 @@ const ink=0x3f3125, edge=0xe9d8b0
 export const NAMES=[
   {at:4.6,spot:[-7.0,10.9],text:['Rivière des Outaouais','Ottawa River'],colour:0x6e4b2c,size:.19,leave:7.2},
   {at:4.6,spot:[-6.6,12.7],text:['Fleuve Saint-Laurent','St. Lawrence River'],colour:0x2d5257,size:.19,leave:7.2},
-  {at:6.1,spot:[-2.6,10.9],text:['Tiohtià:ke','Tiohtià:ke'],size:.26,track:.45,leave:8.4},
+  {at:6.1,meeting:true,spot:[-2.6,10.9],text:['Tiohtià:ke','Tiohtià:ke'],size:.26,track:.45,leave:8.4},
   {kind:'champlain',at:9.0,spot:[11.36,4.29],size:.13,leave:10.6,text:['Pont Samuel-De Champlain','Samuel De Champlain Bridge']},
   {kind:'lock',at:10.9,spot:[9.46,2.04],size:CRAFT_LOOK ? .094:.12,text:['Écluse de Saint-Lambert','Saint-Lambert Lock']},
   {kind:'biosphere',at:13.2,spot:[8.59,.6],size:.1,text:['La Biosphère','The Biosphere']},
@@ -52,9 +52,23 @@ export function nameFootprints(lean=false){
   const cam=planCamera(lean)
   return NAMES.map(entry=>{
     // Stack the bilingual lock label beside the channel on compact screens.
-    const n=lean&&entry.kind==='lock'
-      ?{...entry,size:.066,spot:[9.76,1.77],text:entry.text.map(t=>t.replace(/ (?!.* )/,'|'))}
-      :entry
+    let n=entry
+    if(CRAFT_LOOK&&lean&&entry.kind==='champlain')
+      n={...entry,size:.099,spot:[12.37,4.47],text:['Pont Samuel-|De Champlain','Samuel De|Champlain Bridge']}
+    else if(CRAFT_LOOK&&lean&&entry.kind==='marcotte')
+      n={...entry,size:.087,spot:[10.15,-17.95]}
+    else if(lean&&entry.kind==='lock')
+      n={...entry,size:.066,spot:CRAFT_LOOK?[10.79,2.21]:[9.76,1.77],text:entry.text.map(t=>t.replace(/ (?!.* )/,'|'))}
+    else if(CRAFT_LOOK&&lean&&entry.kind==='biosphere')
+      n={...entry,size:.074,spot:[9.6,.16]}
+    else if(CRAFT_LOOK&&lean&&entry.kind==='port')
+      n={...entry,size:.106,spot:[10.96,-6.33],text:['Port de|Montréal','Port of|Montréal']}
+    else if(CRAFT_LOOK){
+      if(entry.kind==='cartier')n={...entry,size:lean?.066:.074,spot:[8.695,.242]}
+      if(entry.kind==='port')n={...entry,size:.115,spot:[9.77,-6.22]}
+      if(entry.kind==='marcotte')n={...entry,size:.092,spot:[9.74,-16.37]}
+      if(entry.kind==='lock')n={...entry,size:.084,spot:[9.56,2.02]}
+    }
     const size=n.size??(lean?.13:.12),[sx,sz]=n.spot,eye=cam(n.at,16/9).eye
     const half=Math.max(...n.text.flatMap(t=>t.split('|')).map(l=>[...l].reduce((w,c)=>w+advanceOf(c,size),0)+size*(n.track??0)*([...l].length-1)))/2
     const lines=n.text[0].split('|').length
@@ -67,7 +81,7 @@ export function nearName(feet,x,z){
     const dx=x-f.sx,dz=z-f.sz,c=Math.cos(f.yaw),s=Math.sin(f.yaw)
     const along=dx*c-dz*s,across=dx*s+dz*c
     // Standing: the name and a strip in front of it; lying: the name itself.
-    const [near,far]=f.flat?[.08,-f.deep-.08]:[.45,-.08]
+    const [near,far]=f.flat?[.08,-f.deep-.08]:[.45,CRAFT_LOOK&&f.n.kind==='port'?-.71:-.08]
     if(Math.abs(along)<f.half+.07&&across>far&&across<near)return true
   }
   return false
@@ -87,7 +101,7 @@ export function makeSigns(scene,atlas,quality){
       const {start,count}=geo.groups[0]
       for(let i=start;i<start+count;i++){
         if(attr.getZ(i)<=0)continue // back face duplicates the same shape
-        const offset=attr.getY(i)+size*.31
+        const offset=attr.getY(i)+size*.215
         const x=mesh.position.x+attr.getX(i)-offset*.43
         const z=(river?.67:-.57)*offset
         const y=H(sx+x*c+z*s,sz-x*s+z*c)-base+.003
@@ -114,7 +128,8 @@ export function makeSigns(scene,atlas,quality){
   const letter=(ch,size)=>{
     const key=ch+'@'+size
     if(!cache[key]){
-      const geo=new TextGeometry(ch,{font,size,depth:size*.14,curveSegments:1,bevelEnabled:false})
+      const geo=new TextGeometry(ch,{font,size,depth:size*.14,curveSegments:lean?1:2,bevelEnabled:false})
+      geo.computeBoundingBox()
       disposables.push(geo);cache[key]=geo
     }
     return cache[key]
@@ -187,7 +202,7 @@ export function makeSigns(scene,atlas,quality){
       }
       // Raised by the descenders (J, q, g, p go below the line) and a
       // margin, so no letter dips into the ground.
-      const lift=.02+size*.3+(n.lift??0)
+      const lift=(CRAFT_LOOK?size*.215:.02+size*.3)+(n.lift??0)
       // The bottom line stands on the ground under each letter; a top line
       // sits above the bottom line's highest letter.
       const bottom=lines.at(-1)
@@ -208,10 +223,37 @@ export function makeSigns(scene,atlas,quality){
         group.add(L.mesh);parts.push(L.mesh)
       }
       group.visible=false;root.add(group)
-      return {group,parts,shadow}
+      if(!CRAFT_LOOK)return {group,parts,shadow}
+      // All letters pivot about the paper at their own local ground height.
+      // Small folded feet sit inside the type, never across the whole word.
+      const tabs=[],hinges=[]
+      for(const [i,m] of parts.entries()){
+        const bottomLine=i<bottom.letters.length
+        const baseY=bottomLine?m.position.y-lift:top
+        const arm=m.position.y-baseY
+        hinges.push({m,baseY,arm,order:i/Math.max(1,parts.length-1)})
+        if(!bottomLine)continue
+        const {min,max}=m.geometry.boundingBox
+        const x=m.position.x+(min.x+max.x)/2
+        const w=Math.min(.034*size,(max.x-min.x)*.18)
+        const h=baseY+Math.max(.03*size,lift+min.y+.035*size)
+        tabs.push(x-w,baseY,-size*.14,x+w,baseY,-size*.14,x,h,0)
+      }
+      const tabGeo=new THREE.BufferGeometry()
+      tabGeo.setAttribute('position',new THREE.Float32BufferAttribute(tabs,3))
+      tabGeo.computeVertexNormals()
+      const tabMat=new THREE.MeshLambertMaterial({color:0xc5a876,side:THREE.DoubleSide})
+      const feet=new THREE.Mesh(tabGeo,tabMat)
+      disposables.push(tabGeo,tabMat)
+      group.add(feet)
+      return {group,parts,shadow,hinges,feet}
     })
     root.visible=false;scene.add(root)
-    words.push({root,langs,kind:n.kind,leave:n.leave??F.leave[n.kind]??99})
+    const meeting=n.meeting
+    const start=n.kind?F.landmarks[n.kind][0]-.52:-5
+    const open=meeting?4.86:n.kind==='cartier'?14.64:start
+    const leave=({champlain:9.32,lock:11.97,biosphere:14.37,cartier:15.82})[n.kind]??n.leave??F.leave[n.kind]??99
+    words.push({root,langs,kind:n.kind,leave,open,meeting,size})
   }
 
   return {
@@ -219,6 +261,33 @@ export function makeSigns(scene,atlas,quality){
       const l=lang==='fr'?0:1
       const relief=1-ramp(...F.flatten,t)
       for(const w of words){
+        const layout=w.langs[l]
+        if(layout.hinges){
+          const dt=t-w.open,off=t-w.leave
+          const duration=w.meeting?.79:w.kind==='cartier'?.39:.64
+          const stagger=w.meeting?.43:.14
+          const passing=w.kind==='biosphere'||w.kind==='champlain'||w.kind==='cartier'
+          const close=passing?.42:.72
+          const hold=passing?.08:.54
+          const print=ramp(0,.18,dt)*(1-ramp(close+hold,close+hold+(passing?.18:.34),off))
+          w.root.visible=dt>=0&&print>.001&&relief>.01
+          if(!w.root.visible)continue
+          w.langs.forEach((g,i)=>{g.group.visible=i===l})
+          const {hinges,feet,shadow}=layout
+          const up=ramp(0,duration,dt)*(1-ramp(0,close,off))
+          feet.visible=up>.92
+          shadow.material.opacity=.34*ramp(.05,.69,up)
+          for(const {m,baseY,arm,order} of hinges){
+            const k=ramp(0,duration,dt-order*stagger)*(1-ramp(0,close,off-order*.08))
+            const angle=(k-1)*Math.PI*.5
+            const thickness=.015+.985*k
+            m.rotation.x=angle
+            m.scale.set(1,print,thickness*print)
+            m.position.y=baseY+.002+arm*Math.cos(angle)
+            m.position.z=arm*Math.sin(angle)*print-w.size*.07*thickness
+          }
+          continue
+        }
         // A landmark's name unfolds out of the chart just before its
         // landmark does (name first, then the place), and folds back with
         // it. The river names and Tiohtià:ke stand from the start. All
@@ -227,8 +296,7 @@ export function makeSigns(scene,atlas,quality){
         w.root.visible=k>.01
         if(!w.root.visible)continue
         w.langs.forEach((g,i)=>{g.group.visible=i===l})
-        const {parts,shadow}=w.langs[l]
-        if(shadow)shadow.material.opacity=.34*ramp(0,.38,k)
+        const {parts}=layout
         for(const m of parts)m.scale.set(1,k,k)
       }
     },

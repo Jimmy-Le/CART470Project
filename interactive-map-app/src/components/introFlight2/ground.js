@@ -81,7 +81,7 @@ const surface=`
   float landA=smoothstep(-aw,aw,sd);
   float water=(1.-landA)*insideW;
   // The main map's style, drawn from vector data (Dec 17): grey-beige
-  // mainland with stippled woods and hatched shores, cream islands outlined
+  // warm mainland stock, cream islands outlined
   // in ink, mottled teal water, and paper blotches and grain over all of it.
   // Nothing is a picture, so close views stay sharp.
   float fwd=max(fwidth(sd),1e-4);
@@ -94,25 +94,10 @@ const surface=`
   vec3 waterCol=mix(vec3(.33,.47,.53),vec3(.41,.535,.565),smoothstep(0.,3.5,-sd));
   waterCol*=1.+.32*mott;
   vec3 base=mix(waterCol,mix(mainland,cream,islA),landA);
-  // Hatched mainland shores: short strokes across the coast.
+  // Shore gradient for the edge of the cut paper.
   vec2 e=vec2(.04,0.);
   vec2 gr=vec2(sdAt(chartXZ+e.xy)-sdAt(chartXZ-e.xy),sdAt(chartXZ+e.yx)-sdAt(chartXZ-e.yx));
-  vec2 tg=normalize(vec2(-gr.y,gr.x)+1e-5);
-  float hu=dot(chartXZ,tg)/.055;
-  float hw=max(.12,px/.055*.6);
-  float reach=.35+.9*h21(vec2(floor(hu),3.));
-  float hatch=(1.-smoothstep(hw-px/.055*.5,hw+px/.055*.5,abs(fract(hu)-.5)))*(.12/hw);
-  hatch*=step(.02,sd)*(1.-smoothstep(reach*.7,reach,sd))*(1.-islA)*(1.-smoothstep(.012,.03,px));
-  // Stippled woods in patches on the mainland.
-  float woods=smoothstep(.6,.72,.6*vn(chartXZ*.5+vec2(11.,4.))+.4*vn(chartXZ*1.37+vec2(2.,9.)))*smoothstep(.5,1.5,sd)*(1.-islA);
-  vec2 cq=chartXZ/.07,ci=floor(cq);
-  vec2 jit=vec2(h21(ci),h21(ci+7.))-.5;
-  float dr=length(fract(cq)-.5-jit*.5);
-  float dw=max(.16,px/.07*.7);
-  float dotV=(1.-smoothstep(dw-px/.07*.5,dw+px/.07*.5,dr))*(.16/dw)*step(h21(ci+3.),.55);
   float fine=1.-smoothstep(.01,.03,px);
-  base*=1.-.42*clamp(hatch,0.,1.)-woods*.4*dotV*fine;
-  // (No grey wash for the woods from afar: it read as blotches, Dec 17.)
   // Ink: a strong outline round the islands, a fainter one on the mainland.
   float iw=max(.07,fwi*.65);
   float inkI=(1.-smoothstep(iw-fwi*.5,iw+fwi*.5,abs(si-.03)))*max(.8,min(1.,.07/iw*1.4));
@@ -125,14 +110,7 @@ const surface=`
   vec2 grainDir=mix(vec2(.96,.28),mix(vec2(.76,-.65),vec2(.26,.966),islA),landA);
   vec2 sheet=vec2(dot(chartXZ,grainDir),dot(chartXZ,vec2(-grainDir.y,grainDir.x)));
   float fib=sin(sheet.x*190.+sin(sheet.y*23.)*3.)*sin(sheet.y*61.+sheet.x*7.);
-  // Keep engraved lines registered to the hills as the relief settles.
-  float hill=texture2D(terrainMap,wideUV).r*tScale;
-  float burin=dot(chartXZ,vec2(3.1,4.5))+hill*2.6;
-  float bw=max(.025,fwidth(burin)*.55);
-  float etch=1.-smoothstep(.0,.095+bw,abs(fract(burin)-.5));
-  base*=1.-.235*etch*smoothstep(.17,.62,hill)*smoothstep(.4,1.6,sd)
-            *(1.-smoothstep(.11,.32,bw));
-  base*=1.+.018*fib*(1.-smoothstep(.004,.03,px));
+  base*=1.+.012*fib*(1.-smoothstep(.004,.03,px));
   ${CRAFT_LOOK?impressions:''}
   float landAlpha=landA;
   if(level>.5&&landAlpha<.004)discard;
@@ -168,15 +146,25 @@ const surface=`
   // Drifting cloud shadows: softer, and gone before the camera climbs, where
   // they read as diagonal stripes from high up (Dec 17; was .092, until 18-29 s).
   ${CRAFT_LOOK?'':'base*=1.-.05*smoothstep(.28,1.49,fronts)*fx*(1.-smoothstep(12.,17.,clockTime));'}
-  float line=sin(p.y*252.+sin(p.x*29.1)*2.5+sin(p.x*63.));
   float tooth=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-  base*=1.+fx*(.035*(tooth-.5)+.014*landA*line*(1.-smoothstep(.002,.018,fwidth(p.y))));
+  base*=1.+fx*.035*(tooth-.5);
   base*=1.-${CRAFT_LOOK?'vec3(.76,1.03,1.32)*':''}contact*texture2D(contactMap,paperUV).r*inside;
   float fold=length(p-rose)-roll;
   base=mix(base,vec3(.36,.302,.224),smoothstep(-.06,.19,fold));
   base+=vec3(.19,.157,.09)*exp(-abs(fold)*11.);
   // (No contour lines: the relief shows by its light and shade alone, Dec 17.)
 
+  // A break in the clouds, oriented with the compass shadows.
+  ${CRAFT_LOOK?`
+  if(clockTime<4.5 && openingSun.y>0.){
+    float rake=smoothstep(0.,.2,openingSun.y)*(1.-smoothstep(.2,.53,openingSun.y))
+              *(1.-smoothstep(2.95,4.5,clockTime));
+    vec2 field=(chartXZ-rose)/max(2.,cameraPosition.y);
+    float facing=dot(field,openingSun.xz);
+    float breakLight=smoothstep(-.37,.55,facing+.065*mott);
+    base*=mix(vec3(1.),mix(vec3(.72,.81,.92),vec3(1.24,1.12,.98),breakLight),rake);
+    totalEmissiveRadiance+=vec3(.155,.078,.014)*rake*breakLight;
+  }`:''}
   diffuseColor.rgb=base;
   if(level>.5)diffuseColor.a=landAlpha;
 `
@@ -211,8 +199,8 @@ function sheet(level,uniforms,hole=0){
     s.fragmentShader=`
       varying vec2 chartXZ;
       varying float vRelief;
-      uniform sampler2D wet,chart,contactMap,wetWide,chartWide,terrainMap;
-      uniform float tScale;
+      uniform sampler2D wet,chart,contactMap,wetWide,chartWide;
+      uniform vec3 openingSun;
       uniform vec2 rose;
       uniform vec4 frame,wideFrame;
       uniform float elevation,clockTime,level,roll,fx,contact,hole;
@@ -246,7 +234,7 @@ function streetSampler(roll,terrain,image,bounds){
   const canvas=document.createElement('canvas')
   const left=Math.floor(px(-3)),top=Math.floor(pz(-21))
   canvas.width=Math.ceil(px(15))-left+2
-  canvas.height=Math.ceil(pz(2))-top+2
+  canvas.height=Math.ceil(pz(4))-top+2
   const ctx=canvas.getContext('2d')
   ctx.drawImage(image,-left,-top)
   const data=ctx.getImageData(0,0,canvas.width,canvas.height).data
@@ -287,6 +275,7 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
   const U={chart:{value:chart},heightMask:{value:mask},wet:{value:mask},contactMap:{value:stamps},
     frame:{value:new THREE.Vector4(b.x,b.z,b.width,b.height)},
     wideFrame:{value:new THREE.Vector4(wf.x,wf.z,wf.width,wf.height)},chartWide:{value:wide},wetWide:{value:maskWide},rose:{value:new THREE.Vector2(x,z)},
+    openingSun:{value:new THREE.Vector3()},
     elevation:{value:.014},clockTime:{value:0},roll:{value:1},fx:{value:1},contact:{value:0},
     terrainMap:{value:terrain.texture},tScale:{value:terrain.scale},relief:{value:1},roseFlat:{value:1},tShade:{value:terrain.shade},texel:{value:new THREE.Vector2(...terrain.texel)}}
   // The far paper, in a grid so the relief continues beyond the fine sheet
@@ -306,7 +295,8 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
   return {
     streetSampler:()=>streetSampler(roll,terrain,mask.image,b),
     swap(tex){U.wet.value=tex},
-    draw(t){
+    draw(t,sun){
+      U.openingSun.value.copy(sun)
       U.clockTime.value=t;U.fx.value=1-ramp(...F.fxOut,t)
       // The map lies open throughout (Dec 17; it was rolled round the rose
       // and unrolled from 2.4 to 8 s).

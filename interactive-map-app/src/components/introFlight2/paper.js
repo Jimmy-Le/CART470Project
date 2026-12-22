@@ -314,6 +314,12 @@ export function paperModels(atlas,phone=false){
       // Quay apron, long along the shore, and its edge.
       box(0,0,-.2,1.62,.006,.5,0xcdbd9c,shade,0xd9cbaa)
       box(0,0,.06,1.62,.012,.03,shade,umber,cream)
+      if(CRAFT_LOOK){
+        // Two printed rails in the service lane between container stacks.
+        if(!phone)for(let i=-48;i<=48;i++)
+          box(i*.016,.0061,-.292,.003,.0008,.027,umber,shade,umber)
+        for(const z of [-.299,-.285])box(0,.007,z,1.58,.0014,.003,steelInk,ink,light)
+      }
       const columns=phone?8:13,rows=phone?[-.13,-.18,-.23,-.33,-.38]:[-.12,-.165,-.21,-.255,-.33,-.375,-.42]
       for(let c=0;c<columns;c++){
         start(.018*c,yaw)

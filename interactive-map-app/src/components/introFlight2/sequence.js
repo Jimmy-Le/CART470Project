@@ -1,7 +1,17 @@
 import { FLIGHT as F, standing, CRAFT_LOOK } from './flightConfig.js'
 import { frame, mix, clamp, ramp, xy, solarTurn } from './channels.js'
+import { makeInertia } from './cameraInertia.js'
+import { shotLens } from './shotLens.js'
 
 const rad = Math.PI/180
+
+// One cable motion drives both the spreader and the camera's pan.
+export function craneMotion(t){
+  const travel=ramp(18.08,18.64,t)
+  const lower=ramp(18.64,19.03,t)
+  const lift=.071*ramp(17.65,18.12,t)*(1-lower)-.012*lower
+  return {travel,lift}
+}
 
 // Seconds the opening map has been waiting, for its slow drift.
 let idle=0
@@ -28,7 +38,15 @@ const portraitStops=[
   [18.6,10,-5,1.6],[22.8,10.84,-17.07,.72]
 ]
 
-export function planCamera(phone){
+// The stage, type layout and street generator all sample the same two rails.
+// Only the precomputed curves are shared. Each call still returns a fresh view.
+const rails=new Map()
+export function planCamera(phone=false){
+  if(!rails.has(phone))rails.set(phone,buildRail(phone))
+  return rails.get(phone)
+}
+
+function buildRail(phone){
   // Keys left out on phones (Dec 18: 11 and 20.15 replace 11.19 and 19.94;
   // Dec 19: the stops keep both their keys on phones too, so phones get the
   // same slow pauses).
@@ -77,7 +95,10 @@ export function planCamera(phone){
   })
   // Ease through each viewing position without freezing or retiming cues.
   // The derivative at the edges is 1, so the original rail joins smoothly.
-  const holds=[[9.35,.89],[11.45,.9],[14.22,.72],[15.55,.59],[18.4,1.1],[22.65,1.05],[27.35,.97]]
+  // Most of the change in speed comes from the playback clock. Leave a
+  // little drift in the tracking shots and reserve a true hold for the dam.
+  const holds=[[9.18,.86,.16],[11.4,.9,.29],[14.22,.83,.19],[15.6,.78,.25],
+    [22.65,1.12,.24],[27.38,1.14,.85]]
   // Filter the portrait pan on the same time grid as the rail. Release
   // landmarks before they pass behind the camera and their bearing wraps.
   if(CRAFT_LOOK){
@@ -91,10 +112,14 @@ export function planCamera(phone){
       }
       return correction
     })
-    const width=HZ*.19
     smooth.forEach((row,i)=>{
+      // Ease the compact framing through both bridge exits and the quay.
+      const transition=ramp(8.3,9.4,row[0])*(1-ramp(10.75,11.75,row[0]))
+        +ramp(14.93,15.92,row[0])*(1-ramp(16.88,17.8,row[0]))
+        +ramp(18.44,19.22,row[0])*(1-ramp(19.96,20.74,row[0]))
+      const width=HZ*(.19+.19*transition),radius=Math.ceil(3*width)
       let total=0,weight=0
-      for(let j=-34;j<=34;j++){
+      for(let j=-radius;j<=radius;j++){
         const w=Math.exp(-.5*(j/width)**2)
         total+=(pan[i+j]??0)*w
         weight+=w
@@ -103,42 +128,107 @@ export function planCamera(phone){
     })
   }
   function path(t){
-    if(CRAFT_LOOK)for(const [at,span] of holds){
+    if(CRAFT_LOOK)for(const [at,span,depth] of holds){
       const u=(t-at)/span
-      if(Math.abs(u)<1)t-=.43*(t-at)*(1-u*u)**3
+      if(Math.abs(u)<1)t-=depth*(t-at)*(1-u*u)**3
     }
     const f=Math.max(0,Math.min(N-1,t*HZ)),i=Math.min(N-2,Math.floor(f)),s=f-i
     return smooth[i].map((v,c)=>mix(v,smooth[i+1][c],s))
   }
-  return (t,aspect)=>{
-    const end=frame(aspect)
-    let [,x,y,z,az,pitch,pan=0]=path(Math.max(0,t))
-    // Pass just above the east truss. It sweeps across the lower frame
-    // as focus leaves the bridge, without adding scenery to the chart.
+  function track(t,aspect){
+    // The camera nearly parks while the hoist crosses. The load itself
+    // always follows flight time, independent of camera motion.
+    const quay=CRAFT_LOOK?ramp(16.86,18.08,t)*(1-ramp(18.7,19.92,t)):0
+    const railTime=mix(t,18.43,.88*quay)
+    let [,x,y,z,az,pitch,pan=0]=path(Math.max(0,railTime))
     if(CRAFT_LOOK){
+      const compact=1-ramp(.48,1.25,aspect)
+      const windowAt=(a,b,c,d)=>ramp(a,b,t)*(1-ramp(c,d,t))
+      // Approach along the deck, letting the cable fan pass on the right.
+      const approach=windowAt(8.12,9.96,10.08,11.55)
+      const tower=windowAt(9.05,10.21,10.27,11.42)
+      x+=tower*(.99-.16*compact)
+      z-=.24*approach
+      y-=.108*approach
+      az+=.077*approach-(.16-.08*compact)*tower
+      pitch-=.046*approach
+      // Settle lower beside the lock and follow the bow as it leaves.
+      const lock=windowAt(10.38,11.25,11.94,12.92)
+      const ship=ramp(...F.ship,t)
+      y-=.128*lock
+      pitch-=lock*(.047+.035*ship)
+      az+=lock*(.022-.058*ship)
+      az-=(.178-.095*compact)*windowAt(10.18,10.96,11.05,11.64)
+      // Rotate the eye and its bearing through the same arc about the dome.
+      const orbit=windowAt(12.22,13.17,14.38,15.46)
+      const angle=orbit*(ramp(13.05,14.53,t)-.5)*(.409-.14*compact)
+      const dx=x-9.1052,dz=z-.4981
+      x+=dx*(Math.cos(angle)-1)+dz*Math.sin(angle)
+      z+=dz*(Math.cos(angle)-1)-dx*Math.sin(angle)
+      az-=angle
+      // Keep a safe gap above the east truss, then skim the waterfront.
       const pass=ramp(15.55,16.28,t)*(1-ramp(16.28,17.26,t))
-      x-=.105*pass
-      y-=.155*pass
-      pitch+=.055*pass
+      x-=.142*pass
+      y-=.17*pass
+      pitch+=.094*pass
       // Skim the existing waterfront row on the approach to the crane.
       const street=ramp(16.34,16.99,t)*(1-ramp(17.01,17.76,t))
       x-=.072*street
       y-=.083*street
+      const {travel,lift}=craneMotion(t)
+      // Look downriver before the dolly picks up speed again.
+      if(t>18.69&&quay>0){
+        const lead=ramp(18.69,19.45,t)
+        const next=path(t)
+        az=mix(az,next[4],lead)
+        pitch=mix(pitch,next[5],lead)
+        pan=mix(pan,next[6],lead)
+      }
+      const slide=(.52-.09*compact)*windowAt(16.85,18.04,18.93,20.66)
+      x+=.891*slide
+      z+=.454*slide
+      az-=Math.atan2(slide,1.45)
+      pitch+=.028*slide
+      az+=quay*(.092-.101*travel)*(1-.3*compact)
+      pitch+=quay*(.014-.54*lift+.021*travel)
+      // A lateral move separates the high paper plume from the tank roofs.
+      const plant=windowAt(21.26,22.06,23.18,24.03)
+      const drift=plant*(ramp(21.93,23.37,t)-.5)
+      x+=.16*drift
+      z-=.45*drift
+      az-=.17*drift
+      y-=.115*plant
+      pitch-=.055*plant
+      // Hold the dam level through the last gate, then release the climb.
+      const settle=windowAt(26.32,27.15,27.76,28.79)
+      y=mix(y,.638-.046*ramp(26.8,27.75,t),settle*.93)
+      pitch=mix(pitch,.288,settle*.86)
     }
+    return [t,x,y,z,az,pitch,pan]
+  }
+  const inertia=CRAFT_LOOK?makeInertia(t=>track(t,phone?.46:16/9),phone):null
+  return (t,aspect)=>{
+    const end=frame(aspect)
+    let [,x,y,z,az,pitch,pan]=track(t,aspect)
+    const {yaw,pitch:nod,bank}=inertia?.(t,aspect)??{yaw:0,pitch:0,bank:0}
+    az+=yaw
+    pitch+=nod
+    const lens=CRAFT_LOOK?shotLens(t,aspect,phone):{fov:F.fov*rad,shift:0}
+    const wide=Math.min(2,Math.max(1,1/aspect))
+    const baseF=.5/(Math.tan(F.fov*rad/2)*wide)
     // Before t=0: the whole map from above (as at the end, but higher and
     // with no connections), drifting slowly; then a dive into the compass,
     // the height easing down geometrically, around the compass point.
     if(t<0){
-      const wide=Math.max(1,1/aspect),fov0=2*Math.atan(Math.tan(F.fov*rad/2)*Math.min(wide,2)),f0=.5/Math.tan(fov0*.5)
-      const top=end.height*f0*1.08,ox=end.x+.9*Math.sin(idle*.11),oz=end.z+.6*Math.sin(idle*.083+1)
+      const top=end.height*baseF*1.08,ox=end.x+.9*Math.sin(idle*.11),oz=end.z+.6*Math.sin(idle*.083+1)
       const s=clamp(1+t/F.prelude),e=s*s*s*(s*(6*s-15)+10)
       const h=Math.exp(mix(Math.log(top),Math.log(y),e)),k=(h-y)/(top-y)
       x=x+(ox-x)*k;z=z+(oz-z)*k;y=h
     }
-    const wide=Math.max(1,1/aspect), fov=2*Math.atan(Math.tan(F.fov*rad/2)*Math.min(wide,2))
+    const fov=2*Math.atan(Math.tan(lens.fov/2)*wide)
     const f=.5/Math.tan(fov*.5)
     const fit=ramp(...F.fit,t), land=ramp(...F.land,t)
-    const h=Math.max(46,58/aspect)*f
+    const h=Math.max(46,58/aspect)*baseF
     az+=pan*ramp(0,.45,1-aspect)
     const a=mix(az,0,land)
     const b=mix(pitch,Math.PI*.5,land)
@@ -146,12 +236,10 @@ export function planCamera(phone){
     const sn=Math.sin(a),cs=Math.cos(a),sp=Math.sin(b),cp=Math.cos(b)
     // Bank into the signed turn. Apply the same basis to the camera,
     // overlay projection and nearby paper birds.
-    const travel=CRAFT_LOOK?ramp(5.3,7.4,t)*(1-ramp(26.2,28,t)):0
-    const turn=travel?path(t+.32)[4]-path(t-.32)[4]:0
-    const bank=travel*rad*1.15*Math.tanh(turn*2.3)*(phone?.6:1)
     const cb=Math.cos(bank),sb=Math.sin(bank)
     const right=[cs*cb-sn*sp*sb,-cp*sb,sn*cb+cs*sp*sb]
     const up=[sn*sp*cb+cs*sb,cp*cb,-cs*sp*cb+sn*sb],forward=[sn*cp,-sp,-cs*cp]
+    for(let i=0;i<3;i++)eye[i]-=forward[i]*lens.shift
     const view={eye,right,up,forward,f,fov,aspect,ortho:t>=F.end,end,project(x,y,z){
       const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],depth=dx*forward[0]+dy*forward[1]+dz*forward[2]
       return [.5+(dx*right[0]+dy*right[1]+dz*right[2])*view.f/(depth*aspect),.5-(dx*up[0]+dy*up[1]+dz*up[2])*view.f/depth,depth]
@@ -223,7 +311,9 @@ export function pose(part,t){
   if(part.kind==='rose'){
     if(t>6.4)return null
     const tick=v=>Math.floor(v)+ramp(.04,.68,v%1)+.095*Math.sin(Math.PI*ramp(.59,.98,v%1))
-    ry+=part.rate*tick(Math.min(t,3)*3)
+    // Before the first click only the needle moves. Negative steps would
+    // jump the engraved dial a full tooth at each integer during the dive.
+    ry+=part.rate*tick(Math.max(0,Math.min(t,3))*3)
     if(part.needle&&CRAFT_LOOK)ry-=solarTurn(t)
     if(part.needle)ry+=.75*Math.exp(-6*Math.max(0,t-2.52))*Math.sin(19*Math.max(0,t-2.52))
     // From the printed rose on the chart (flat, sepia) it grows its height and

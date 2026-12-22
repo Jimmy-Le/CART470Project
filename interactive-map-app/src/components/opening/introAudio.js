@@ -355,8 +355,8 @@ export function createIntroAudio(config) {
             phase = 'zoom';
             ensureLoop('wind', config.windFadeInMs);
         },
-        position({ pan, water }) {
-            if (!context || phase !== 'network' || disposed) return;
+        position({ pan, water, breeze = 1 }) {
+            if (!context || !['zoom', 'network'].includes(phase) || disposed) return;
             const now = context.currentTime;
             for (const track of tracks.values()) {
                 const space = track.space;
@@ -364,8 +364,24 @@ export function createIntroAudio(config) {
                 track.lastSpace = now;
                 const river = track.name === 'river';
                 space.pan.pan.setTargetAtTime(river ? pan : -.32 * pan, now, .15);
-                space.level.gain.setTargetAtTime(river ? .74 + .26 * water : 1 - .2 * water, now, .22);
+                space.level.gain.setTargetAtTime(river ? .74 + .26 * water : breeze * (1 - .2 * water), now, .22);
                 space.filter.frequency.setTargetAtTime(river ? 3600 + 10500 * water : 14000 - 6000 * water, now, .24);
+            }
+        },
+        daybreak() {
+            if (disposed || context?.state !== 'running' || phase !== 'zoom') return;
+            // One quiet open fifth, cresting as the sun clears the cloud.
+            const now = context.currentTime;
+            for (const [hz, level, delay] of [[146.83, .012, 0], [220, .009, .46], [293.66, .006, .92]]) {
+                const note = context.createOscillator(), gain = context.createGain();
+                note.frequency.value = hz;
+                note.connect(gain).connect(context.destination);
+                gain.gain.setValueAtTime(0, now + delay);
+                gain.gain.linearRampToValueAtTime(level, now + 4.2);
+                gain.gain.exponentialRampToValueAtTime(.00001, now + 7.4);
+                rememberVoice(note, gain, 'daybreak', now + delay, now + 7.5);
+                note.start(now + delay);
+                note.stop(now + 7.5);
             }
         },
         network() {

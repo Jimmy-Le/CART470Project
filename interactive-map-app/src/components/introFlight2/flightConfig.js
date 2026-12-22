@@ -88,19 +88,30 @@ export const FLIGHT={
   fxOut:[33.8,39.55],inkOut:[39.55,41.15],contactOut:[30.25,33.55],noon:[25.5,40.5],
   clouds:[26,27.5],aperture:[26.4,30.5],hillNames:[30.5,33.5],
   // away (Dec 18): the camera climbs away from the river; the sounds fade.
-  cues:{rotor:.22,river:4.08,away:28.3,arrive:41},
+  cues:{rotor:.22,daybreak:3.02,river:4.08,away:28.3,arrive:41},
   bridges:{champlain:[-73.504,45.468],cartier:[-73.5411,45.5214]},
   budget:{high:18.7,medium:27,probeMs:890},
-  // Pace (Dec 19, Liz: "slow it down"): flight seconds per real second, by
-  // flight time, eased between the keys. All the times above are in flight
-  // seconds; only the clock that drives them changes. 1 = the Dec 18 speed.
-  // Late on Dec 19 (Tianshun): slower at each name, to read it (0.5), and
-  // a little quicker between (0.78); a first try at 0.4 / 0.95 swung too
-  // much. The generating station is slowest (0.4, about 4 s). About 76 s in
-  // all, on desktops and phones alike.
-  // (Biosphère and bridge stops moved earlier, 12.6-13.8 and 15-15.9, with
-  // their names, Dec 19.)
-  pace:[[-5.5,0.62],[-3.4,0.55],[0,0.59],[2.45,0.64],[3.6,0.78],[3.7,0.78],[4.2,0.5],[6.4,0.5],[6.9,0.78],[7.9,0.78],[8.4,0.5],[9.6,0.5],[10.1,0.78],[10.4,0.5],[11.4,0.5],[11.9,0.78],[12.1,0.78],[12.6,0.5],[13.8,0.5],[14.3,0.78],[14.5,0.78],[15,0.5],[15.9,0.5],[16.4,0.78],[17.2,0.78],[17.7,0.5],[19,0.5],[19.5,0.78],[21.5,0.78],[22,0.5],[23,0.5],[23.5,0.78],[26,0.78],[26.5,0.4],[28.1,0.4],[28.6,0.78],[31,0.85],[37,0.95],[41,0.8],[46.5,0.8]]
+  // Flight seconds per real second. Keep cues, subjects and lens moves in
+  // flight time. Long speed ramps let each action finish before the next turn.
+  pace:[
+    // Descent, compass, dawn and Tiohtià:ke.
+    [-5.5,.62],[-3.4,.55],[0,.59],[2.45,.64],[3.6,.78],[3.7,.78],
+    [4.2,.5],[6.4,.5],[6.9,.78],
+    // Gather speed along the cables, then match the boat through the gates.
+    [7.6,.78],[8.68,.51],[9.22,.51],[9.93,.61],
+    [10.79,.48],[11.69,.48],[12.33,.61],
+    // Carry a continuous arc past the dome. Give the lead gull time to cross
+    // the truss before accelerating gently toward the quay.
+    [13.13,.52],[14.18,.48],[14.82,.55],
+    [15.48,.46],[16.23,.46],[17.14,.58],
+    // Let pickup, traverse and set-down read as one action.
+    [18.04,.43],[18.72,.43],[19.72,.51],[20.62,.74],[21.08,.76],
+    // Slide past the plume, then open out above the river.
+    [22.15,.53],[22.88,.53],[24.08,.82],[25.25,.82],
+    // Settle as the gates open. Release the climb after the last spill.
+    [26.67,.43],[27.3,.4],[27.86,.4],[29.18,.85],
+    [31,.85],[37,.95],[41,.8],[46.5,.8]
+  ]
 }
 
 export function paceAt(t){

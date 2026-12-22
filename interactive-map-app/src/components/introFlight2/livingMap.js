@@ -17,6 +17,15 @@ export function cloudLight(){
       shader.fragmentShader='uniform float cloudTime;\n'+shader.fragmentShader.replace(
         '#include <lights_fragment_end>',`
         #include <lights_fragment_end>
+        // The first gap in the cloud travels from the east rim to the hub.
+        if(cloudTime>2.82&&cloudTime<4.55){
+          vec2 local=vPaperWorld.xz-vec2(${F.frames[0].position[0]},${F.frames[0].position[2]});
+          float sweep=dot(local,vec2(1.,-.19))-mix(1.52,-1.7,smoothstep(2.82,4.55,cloudTime));
+          float stripe=1.-smoothstep(.04,.86,abs(sweep+.15*paperNoise(vec3(local,3.))));
+          float gate=smoothstep(2.82,3.25,cloudTime)*(1.-smoothstep(3.94,4.55,cloudTime));
+          reflectedLight.indirectDiffuse*=1.+vec3(.65,.31,.06)*stripe*gate;
+          totalEmissiveRadiance+=vec3(.13,.067,.012)*stripe*gate*diffuseColor.rgb;
+        }
         // Wind in map space. Keep the diffuse skylight in the shaded areas.
         float cloudWeight=smoothstep(4.,6.,cloudTime)*(1.-smoothstep(${F.clouds[0].toFixed(2)},${F.clouds[1].toFixed(2)},cloudTime));
         if(cloudWeight>.001){

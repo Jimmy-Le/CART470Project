@@ -113,6 +113,14 @@ export function makeStreetLife(scene,H,quality,{houses}=makeDistricts(H,quality)
     const seed=Math.abs(Math.sin(x*347+z*197)*15839)%1
     const corner=u-a-w/2<.009?-1:u-a+w/2>.194?1:0
     if(corner&&roof===0&&seed<.22)shop(u,v,corner,w,d,h,seed<.14?0:1)
+    if(!lean&&corner&&seed>.38&&seed<.71&&safe(u,edge+side*.006,.005)){
+      const curb=edge+side*.006
+      base=H(...world(u,curb))-.001
+      const p=(x,y)=>paper(u+x,curb,base+y)
+      quad(p(-.0006,0),p(.0006,0),p(.0004,.016),p(-.0004,.016),0x41392e)
+      quad(p(-.001,.016),p(.001,.016),p(.0017,.019),p(-.0017,.019),0xe8c781)
+      tri(p(-.002,.019),p(.002,.019),p(0,.021),0x443c30)
+    }
     const treeU=u+w*.35,treeV=edge+side*.009
     if(seed<(lean?.21:.32)&&safe(treeU,treeV,.01))tree(treeU,treeV,seed*3)
     const carV=edge+side*.013

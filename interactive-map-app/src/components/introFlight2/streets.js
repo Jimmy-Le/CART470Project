@@ -57,7 +57,73 @@ export function makeDistricts(H,quality){
     }
     if(packed.length===rows[0].length+rows[1].length)houses.push(...packed)
   }
-  return {houses,groves}
+  const backdrop=cityBlocks(H,lean,houses,groves,feet)
+  return {houses,groves,backdrop}
+}
+
+// Background paper blocks use the same grid as the street-level models.
+// Reserve lots first, so the skyline never replaces an existing home or park.
+function cityBlocks(H,lean,houses,groves,feet){
+  const cells=new Set(),occupied=new Set(),result=[]
+  const key=(i,j)=>i*1024+j
+  for(const [x,z] of houses){
+    const {i,j}=blockAt(x,z)
+    cells.add(key(i,j));occupied.add(key(i,j))
+  }
+  for(const [x,z] of [...city.spires,...city.trees,...groves]){
+    const {i,j}=blockAt(x,z)
+    occupied.add(key(i,j))
+  }
+  const grid=(a,c)=>[a*sin+c*cos,-a*cos+c*sin]
+  function add(i,j,type,start,end,density){
+    const id=key(i,j)
+    if(occupied.has(id))return
+    const seed=Math.abs(Math.sin(i*39.81+j*17.14)*739.1)%1
+    if(seed>density*(lean?.67:1))return
+    const a=originA+i*pitchA+length/2,c=originC+j*pitchC+width/2
+    const [x,z]=grid(a,c)
+    // Keep the apron of the container terminal clear.
+    const dx=x-9.973,dz=z+4.878
+    if(Math.abs(dx*.454-dz*.891)<.94&&Math.abs(dx*.891+dz*.454+.2)<.38)return
+    if(!H.isLand(x,z,.145)||nearName(feet,x,z))return
+    for(const da of [-.104,.104])for(const dc of [-.042,.042]){
+      const [u,v]=grid(a+da,c+dc)
+      if(!H.isLand(u,v,.048)||nearName(feet,u,v)||Math.abs(H(x,z)-H(u,v))>.028)return
+    }
+    occupied.add(id)
+    result.push({x,z,type,start:start+seed*.36,end:end+seed*.28,seed})
+  }
+  // Approximate districts, not individual surveyed buildings.
+  for(const [cx,cz,rx,rz,type,density] of [
+    [5.03,1.93,.86,.59,'centre',.71],
+    [6.92,1.65,.69,.65,'stone',.68],
+    [5.93,-1.28,1.12,1.36,'plex',.48],
+    [7.36,-.78,.91,1.16,'plex',.53],
+    [8.16,-2.81,.75,1.29,'plex',.48],
+    [8.99,-5.58,.76,1.37,'works',.52]
+  ]){
+    const centre=blockAt(cx,cz)
+    const r=Math.hypot(rx,rz)
+    for(let i=centre.i-Math.ceil(r/pitchA);i<=centre.i+r/pitchA+1;i++)
+      for(let j=centre.j-Math.ceil(r/pitchC);j<=centre.j+r/pitchC+1;j++){
+        const [x,z]=grid(originA+i*pitchA+length/2,originC+j*pitchC+width/2)
+        if(Math.hypot((x-cx)/rx,(z-cz)/rz)>1)continue
+        const port=type==='works'
+        add(i,j,type,port?15.35:9.9,port?20.2:17.1,density)
+      }
+  }
+  // Stitch together neighbouring groups without filling the whole island.
+  for(const [x,z,,,,,,start,end] of houses){
+    const {i,j}=blockAt(x,z)
+    const id=key(i,j)
+    if(!cells.delete(id))continue
+    for(const [di,dj] of [[0,1],[1,0],[0,-1],[-1,0]]){
+      const u=i+di,v=j+dj
+      if(occupied.has(key(u,v)))continue
+      add(u,v,z< -10?'garden':'plex',start-.25,end,.43)
+    }
+  }
+  return result
 }
 
 export function makeStreets(scene,H,quality,{houses}=makeDistricts(H,quality)){

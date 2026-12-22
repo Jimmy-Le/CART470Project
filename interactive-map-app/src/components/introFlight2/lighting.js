@@ -1,7 +1,10 @@
 import * as THREE from 'three'
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { ramp, mix, clamp, xy, solarTurn } from './channels.js'
 import { FLIGHT as F, PAPER_LOOK, CRAFT_LOOK } from './flightConfig.js'
 import { NAMES } from './signs.js'
+import { craneMotion } from './sequence.js'
 
 // A stylised low seasonal arc. Rotate the orbital plane so its rising
 // limb meets the river bearing exactly when we leave the compass.
@@ -56,7 +59,13 @@ export function focusDistance(t,view,atlas){
     const [px,pz]=xy(p.ll)
     // The crane is on the quay, offset from the port's map pin.
     const quay=CRAFT_LOOK&&p.kind==='port'
-    const d=view.project(px+(quay ? .44:0),quay ? .20:.127,pz+(quay ? .06:0))[2]
+    let d=view.project(px,.127,pz)[2]
+    if(quay){
+      const {travel,lift}=craneMotion(t)
+      const arm=.4+.25*(1-travel),yaw=1.1
+      d=view.project(px+arm*Math.sin(yaw)+.18*Math.cos(yaw),.061+lift,
+        pz+arm*Math.cos(yaw)-.18*Math.sin(yaw))[2]
+    }
     let weight=k
     if(CRAFT_LOOK&&p.kind==='biosphere')weight=Math.max(k,ramp(13.65,14.3,t)*(1-bridgePull(t)))
     if(CRAFT_LOOK&&p.kind==='cartier')weight=bridgePull(t)*(1-ramp(15.94,16.46,t))
@@ -107,13 +116,24 @@ export function makeLens(renderer,quality){
   // Multisampled, so edges stay smooth through the lens pass (Dec 17).
   const target=new THREE.WebGLRenderTarget(1,1,{depthBuffer:true,samples:high?4:2})
   target.depthTexture=new THREE.DepthTexture(1,1,THREE.UnsignedIntType)
+  // MSAA covers geometry, but the depth-based paper ink is added afterwards.
+  // Resolve that last edge in display space, before the separate 2D labels.
+  const graded=new THREE.WebGLRenderTarget(1,1,{depthBuffer:false})
+  const aa=new THREE.ShaderMaterial({
+    ...FXAAShader,uniforms:THREE.UniformsUtils.clone(FXAAShader.uniforms),
+    // Preserve narrow bars and serifs while still smoothing diagonal steps.
+    fragmentShader:FXAAShader.fragmentShader.replace('_SubpixelBlending = 1.0','_SubpixelBlending = 0.42'),
+    depthTest:false,depthWrite:false
+  })
+  aa.uniforms.tDiffuse.value=graded.texture
+  const finalQuad=new FullScreenQuad(aa)
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1)
   const prior=new THREE.PerspectiveCamera()
   const U={shutter:{value:0},reproject:{value:new THREE.Matrix4()},source:{value:target.texture},depths:{value:target.depthTexture},
     lens:{value:new THREE.Vector4()},pixel:{value:new THREE.Vector2()},sunUV:{value:new THREE.Vector3()},keyUV:{value:new THREE.Vector2()},
     daylight:{value:0},amount:{value:1},seconds:{value:0},tilt:{value:new THREE.Vector3()},ink:{value:0}}
   const material=new THREE.ShaderMaterial({
-    uniforms:U,depthTest:false,depthWrite:false,defines:{TAPS:high?10:5,TILT_TAPS:high?18:9,SHAFTS:high?1:0,CRAFT:CRAFT_LOOK?1:0,PAPER:PAPER_LOOK?1:0},
+    uniforms:U,depthTest:false,depthWrite:false,defines:{TAPS:high?10:5,TILT_TAPS:high?18:9,CRAFT:CRAFT_LOOK?1:0,PAPER:PAPER_LOOK?1:0},
     vertexShader:'varying vec2 tc;void main(){tc=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader:`
     varying vec2 tc;
@@ -130,10 +150,7 @@ export function makeLens(renderer,quality){
       float z=texture2D(depths,q).r;
       return lens.x*lens.y/max(.00001,lens.y-z*(lens.y-lens.x));
     }
-    float slots(vec2 p){
-      float k=p.x*14.+seconds*.26;
-      return smoothstep(-.34,.47,sin(k)+.5*sin(k*2.7+p.y*7.)+.34*cos(k*5.7+p.y*9.));
-    }
+
     void main(){
       vec3 rgb=texture2D(source,tc).rgb;
       float d=linearDepth(tc);
@@ -181,13 +198,15 @@ export function makeLens(renderer,quality){
       if(ink>.001){
         float dl=linearDepth(tc-vec2(pixel.x,0.)),dr=linearDepth(tc+vec2(pixel.x,0.));
         float du=linearDepth(tc+vec2(0.,pixel.y)),dd=linearDepth(tc-vec2(0.,pixel.y));
-        float jump=max(max(dl,dr),max(du,dd))-d;
-        float near=min(min(dl,dr),min(du,dd));
-        // Only the nearer side of a jump gets the line; relative to depth so
-        // the slopes of the far ground stay clean.
-        float edge=smoothstep(.022,.06,jump/max(d,.01))*step(d,near+.03*d);
+        // A single-pixel wire has background on both sides. Keep its MSAA
+        // coverage instead of stamping a full ink line over the whole wire.
+        vec4 dz=(vec4(dl,dr,du,dd)-d)/max(d,.01);
+        vec4 border=smoothstep(vec4(.022),vec4(.06),dz);
+        float nearSide=smoothstep(-.05,-.01,min(min(dz.x,dz.y),min(dz.z,dz.w)));
+        float wire=max(border.x*border.y,border.z*border.w);
+        float edge=max(max(border.x,border.y),max(border.z,border.w))*nearSide;
         edge*=1.-smoothstep(4.,9.,d);
-        float fade=ink*(1.-smoothstep(2.,6.,max(tiltR,radius)));
+        float fade=ink*(1.-.82*wire)*(1.-smoothstep(2.,6.,max(tiltR,radius)));
         // A pale lip just inside the top edge (the edge facing the light).
         #if CRAFT == 1
         vec2 litDir=normalize(keyUV-vec2(.5)+vec2(0.,.0001));
@@ -230,37 +249,28 @@ export function makeLens(renderer,quality){
       float transmission=smoothstep(1.,8.,d);
       float disc=(.67*(1.-smoothstep(.015,.022,r))*transmission
         +.34*exp(-r*24.)+.21*exp(-r*5.8))*sunUV.z;
-      vec3 rays=vec3(0.);
-      #if SHAFTS == 1
-      if(sunUV.z>.001){
-        float light=0.,fade=1.;
-        for(int i=0;i<12;i++){
-          float s=(float(i)+.5)/12.;
-          vec2 p=tc+toSun*s*.87;
-          float gap=slots(p*vec2(1.,.24));
-          light+=gap*fade*smoothstep(2.,14.,linearDepth(clamp(p,0.,1.)));
-          fade*=.91;
-        }
-        rays=vec3(1.,.69,.29)*sunUV.z*light*.042*(1.-smoothstep(.1,1.28,r))*smoothstep(.1,3.,d);
-      }
-      #endif
+
       float Y=dot(rgb,vec3(.2126,.7152,.0722));
       vec3 warm=rgb*mix(vec3(.89,1.005,1.045),vec3(1.075,1.012,.918),smoothstep(.1,.79,Y));
       vec3 grade=mix(rgb*vec3(.71,.84,1.055),warm,daylight);
       float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
       vec2 q=tc*2.-1.;
-      float vignette=1.-(.25+.13*sunUV.z)*smoothstep(.26,1.97,dot(q,q));
-      vec3 printTone=(grade+vec3(1.,.78,.42)*disc+rays)*vignette+.018*noise;
+      float vignette=1.-(.25+.045*sunUV.z)*smoothstep(.26,1.97,dot(q,q));
+      vec3 printTone=(grade+vec3(1.,.78,.42)*disc)*vignette+.018*noise;
       gl_FragColor=vec4(mix(rgb,printTone,amount),1.);
-      #include <colorspace_fragment>
+      gl_FragColor=sRGBTransferOETF(gl_FragColor);
     }`
   })
   const geo=new THREE.PlaneGeometry(2,2),quad=new THREE.Mesh(geo,material)
   quad.frustumCulled=false;scene.add(quad)
   return {
-    resize(w,h){target.setSize(w,h);U.pixel.value.set(1/w,1/h)},
+    resize(w,h){
+      target.setSize(w,h);graded.setSize(w,h)
+      U.pixel.value.set(1/w,1/h)
+      aa.uniforms.resolution.value.copy(U.pixel.value)
+    },
     draw(world,cam,t,view,focus,sun,band=[.55,.2],before=null){
-      renderer.setRenderTarget(target);renderer.render(world,cam);renderer.setRenderTarget(null)
+      renderer.setRenderTarget(target);renderer.render(world,cam)
       U.shutter.value=before?ramp(4,5,t)*(1-ramp(28.5,30,t)):0
       if(before){
         prior.fov=before.fov*180/Math.PI
@@ -290,9 +300,15 @@ export function makeLens(renderer,quality){
       U.keyUV.value.set(d>.01?a:0,d>.01?1-b:0)
       const [u,v,beam]=morningProjection(view,t)
       U.sunUV.value.set(beam?u:0,beam?1-v:0,beam)
+      renderer.setRenderTarget(graded)
       renderer.render(scene,camera)
+      renderer.setRenderTarget(null)
+      finalQuad.render(renderer)
     },
-    dispose(){target.dispose();geo.dispose();material.dispose()}
+    dispose(){
+      target.dispose();geo.dispose();material.dispose()
+      graded.dispose();aa.dispose();finalQuad.dispose()
+    }
   }
 }
 
@@ -336,7 +352,8 @@ export function makeLight(scene,quality){
       scene.background.copy(dawn).lerp(dusk,morning).lerp(day,noon)
         .lerp(peach,.52*sunrise).lerp(ochre,.69*sunset)
       scene.fog.color.copy(scene.background)
-      scene.fog.near=near+300*plain;scene.fog.far=near+10+5.8*y+300*plain
+      const veil=CRAFT_LOOK?ramp(3.2,4.25,t)*(1-ramp(4.25,5.7,t)):0
+      scene.fog.near=near+300*plain;scene.fog.far=near+(10+5.8*y)*(1-.39*veil)+300*plain
       const reach=Math.min(12,focus),span=Math.max(t<4?1.75:1.57,Math.min(45,y*2.6))
       const cell=2*span/N,a=Math.round((x+u*reach)/cell)*cell,b=Math.round((z+v*reach)/cell)*cell
       if(crossing){

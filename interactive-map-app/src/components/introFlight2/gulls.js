@@ -66,6 +66,8 @@ export function makeGulls(scene,quality,atlas){
   const flock=lean?[FLOCK[0],FLOCK[2],FLOCK[7]]:FLOCK.slice()
   const bridge=atlas.places.find(p=>p.kind==='cartier')
   if(CRAFT_LOOK&&bridge){
+    // Lead the cut past the east tower, then let the flock take over.
+    flock[0]={...flock[0],from:15.47,to:17.07,x:[-.96,1.04],y:[.04,.26],size:.017}
     const [x,z]=xy(bridge.ll)
     const y=.016+(atlas.heightAt?.(x,z)??0)
     flock.push({from:15.2,to:16.32,under:[x,y,z],size:.046,phase:1.2,rate:6.8})
