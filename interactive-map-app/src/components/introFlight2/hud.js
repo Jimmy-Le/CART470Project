@@ -190,7 +190,12 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   for(const a of atlas.islands){
     const dt=t-(arrivals[a.id]??F.ink.last-.5)
     const [x,z]=xy(a.ll),[u,v,d]=project(x,.062,z)
-    if(d<.3||d>eye[1]*4+10||dt<0||inkAlpha<=0)continue
+    if(d<.3||d>eye[1]*4+10||dt<0)continue
+    // The island type belongs to the chart, independent of the moving ink.
+    // The title overlay covers it together with the rest of the page.
+    const labelTime=a.id==='montreal'?t-F.montreal:dt
+    labels.push([a.name,a.label||a.ll,.062,ramp(.08,.64,labelTime),false,a.id])
+    if(inkAlpha<=0)continue
     const k=inkAlpha*ramp(0,.31,dt),size=width*1.95
     const coast=plan.coasts[a.id]
     // Montréal's shore is traced as the camera climbs and the whole island
@@ -237,9 +242,6 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
       const [rx,ry,rd]=coast?.length?project(coast[0][0],.014,coast[0][1]):[u,v,d]
       if(rd>.4)pool(rx,ry,size*(1+5*phase),'#fff3c5',k*(1-phase),true)
     }
-    const labelTime=a.id==='montreal'?t-F.montreal:dt
-    // Island names stay up until the title (Dec 17; they went after 6 s).
-    labels.push([a.name,a.label||a.ll,.062,k*ramp(.08,.64,labelTime)*(1-ramp(F.title[0]-1.1,F.title[0]-.1,t)),false,a.id])
   }
   const river=atlas.captions||[
     {name:'Lac Saint-Louis',ll:[-73.708,45.412],at:[3.6,5.3]},
@@ -278,13 +280,15 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     const half=ctx.measureText(name).width*.5+6
     const slot=narrow&&portrait[id]
     const u=slot?u0+size*slot[0]:side?u0+side[0]*size+half-6:u0
-    const v=slot?v0+size*slot[1]:side?v0+side[1]*size:v0+(water?0:size*-1.24)
+    const labelY=slot?v0+size*slot[1]:side?v0+side[1]*size:v0+(water?0:size*-1.24)
+    // Keep the northern callout below the bilingual skip button.
+    const v=id==='saint-laurent'&&side?Math.max(62+size,labelY):labelY
     const margin=Math.min(u-half,W-u-half,v-size,H-v-size)
     let opacity=alpha*ramp(1,22,margin)*ramp(.27,.71,d)*(1-ramp(eye[1]*3.5+10,eye[1]*3.6+17,d))
-    if(u+half>W-140&&v<72)opacity*=ramp(50,72,v)
+    if(!id&&u+half>W-140&&v<72)opacity*=ramp(50,72,v)
     for(const [cx,cy,cw,ca] of used){
       const gap=Math.max(Math.abs(cx-u)-cw-half,Math.abs(cy-v)-size*1.4)
-      opacity*=1-(1-ramp(-3,10,gap))*clamp(ca*1.5)
+      if(!id)opacity*=1-(1-ramp(-3,10,gap))*clamp(ca*1.5)
     }
     if(opacity<.025)continue
     used.push([u,v,half,opacity])

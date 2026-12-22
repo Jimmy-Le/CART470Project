@@ -96,7 +96,7 @@ function bearing(w,view){
 // Plan once per aspect ratio. A label stays in one place for its whole
 // shot and gets just one entrance even if an orbit brings it back in frame.
 function readingWindow(w,aspect,cam,H){
-  const {root,n,half,deep,open,leave}=w
+  const {root,n,half,deep,open}=w
   const [x,z]=n.spot,v=cam(n.at,aspect)
   const [mid,,d]=v.project(x,.016+Math.max(0,H(x,z)),z)
   const width=2*half*v.f/(d*aspect)
@@ -107,22 +107,19 @@ function readingWindow(w,aspect,cam,H){
   root.position.set(sx,.016+Math.max(0,H(sx,sz)),sz)
   root.scale.setScalar(scale)
   // Only the entrance needs room for the flat letters.
-  function fits(t,entering){
+  function fits(t){
     const view=cam(t,aspect),a=bearing(w,view),c=Math.cos(a),s=Math.sin(a)
     for(const u of [-half*scale,half*scale]){
       for(const [h,b] of [[0,0],[deep*scale,0],[0,-deep*scale]]){
-        if(b&&!entering)continue
         const [px,py,depth]=view.project(sx+u*c+b*s,root.position.y+h,sz-u*s+b*c)
         if(depth<.1||px<.025||px>.975||py<.025||py>.975)return false
       }
     }
     return true
   }
-  let first=n.at,last=n.at
-  while(first>open&&fits(first-.025,true))first-=.025
-  while(last<leave&&fits(last+.025))last+=.025
-  const span=Math.max(.01,last-first)
-  return {aspect,first,last,rise:Math.min(.45,span*.17),fade:Math.min(.47,span*.23)}
+  let first=n.at
+  while(first>open&&fits(first-.025))first-=.025
+  return {aspect,first,rise:Math.min(.45,Math.max(.12,(n.at-first)*.55))}
 }
 
 export function makeSigns(scene,atlas,quality){
@@ -286,7 +283,7 @@ export function makeSigns(scene,atlas,quality){
       const feet=new THREE.Mesh(tabGeo,tabMat)
       disposables.push(tabGeo,tabMat)
       group.add(feet)
-      // Each word fades upright with its supports and contact shadow.
+      // The supports and the letters share the same entrance.
       const inks=parts[0].material.map(m=>m.clone())
       // A dark cut edge supports the fine serifs against distant water.
       if(n.kind){
@@ -301,9 +298,7 @@ export function makeSigns(scene,atlas,quality){
     const meeting=n.meeting
     const [start,length]=F.landmarks[n.kind]??[-5,0]
     const open=meeting?4.86:start+.4*length
-    const leave=({champlain:9.75,lock:12.4,biosphere:14.51,cartier:16.19,
-      port:19.81,marcotte:23.27,centrale:30.28})[n.kind]??n.leave
-    words.push({...f,root,langs,kind:n.kind,leave,open,meeting})
+    words.push({...f,root,langs,kind:n.kind,leave:n.leave,open,meeting})
   }
 
   return {
@@ -313,14 +308,16 @@ export function makeSigns(scene,atlas,quality){
       for(const w of words){
         const layout=w.langs[l]
         if(layout.hinges){
-          if(t<w.open||t>w.leave+1.6){w.root.visible=false;continue}
+          if(t<w.open||relief<=0){w.root.visible=false;continue}
           const {hinges,feet,shadow,inks}=layout
           if(w.kind&&w.window?.aspect!==view.aspect)w.window=readingWindow(w,view.aspect,cam,H)
-          const {first=w.open,last=w.leave+.6,rise=w.meeting?.79:.64,fade=.55}=w.window??{}
+          const {first=w.open,rise=w.meeting?.79:.64}=w.window??{}
           const dt=t-first
           const stagger=w.kind?rise*.18:w.meeting?.43:.14
-          const print=ramp(0,Math.min(.18,rise*.55),dt)*(1-ramp(last-fade,last,t))
-          w.root.visible=dt>=0&&print>.001&&relief>.01
+          // A passing camera only crops the letters. Retire the 3D layer
+          // with the terrain when the flat island chart takes over.
+          const print=ramp(0,Math.min(.18,rise*.55),dt)*relief
+          w.root.visible=print>.001
           if(!w.root.visible)continue
           w.langs.forEach((g,i)=>{g.group.visible=i===l})
           const up=ramp(0,rise,dt)
