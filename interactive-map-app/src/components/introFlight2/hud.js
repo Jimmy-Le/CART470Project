@@ -15,6 +15,24 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   }
   ctx.save()
   ctx.lineJoin=ctx.lineCap='round'
+  // A brief architectural imprint at the same world coordinates as the model.
+  const settled=t-F.leave.centrale-F.fold
+  if(CRAFT_LOOK&&settled>-.52&&settled<1.65){
+    const {yaw,house,mid}=F.stationSite,c=Math.cos(yaw),s=Math.sin(yaw)
+    const trace=([x,z],w,h)=>{
+      const y=.016+(atlas.heightAt?.(x,z)||0)*(1-ramp(...F.flatten,t))
+      ctx.beginPath()
+      for(const [a,b] of [[-w,-h],[w,-h],[w,h],[-w,h]]){
+        const [u,v]=project(x+a*c+b*s,y,z-a*s+b*c)
+        ctx.lineTo(u,v)
+      }
+      ctx.closePath()
+      ctx.fill();ctx.stroke()
+    }
+    ctx.globalAlpha=.72*ramp(-.52,.06,settled)*(1-ramp(.48,1.65,settled))
+    ctx.strokeStyle='#66452b';ctx.fillStyle='rgba(123,81,48,.25)';ctx.lineWidth=width*.53
+    trace(house,.1,.05);trace(mid,.32,.025)
+  }
   if(inkAlpha>0)for(const e of routes){
     if(t<=e.begin)continue
     const progress=ramp(e.begin,e.end,t)
@@ -35,7 +53,7 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
           // Inverse smoothstep gives the time at which this point was drawn.
           const at=.5-Math.sin(Math.asin(1-2*fraction)/3)
           const amount=1-ramp(.04,1.6,t-mix(e.begin,e.end,at))
-          if(amount>0)fresh.push([tip[0],tip[1],u,v,amount])
+          if(amount>0)fresh.push([tip[0],tip[1],u,v,amount,s])
         }
         if(draw)ctx.lineTo(u,v)
         else ctx.moveTo(u,v)
@@ -63,10 +81,15 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     if(fresh?.length){
       ctx.lineCap='butt'
       ctx.strokeStyle='#30211b'
-      for(const [x,y,u,v,amount] of fresh){
+      for(const [x,y,u,v,amount,s] of fresh){
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v)
         ctx.lineWidth=pen*(1+.23*amount)
         ctx.globalAlpha=.49*amount*inkAlpha
+        ctx.stroke()
+        // Anchor feathering to the route sample, so the wet edge never crawls.
+        const bleed=.5+.5*Math.sin(s*619+e.begin*23)
+        ctx.lineWidth=pen+(.6+1.6*bleed)*amount
+        ctx.globalAlpha=.22*amount*inkAlpha
         ctx.stroke()
       }
       ctx.lineCap='round'
@@ -205,6 +228,9 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
       halo.addColorStop(0,'#ffdc92')
       halo.addColorStop(1,'rgba(208,151,72,0)')
       pool(u,v,radius,halo,k*.68*hit)
+      const leaf=ctx.createLinearGradient(u-size,v-size,u+size,v+size)
+      leaf.addColorStop(0,'#965d26');leaf.addColorStop(.45,'#ffefb2');leaf.addColorStop(1,'#bc853d')
+      pool(u,v,size,leaf,k*hit,true)
       pool(u,v,size*.72,'#fff1c9',k*hit)
     }
     if(phase>0&&phase<1){
@@ -229,7 +255,14 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   // (Landmark names are paper signs now, signs.js, Dec 19.)
   for(const h of atlas.hills)
     labels.push([h.name,h.ll,(atlas.heightAt?atlas.heightAt(...xy(h.ll)):h.height)+.06,ramp(8,9,t)*(1-ramp(...F.hillNames,t))*.79,false])
-  const size=Math.max(phone?13:12,Math.min(23,H*.021)),used=[]
+  const size=phone?Math.max(11,Math.min(16,W*.034)):Math.max(12,Math.min(23,H*.021)),used=[]
+  // Portrait maps have room above and below the channels, little on the sides.
+  const portrait={
+    montreal:[-.85,-1.16],jesus:[-1.68,-2.22],bizard:[-.4,-1.45],visitation:[-2.0,-1.4],
+    perrot:[1.05,1.52],dorval:[-.2,-1.34],soeurs:[-2.8,2.05],
+    'saint-laurent':[-2.85,-2.25],'sainte-therese':[-1.6,-1.48],charron:[1.95,1.2],
+    'sainte-helene':[3.1,1.55],'notre-dame':[3.25,3.25]
+  }
   // Islands that sit close together get their names off to the side, on a
   // thin leader line, so each name points at its own dot (Dec 17).
   const callout={'sainte-helene':[3.2,-.9],'notre-dame':[3.2,.7],soeurs:[2.8,1.5],charron:[2.6,-.2],
@@ -242,8 +275,9 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     ctx.font=(water?'italic ':'')+size+'px "Intro Fell", Georgia, serif'
     const side=!phone&&callout[id]
     const half=ctx.measureText(name).width*.5+6
-    const u=side?u0+side[0]*size+half-6:u0
-    const v=side?v0+side[1]*size:v0+(water?0:size*-1.24)
+    const slot=phone&&portrait[id]
+    const u=slot?u0+size*slot[0]:side?u0+side[0]*size+half-6:u0
+    const v=slot?v0+size*slot[1]:side?v0+side[1]*size:v0+(water?0:size*-1.24)
     const margin=Math.min(u-half,W-u-half,v-size,H-v-size)
     let opacity=alpha*ramp(1,22,margin)*ramp(.27,.71,d)*(1-ramp(eye[1]*3.5+10,eye[1]*3.6+17,d))
     if(u+half>W-140&&v<72)opacity*=ramp(50,72,v)
@@ -255,12 +289,26 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     used.push([u,v,half,opacity])
     ctx.globalAlpha=clamp(opacity);ctx.strokeStyle='rgba(242,226,189,.92)'
     ctx.lineWidth=3;ctx.fillStyle=water?'#26454a':'#48382a'
-    if(side){
-      ctx.beginPath();ctx.moveTo(u0+size*.45,v0);ctx.lineTo(u-half+2,v)
+    if(slot&&slot[1]>1.8){
+      ctx.beginPath();ctx.moveTo(u0,v0+size*.42);ctx.lineTo(u-size*slot[0]*.45,v-size*.68)
+      ctx.lineWidth=.8;ctx.strokeStyle='rgba(94,63,38,.64)';ctx.stroke()
+      ctx.lineWidth=3;ctx.strokeStyle='rgba(242,226,189,.92)'
+    }
+    if(side&&Math.abs(v-v0)>size*.35){
+      ctx.beginPath();ctx.moveTo(u0+size*.45,v0);ctx.lineTo(u-half-1,v)
       ctx.lineWidth=1.2;ctx.strokeStyle='rgba(72,56,42,.75)';ctx.stroke()
       ctx.lineWidth=3;ctx.strokeStyle='rgba(242,226,189,.92)'
     }
-    ctx.strokeText(name,u,v);ctx.fillText(name,u,v)
+    ctx.strokeText(name,u,v)
+    if(CRAFT_LOOK){
+      const depth=size*.052
+      ctx.fillStyle='rgba(255,247,219,.94)'
+      ctx.fillText(name,u+depth*.45,v+depth)
+      ctx.fillStyle='rgba(79,47,25,.38)'
+      ctx.fillText(name,u-depth*.35,v-depth*.68)
+      ctx.fillStyle=water?'#26454a':'#48382a'
+    }
+    ctx.fillText(name,u,v)
   }
   ctx.restore()
 }

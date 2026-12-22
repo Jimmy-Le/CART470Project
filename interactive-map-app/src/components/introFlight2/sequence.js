@@ -105,7 +105,7 @@ export function planCamera(phone){
   function path(t){
     if(CRAFT_LOOK)for(const [at,span] of holds){
       const u=(t-at)/span
-      if(Math.abs(u)<1)t-=.32*(t-at)*(1-u*u)**3
+      if(Math.abs(u)<1)t-=.43*(t-at)*(1-u*u)**3
     }
     const f=Math.max(0,Math.min(N-1,t*HZ)),i=Math.min(N-2,Math.floor(f)),s=f-i
     return smooth[i].map((v,c)=>mix(v,smooth[i+1][c],s))
@@ -120,6 +120,10 @@ export function planCamera(phone){
       x-=.105*pass
       y-=.155*pass
       pitch+=.055*pass
+      // Skim the existing waterfront row on the approach to the crane.
+      const street=ramp(16.34,16.99,t)*(1-ramp(17.01,17.76,t))
+      x-=.072*street
+      y-=.083*street
     }
     // Before t=0: the whole map from above (as at the end, but higher and
     // with no connections), drifting slowly; then a dive into the compass,
@@ -140,11 +144,19 @@ export function planCamera(phone){
     const b=mix(pitch,Math.PI*.5,land)
     const eye=[mix(x,end.x,land),mix(y+Math.max(0,h-56)*fit,end.height*f,land),mix(z,end.z,land)]
     const sn=Math.sin(a),cs=Math.cos(a),sp=Math.sin(b),cp=Math.cos(b)
-    const right=[cs,0,sn],up=[sn*sp,cp,-cs*sp],forward=[sn*cp,-sp,-cs*cp]
-    return {eye,right,up,forward,f,fov,aspect,ortho:t>=F.end,end,project(x,y,z){
+    // Bank into the signed turn. Apply the same basis to the camera,
+    // overlay projection and nearby paper birds.
+    const travel=CRAFT_LOOK?ramp(5.3,7.4,t)*(1-ramp(26.2,28,t)):0
+    const turn=travel?path(t+.32)[4]-path(t-.32)[4]:0
+    const bank=travel*rad*1.15*Math.tanh(turn*2.3)*(phone?.6:1)
+    const cb=Math.cos(bank),sb=Math.sin(bank)
+    const right=[cs*cb-sn*sp*sb,-cp*sb,sn*cb+cs*sp*sb]
+    const up=[sn*sp*cb+cs*sb,cp*cb,-cs*sp*cb+sn*sb],forward=[sn*cp,-sp,-cs*cp]
+    const view={eye,right,up,forward,f,fov,aspect,ortho:t>=F.end,end,project(x,y,z){
       const dx=x-eye[0],dy=y-eye[1],dz=z-eye[2],depth=dx*forward[0]+dy*forward[1]+dz*forward[2]
-      return [.5+(dx*cs+dz*sn)*f/(depth*aspect),.5-(dx*up[0]+dy*cp+dz*up[2])*f/depth,depth]
+      return [.5+(dx*right[0]+dy*right[1]+dz*right[2])*view.f/(depth*aspect),.5-(dx*up[0]+dy*up[1]+dz*up[2])*view.f/depth,depth]
     }}
+    return view
   }
 }
 

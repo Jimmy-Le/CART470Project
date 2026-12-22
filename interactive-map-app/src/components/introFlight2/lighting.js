@@ -5,7 +5,7 @@ import { NAMES } from './signs.js'
 
 // A stylised low seasonal arc. Rotate the orbital plane so its rising
 // limb meets the river bearing exactly when we leave the compass.
-const morningZ=-.19,morningY=.035
+export const morningZ=-.19,morningY=.035
 const tilt=32*Math.PI/180
 const dawnPhase=Math.asin(morningY/(Math.hypot(1,morningZ,morningY)*Math.sin(tilt)))
 const bearing=Math.atan(morningZ)-Math.atan2(Math.cos(tilt)*Math.sin(dawnPhase),Math.cos(dawnPhase))
@@ -13,8 +13,8 @@ const solarPhase=t=>solarTurn(t)*.875+dawnPhase
 const altitude=t=>Math.sin(tilt)*Math.sin(solarPhase(t))
 function daylight(t){
   if(!CRAFT_LOOK||t>=4.5)return 1
-  const twilight=ramp(-.49,.37,altitude(t))
-  const floor=.60-.36*ramp(-2*Math.PI,-Math.PI,solarPhase(t))
+  const twilight=ramp(-.51,.46,altitude(t))
+  const floor=.62-.29*ramp(-2*Math.PI,-Math.PI,solarPhase(t))
   return mix(mix(floor,1,twilight),1,ramp(2.85,4.5,t))
 }
 
@@ -197,6 +197,23 @@ export function makeLens(renderer,quality){
         #endif
         float lip=smoothstep(.022,.06,(above-d)/max(d,.01))*(1.-edge)*(1.-smoothstep(4.,9.,d));
         rgb=mix(rgb,min(vec3(1.),rgb*1.18+.06),lip*fade*.7);
+        #if CRAFT == 1
+        // Warm transmitted light is confined to the thin sun-facing lip.
+        rgb+=vec3(.12,.066,.022)*lip*fade*sunUV.z;
+        // Opposed samples cancel a flat slope. Only darken the recessed
+        // side of a small step, never the distant chart behind a silhouette.
+        if(d<4.&&fade>.01){
+        vec2 stepUV=pixel*clamp(8./max(d,.1),2.,6.);
+        vec4 deltaZ=d-vec4(linearDepth(tc+stepUV.xy*vec2(1.,0.)),
+          linearDepth(tc-stepUV.xy*vec2(1.,0.)),linearDepth(tc+stepUV.xy*vec2(0.,1.)),
+          linearDepth(tc-stepUV.xy*vec2(0.,1.)));
+        vec4 cavity=smoothstep(vec4(.0015),vec4(.007),deltaZ)
+          *(1.-smoothstep(vec4(.022),vec4(.065),abs(deltaZ)));
+        vec2 recess=smoothstep(vec2(.001),vec2(.008),deltaZ.xz+deltaZ.yw);
+        float occlusion=dot(recess,cavity.xz+cavity.yw);
+        rgb*=1.-min(.22,.105*occlusion)*fade*(1.-smoothstep(2.5,4.,d));
+        }
+        #endif
         rgb=mix(rgb,vec3(.29,.2,.14),edge*fade*.85);
       }
       #endif
@@ -204,7 +221,8 @@ export function makeLens(renderer,quality){
       // Aerial perspective only beyond the subject. Clear on the map pullback.
       float air=smoothstep(4.2,6.5,seconds)*(1.-smoothstep(27.85,30.,seconds));
       float farLayer=smoothstep(1.18,4.5,d/max(1.,lens.z));
-      rgb=mix(rgb,vec3(.74,.69,.58),.235*air*farLayer);
+      float cityAir=smoothstep(15.7,17.,seconds)*(1.-smoothstep(26.4,28.,seconds));
+      rgb=mix(rgb,vec3(.76,.685,.555),(.225+.095*cityAir)*air*farLayer);
       #endif
       float ratio=pixel.y/pixel.x;
       vec2 toSun=sunUV.xy-tc;
@@ -223,15 +241,15 @@ export function makeLens(renderer,quality){
           light+=gap*fade*smoothstep(2.,14.,linearDepth(clamp(p,0.,1.)));
           fade*=.91;
         }
-        rays=vec3(1.,.68,.32)*sunUV.z*light*.025*(1.-smoothstep(.1,1.28,r))*smoothstep(.1,3.,d);
+        rays=vec3(1.,.69,.29)*sunUV.z*light*.042*(1.-smoothstep(.1,1.28,r))*smoothstep(.1,3.,d);
       }
       #endif
       float Y=dot(rgb,vec3(.2126,.7152,.0722));
       vec3 warm=rgb*mix(vec3(.89,1.005,1.045),vec3(1.075,1.012,.918),smoothstep(.1,.79,Y));
-      vec3 grade=mix(rgb*vec3(.62,.78,1.07),warm,daylight);
+      vec3 grade=mix(rgb*vec3(.71,.84,1.055),warm,daylight);
       float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
       vec2 q=tc*2.-1.;
-      float vignette=1.-.25*smoothstep(.26,1.97,dot(q,q));
+      float vignette=1.-(.25+.13*sunUV.z)*smoothstep(.26,1.97,dot(q,q));
       vec3 printTone=(grade+vec3(1.,.78,.42)*disc+rays)*vignette+.018*noise;
       gl_FragColor=vec4(mix(rgb,printTone,amount),1.);
       #include <colorspace_fragment>
@@ -245,11 +263,14 @@ export function makeLens(renderer,quality){
       renderer.setRenderTarget(target);renderer.render(world,cam);renderer.setRenderTarget(null)
       U.shutter.value=before?ramp(4,5,t)*(1-ramp(28.5,30,t)):0
       if(before){
+        prior.fov=before.fov*180/Math.PI
+        prior.aspect=before.aspect;prior.near=cam.near;prior.far=cam.far
+        prior.updateProjectionMatrix()
         prior.position.fromArray(before.eye)
         prior.up.fromArray(before.up)
         prior.lookAt(...before.eye.map((v,i)=>v+before.forward[i]))
         prior.updateMatrixWorld()
-        U.reproject.value.copy(cam.projectionMatrix).multiply(prior.matrixWorldInverse)
+        U.reproject.value.copy(prior.projectionMatrix).multiply(prior.matrixWorldInverse)
           .multiply(cam.matrixWorld).multiply(cam.projectionMatrixInverse)
       }
       const aperture=1-ramp(...F.aperture,t)
@@ -289,6 +310,9 @@ export function makeLight(scene,quality){
   const sunBlue=new THREE.Color(0xb6caed),sunGold=new THREE.Color(0xffc27b),sunWhite=new THREE.Color(0xfff1db)
   const nightSky=new THREE.Color(0x879dc3),nightFloor=new THREE.Color(0x605a75)
   const endWhite=new THREE.Color(0xffffff)
+  const amber=new THREE.Color(0xffab72),peach=new THREE.Color(0xffd29f)
+  const honey=new THREE.Color(0xffb545),ochre=new THREE.Color(0xe7a958)
+  const dawnSky=new THREE.Color(0xd1e1ee),eveningSky=new THREE.Color(0xffda91)
   scene.background=dawn.clone();scene.fog=new THREE.Fog(dawn,5,43)
   const dir=new THREE.Vector3(),paperDir=new THREE.Vector3()
   const paperKey=new THREE.Color(0xffe6c4),paperSky=new THREE.Color(0xe7c9a6),paperFloor=new THREE.Color(0xc9925e)
@@ -301,9 +325,16 @@ export function makeLight(scene,quality){
       const crossing=CRAFT_LOOK&&t<3
       const height=crossing?altitude(t):morningY
       const noon=Math.max(ramp(...F.noon,t),crossing?ramp(.05,.57,height):0)
-      const sunUp=CRAFT_LOOK?mix(ramp(0,.38,height),1,ramp(3,4.48,t)):1
+      const sunUp=CRAFT_LOOK?mix(ramp(0,.31,height),1,ramp(3,4.48,t)):1
+      // Solar elevation alone cannot tell a rising sun from a setting one.
+      // Warmth peaks just above the horizon and lingers after direct light stops.
+      const horizon=CRAFT_LOOK?ramp(-.39,.085,height)*(1-ramp(.085,.53,height))
+        *(1-ramp(4.6,7.4,t)):0
+      const sunset=horizon*(1-ramp(-.4,.4,Math.cos(solarPhase(t))))
+      const sunrise=horizon-sunset
       const near=1.6+2*y+focus*.98
       scene.background.copy(dawn).lerp(dusk,morning).lerp(day,noon)
+        .lerp(peach,.52*sunrise).lerp(ochre,.69*sunset)
       scene.fog.color.copy(scene.background)
       scene.fog.near=near+300*plain;scene.fog.far=near+10+5.8*y+300*plain
       const reach=Math.min(12,focus),span=Math.max(t<4?1.75:1.57,Math.min(45,y*2.6))
@@ -336,10 +367,14 @@ export function makeLight(scene,quality){
       key.target.position.set(a,0,b)
       key.position.copy(key.target.position).addScaledVector(dir,65)
       key.color.copy(sunBlue).lerp(sunGold,morning).lerp(sunWhite,noon)
-      key.intensity=sunUp*(1.13+2.12*morning-1.47*noon)*(1-plain)
-      sky.intensity=mix(1.6+.17*noon,Math.PI,plain)
+        .lerp(amber,.41*sunrise).lerp(honey,.91*sunset)
+      const descent=CRAFT_LOOK?1-ramp(3,4.5,t):0
+      key.intensity=sunUp*(1.13+2.12*morning-1.47*noon+descent*(.48*sunset-.31*noon))*(1-plain)
+      sky.intensity=mix(1.6+.17*noon-descent*(.19*noon+.12*horizon),Math.PI,plain)
       sky.color.set(0xc4d7e9).lerp(nightSky,1-morning).lerp(endWhite,plain)
       sky.groundColor.set(0xe5bc91).lerp(nightFloor,1-morning).lerp(endWhite,plain)
+      sky.color.lerp(dawnSky,.42*sunrise).lerp(eveningSky,.67*sunset)
+      sky.groundColor.lerp(peach,.43*sunrise).lerp(ochre,.72*sunset)
       if(pw>0){
         key.color.lerp(paperKey,pw);key.intensity=mix(key.intensity,CRAFT_LOOK?2.03:1.85,pw)
         sky.intensity=mix(sky.intensity,CRAFT_LOOK ? .88:1.0,pw)

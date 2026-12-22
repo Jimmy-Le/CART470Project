@@ -395,8 +395,7 @@ export function paperModels(atlas,phone=false){
       // running from its wall across the river (the same line as the main
       // map's dam: 45.59032, -73.65755 to 45.58523, -73.65368). Local x runs
       // along the dam; downstream (north-east) is -z.
-      const yaw=-1.083
-      const mid=[-.4373,-7.5362],house=[-.205,-7.248]
+      const {yaw,mid,house}=F.stationSite
       const there=(p,y=.016+(atlas.heightAt?atlas.heightAt(p[0],p[1]):0))=>[p[0],y,p[1]]
       // The powerhouse: a long hall with tall arched windows.
       part(kind,there(house),{delay:0,yaw})
@@ -504,7 +503,15 @@ export function paperModels(atlas,phone=false){
           p.piers.push(x)
         }
         const B=[[x-bw,0,-bd],[x+bw,0,-bd],[x+bw,0,bd],[x-bw,0,bd]],T=[[x-tw,y1,-td],[x+tw,y1,-td],[x+tw,y1,td],[x-tw,y1,td]]
-        for(let k=0;k<4;k++)quad(B[k],B[(k+1)%4],T[(k+1)%4],T[k],k%2?shade:cream)
+        for(let k=0;k<4;k++){
+          const j=(k+1)%4
+          quad(B[k],B[j],T[j],T[k],k%2?shade:cream)
+          if(CRAFT_LOOK){
+            // Recess where each pier meets the deck.
+            const cap=p=>[x+(p[0]-x)*1.08,keel-.009,p[2]*1.09]
+            quad(cap(T[k]),cap(T[j]),T[j],T[k],umber)
+          }
+        }
       }
       if(cable){
         // The pylon: two folded legs leaning together, a capped head.

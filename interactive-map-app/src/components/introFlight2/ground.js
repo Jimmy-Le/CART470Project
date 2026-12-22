@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { ramp,frame,xy } from './channels.js'
+import { ramp,frame,xy,km } from './channels.js'
 import { wideFrame } from './terrain.js'
+import { morningZ,morningY } from './lighting.js'
 import { FLIGHT as F, CRAFT_LOOK } from './flightConfig.js'
 
 // Signed distance to the shore, in map units (land > 0): the detailed chart
@@ -30,6 +31,36 @@ const impressions=`
   vec2 sideLight=normalize(vec2(-.82,.57));
   float ridge=dot(normalize(gr+vec2(.00001)),sideLight);
   base*=1.+living*(.19*ridge*bevel*sign(sd)-.08*inkI*islA);
+`
+// The two existing sheets have the same relief and a 14 m vertical gap.
+// For each exposed lower-sheet pixel, trace its sight line up to the land
+// sheet. The zero crossing of the signed shoreline gives the cut height.
+// This follows the active 2800/5600 mask without tessellating the islands.
+const cutFace=`
+    float ply=smoothstep(3.4,5.6,clockTime)*(1.-smoothstep(27.45,29.1,clockTime));
+    vec2 shift=(cameraPosition.xz-chartXZ)*elevation/max(.025,cameraPosition.y-vRelief);
+    // Limit the trace at the horizon, where the layers merge into one pixel.
+    shift*=min(1.,.09/max(1e-4,length(shift)));
+    float upper=sdAt(chartXZ+shift);
+    float footprint=max(fwd,fwidth(upper));
+    float span=max(.001,sd-upper);
+    float cut=clamp(sd/span,0.,1.);
+    float blur=clamp(.55*footprint/span,.022,.48);
+    float visible=landA*(1.-smoothstep(-aw,aw,upper))*smoothstep(.4,1.6,span/footprint);
+    // Kraft backing, a pale fibre core and a thin layer of cream stock.
+    vec3 core=mix(vec3(.29,.18,.10),vec3(.77,.575,.34),smoothstep(.23-blur,.23+blur,cut));
+    float seam=1.-smoothstep(.025,.065+blur,abs(cut-.68));
+    core*=1.-.32*seam*(1.-smoothstep(.06,.32,blur));
+    core=mix(core,vec3(.99,.88,.64),smoothstep(.73-blur,.73+blur,cut));
+    // Abrasion belongs to the cut stock only. Preserve the surveyed coast.
+    float nick=vn(chartXZ*81.+vec2(2.,13.));
+    float fray=smoothstep(.56,.85,nick)*fine;
+    core*=.90+.12*ridge+.075*mott+.11*fray;
+    core=mix(core,vec3(.81,.65,.45),.28*fray*seam);
+    base=mix(base,core,ply*visible*onChart);
+    // A short, feathered contact shadow on the water side of the same edge.
+    float occlusion=(1.-smoothstep(0.,.31+aw,-sd))*(1.-landA);
+    base*=1.-vec3(.38,.31,.24)*occlusion*ply*onChart*fine;
 `
 const surface=`
   vec2 uvChart=(chartXZ-frame.xy)/frame.zw+0.5;
@@ -90,13 +121,38 @@ const surface=`
   base=mix(base,vec3(.24,.2,.165),max(inkI*.92,inkS*.45));
   // Paper: big soft blotches, then fibre and grain close up.
   base*=1.+.07*fbm(chartXZ*.3+7.,px)+.06*fbm(chartXZ*4.+1.,px);
-  float fib=sin(chartXZ.x*190.+sin(chartXZ.y*23.)*3.)*sin(chartXZ.y*61.+chartXZ.x*7.);
+  // Cut the island stock across the grain of the base sheet.
+  vec2 grainDir=mix(vec2(.96,.28),mix(vec2(.76,-.65),vec2(.26,.966),islA),landA);
+  vec2 sheet=vec2(dot(chartXZ,grainDir),dot(chartXZ,vec2(-grainDir.y,grainDir.x)));
+  float fib=sin(sheet.x*190.+sin(sheet.y*23.)*3.)*sin(sheet.y*61.+sheet.x*7.);
+  // Keep engraved lines registered to the hills as the relief settles.
+  float hill=texture2D(terrainMap,wideUV).r*tScale;
+  float burin=dot(chartXZ,vec2(3.1,4.5))+hill*2.6;
+  float bw=max(.025,fwidth(burin)*.55);
+  float etch=1.-smoothstep(.0,.095+bw,abs(fract(burin)-.5));
+  base*=1.-.235*etch*smoothstep(.17,.62,hill)*smoothstep(.4,1.6,sd)
+            *(1.-smoothstep(.11,.32,bw));
   base*=1.+.018*fib*(1.-smoothstep(.004,.03,px));
   ${CRAFT_LOOK?impressions:''}
   float landAlpha=landA;
   if(level>.5&&landAlpha<.004)discard;
   vec2 p=chartXZ;
   if(level<.5){
+    // The reflection follows the same bearing as the projected sun.
+    // Sample grain in chart space so it stays on the river as we bank.
+    if(clockTime>4.1&&clockTime<9.8&&water>.0){
+      vec3 ray=normalize(vec3(chartXZ.x-cameraPosition.x,vRelief-cameraPosition.y,chartXZ.y-cameraPosition.z));
+      vec3 sun=normalize(vec3(1.,${morningY},${morningZ}));
+      float offAxis=ray.x*sun.z-ray.z*sun.x+.018*mott;
+      float vertical=max(0.,-ray.y-sun.y);
+      float falloff=exp(-vertical*vertical*5.6);
+      float grain=vn(vec2(dot(chartXZ,sun.xz)*19.,dot(chartXZ,vec2(-sun.z,sun.x))*3.7));
+      float scatter=mix(.5+.85*grain,.93,smoothstep(.015,.09,px));
+      float path=(.43*exp(-55.*offAxis*offAxis)+.57*exp(-490.*offAxis*offAxis))*falloff;
+      float sunrise=smoothstep(4.1,5.25,clockTime)*(1.-smoothstep(7.1,9.8,clockTime));
+      totalEmissiveRadiance+=vec3(.39,.205,.064)*path*scatter*sunrise*water*max(0.,dot(ray.xz,sun.xz));
+    }
+    ${CRAFT_LOOK?cutFace:`
     // The paper's cut edge, as a thin shadow on the water. Capped: at grazing
     // views it grew into wide dark bands (Dec 17).
     vec2 shift=(cameraPosition.xz-chartXZ)*elevation/max(.02,cameraPosition.y);
@@ -106,6 +162,7 @@ const surface=`
     float side=smoothstep(-aws,aws,sds);
 
     base*=1.-.32*side*(1.-landA)*fx*insideW;
+    `}
   }
   float fronts=sin(p.x*.48+p.y*.48-clockTime*.131+sin(p.y*.79))+.74*cos(p.y*.72-p.x*.23-clockTime*.178+cos(p.x*.88));
   // Drifting cloud shadows: softer, and gone before the camera climbs, where
@@ -127,7 +184,7 @@ function sheet(level,uniforms,hole=0){
   const mat=new THREE.MeshLambertMaterial({color:0xffffff,depthFunc:THREE.LessDepth})
   // Anti-aliased shore edge of the raised land (needs MSAA, stage.js).
   if(level>.5)mat.alphaToCoverage=true
-  mat.customProgramCacheKey=()=> 'intro-chart-v8-'+level+'-'+hole
+  mat.customProgramCacheKey=()=> 'intro-chart-v9-'+level+'-'+hole
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms,{level:{value:level},hole:{value:hole}})
     // Relief (terrain.js): the height field lifts the sheet, and its slope
@@ -135,7 +192,10 @@ function sheet(level,uniforms,hole=0){
     s.vertexShader=`varying vec2 chartXZ;varying float vRelief;uniform float roll;uniform vec2 rose;
       uniform sampler2D terrainMap;uniform float tScale,relief,tShade;uniform vec2 texel;uniform vec4 frame,wideFrame;
       uniform float roseFlat;
-      uniform sampler2D wet,wetWide;
+      // Keep the relief fixed to the same grid used by house foundations.
+      // Only the printed contour gets the higher resolution texture.
+      uniform sampler2D heightMask,wetWide;
+      #define wet heightMask
       // Height meets the water exactly on the vector shore (the coarse height
       // grid alone left steps along the coast, Dec 17).
 `+shoreFn+`
@@ -151,7 +211,8 @@ function sheet(level,uniforms,hole=0){
     s.fragmentShader=`
       varying vec2 chartXZ;
       varying float vRelief;
-      uniform sampler2D wet,chart,contactMap,wetWide,chartWide;
+      uniform sampler2D wet,chart,contactMap,wetWide,chartWide,terrainMap;
+      uniform float tScale;
       uniform vec2 rose;
       uniform vec4 frame,wideFrame;
       uniform float elevation,clockTime,level,roll,fx,contact,hole;
@@ -190,33 +251,40 @@ function streetSampler(roll,terrain,image,bounds){
   ctx.drawImage(image,-left,-top)
   const data=ctx.getImageData(0,0,canvas.width,canvas.height).data
   const cache=new Map()
+  function shore(x,z){
+    const a=px(x)-left,b=pz(z)-top,s=Math.floor(a),t=Math.floor(b)
+    if(s<0||t<0||s+1>=canvas.width||t+1>=canvas.height)return NaN
+    const u=a-s,v=b-t
+    const sample=(x,y)=>data[(x+y*canvas.width)*4]
+    return (sample(s,t)*(1-u)+sample(s+1,t)*u)*(1-v)
+      +(sample(s,t+1)*(1-u)+sample(s+1,t+1)*u)*v
+  }
   function vertex(i,j){
     const key=j*(n+1)+i
     if(cache.has(key))return cache.get(key)
     const x=i*dx-width/2,z=j*dz-height/2
-    const a=px(x)-left,b=pz(z)-top,s=Math.floor(a),t=Math.floor(b)
-    const u=a-s,v=b-t
-    const sample=(x,y)=>data[(x+y*canvas.width)*4]
-    const sdf=(sample(s,t)*(1-u)+sample(s+1,t)*u)*(1-v)
-      +(sample(s,t+1)*(1-u)+sample(s+1,t+1)*u)*v
+    const sdf=shore(x,z)
     const h=terrain.heightAt(x,z)*(Number.isFinite(sdf)?ramp(128,208,sdf):1)
     cache.set(key,h)
     return h
   }
   // PlaneGeometry splits each cell from SW to NE.
-  return (x,z)=>{
+  const sampleHeight=(x,z)=>{
     const a=(x+width/2)/dx,b=(z+height/2)/dz
     const i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j
     const east=vertex(i+1,j),south=vertex(i,j+1)
     return .014+(u+v<=1?east*u+south*v+vertex(i,j)*(1-u-v)
       :east*(1-v)+south*(1-u)+vertex(i+1,j+1)*(u+v-1))
   }
+  // Signed distance uses 16 levels per chart unit. Street margins are in km.
+  sampleHeight.isLand=(x,z,margin=0)=>shore(x,z)>128+16*km*margin
+  return sampleHeight
 }
 
 export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide){
   const low=quality==='low',b=frame(14/9),wf=wideFrame(),[x,,z]=F.frames[0].position
   const stamps=contactMap(atlas)
-  const U={chart:{value:chart},wet:{value:mask},contactMap:{value:stamps},
+  const U={chart:{value:chart},heightMask:{value:mask},wet:{value:mask},contactMap:{value:stamps},
     frame:{value:new THREE.Vector4(b.x,b.z,b.width,b.height)},
     wideFrame:{value:new THREE.Vector4(wf.x,wf.z,wf.width,wf.height)},chartWide:{value:wide},wetWide:{value:maskWide},rose:{value:new THREE.Vector2(x,z)},
     elevation:{value:.014},clockTime:{value:0},roll:{value:1},fx:{value:1},contact:{value:0},
@@ -236,7 +304,7 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
   const under=new THREE.Mesh(flat,sheet(0,U,1))
   under.position.y=-.004;under.receiveShadow=!low;under.visible=false;scene.add(under)
   return {
-    streetSampler:()=>streetSampler(roll,terrain,U.wet.value.image,b),
+    streetSampler:()=>streetSampler(roll,terrain,mask.image,b),
     swap(tex){U.wet.value=tex},
     draw(t){
       U.clockTime.value=t;U.fx.value=1-ramp(...F.fxOut,t)

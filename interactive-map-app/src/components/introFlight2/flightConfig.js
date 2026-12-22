@@ -70,22 +70,22 @@ export const FLIGHT={
   // once the camera has gone past it, or (the generating station) as the
   // camera climbs away. Each takes FOLD seconds.
   leave:{champlain:12.4,lock:13.25,biosphere:16.2,cartier:17.35,port:20.7,
-    marcotte:24.5,centrale:31.2},
+    marcotte:24.5,centrale:28.65},
   fold:1.15,
   // Model space placement in the narrow channel on the printed chart.
+  stationSite:{yaw:-1.083,mid:[-.4373,-7.5362],house:[-.205,-7.248]},
   lockSite:{x:10.184,z:2.09,yaw:.235,scale:.68},
   level:[10.47,11.18],gates:[11.08,11.58],lift:[10.73,11.48],ship:[11.29,12.83],hills:[4.1,8.2],
-  // The first connections (from Montréal) now draw slowly through the tour
-  // of the island (17 to 29 s); the rest as before, LATE later.
-  ink:{first:17,last:36.5,stagger:.14,starts:[17,29.2,32.1,34.4],shore:1.24},
+  // Wait for the dam to settle before drawing over the river.
+  ink:{first:30.55,last:36.5,stagger:.14,starts:[30.55,32.15,33.65,35],shore:1.24},
   // Montréal's shore is traced, and its name shown, as the camera climbs.
-  montreal:28.97,
-  flatten:[37.9,43.2],dissolve:[43.75,46.45],
+  montreal:30.55,
+  flatten:[30.55,35.75],dissolve:[43.75,46.45],
   // The title and the two lines come in a little more slowly (Dec 19).
   title:[41,42.5],lines:[[42.9,44.3],[44.8,46.1]],explore:[45.5,46.5],
   // Times that were written out in the code before (Dec 18 value + LATE).
   fit:[27.5,36.4],land:[36.6,43.5],smoothEnd:[35,36.5],end:43.5,
-  fxOut:[43.5,46.5],inkOut:[38.95,43.1],contactOut:[38,43.1],noon:[25.5,40.5],
+  fxOut:[33.8,39.55],inkOut:[39.55,41.15],contactOut:[30.25,33.55],noon:[25.5,40.5],
   clouds:[26,27.5],aperture:[26.4,30.5],hillNames:[30.5,33.5],
   // away (Dec 18): the camera climbs away from the river; the sounds fade.
   cues:{rotor:.22,river:4.08,away:28.3,arrive:41},
@@ -100,7 +100,7 @@ export const FLIGHT={
   // all, on desktops and phones alike.
   // (Biosphère and bridge stops moved earlier, 12.6-13.8 and 15-15.9, with
   // their names, Dec 19.)
-  pace:[[-5.5,0.7],[0,0.75],[3.6,0.78],[3.7,0.78],[4.2,0.5],[6.4,0.5],[6.9,0.78],[7.9,0.78],[8.4,0.5],[9.6,0.5],[10.1,0.78],[10.4,0.5],[11.4,0.5],[11.9,0.78],[12.1,0.78],[12.6,0.5],[13.8,0.5],[14.3,0.78],[14.5,0.78],[15,0.5],[15.9,0.5],[16.4,0.78],[17.2,0.78],[17.7,0.5],[19,0.5],[19.5,0.78],[21.5,0.78],[22,0.5],[23,0.5],[23.5,0.78],[26,0.78],[26.5,0.4],[28.1,0.4],[28.6,0.78],[31,0.85],[37,0.95],[41,0.8],[46.5,0.8]]
+  pace:[[-5.5,0.62],[-3.4,0.55],[0,0.59],[2.45,0.64],[3.6,0.78],[3.7,0.78],[4.2,0.5],[6.4,0.5],[6.9,0.78],[7.9,0.78],[8.4,0.5],[9.6,0.5],[10.1,0.78],[10.4,0.5],[11.4,0.5],[11.9,0.78],[12.1,0.78],[12.6,0.5],[13.8,0.5],[14.3,0.78],[14.5,0.78],[15,0.5],[15.9,0.5],[16.4,0.78],[17.2,0.78],[17.7,0.5],[19,0.5],[19.5,0.78],[21.5,0.78],[22,0.5],[23,0.5],[23.5,0.78],[26,0.78],[26.5,0.4],[28.1,0.4],[28.6,0.78],[31,0.85],[37,0.95],[41,0.8],[46.5,0.8]]
 }
 
 export function paceAt(t){

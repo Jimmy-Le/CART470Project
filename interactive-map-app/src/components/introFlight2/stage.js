@@ -9,6 +9,8 @@ import { drawMorning,focusDistance,focusBand,makeLens,makeLight } from './lighti
 import { cutOuts } from './air.js'
 import { makeGround } from './ground.js'
 import { makeTerrain } from './terrain.js'
+import { makeStreets, makeDistricts } from './streets.js'
+import { makeStreetLife } from './streetLife.js'
 import { makeTown } from './town.js'
 import { makeMoving } from './moving.js'
 import { makeSigns } from './signs.js'
@@ -44,20 +46,39 @@ export function makeStage(host,source,opts){
   const overlay=document.createElement('canvas'),ctx=overlay.getContext('2d')
   host.append(renderer.domElement,overlay)
   const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(43,1,.012,340),ortho=new THREE.OrthographicCamera()
-  let lockWake
+  let lockWake,streets,streetLife
   let disposed=false,active=quality,mask,maskWide,terrain,ground,light,lens,air,town,traffic,gulls,signs,pieces=[],camAt,W,H,ratio
   const paper=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})
   // The compass rose's own material (Dec 17): while flat it is printed on
   // the chart in sepia ink, and takes its brass colours as it rises.
   const printed={value:1}
+  const foilSun={value:new THREE.Vector3()}
   const rose=paper.clone()
   rose.onBeforeCompile=s=>{
     s.uniforms.printed=printed
+    s.uniforms.foilSun=foilSun
     s.fragmentShader='uniform float printed;\n'+s.fragmentShader.replace('#include <color_fragment>',
       `#include <color_fragment>
       float lum=dot(diffuseColor.rgb,vec3(.3,.59,.11));
       vec3 sepia=mix(vec3(.075,.05,.035),vec3(.62,.56,.43),smoothstep(.02,.5,lum));
       diffuseColor.rgb=mix(diffuseColor.rgb,sepia,printed);`)
+    if(CRAFT_LOOK){
+      // Only the metallic inks catch light. The concentric print has a
+      // brushed finish with opposing highlights on the compass rim.
+      s.fragmentShader='uniform vec3 foilSun;\n'+s.fragmentShader.replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        vec3 pigment=vColor.rgb;
+        float brass=step(.34,pigment.r)*step(.19,pigment.g)*step(pigment.b,.215);
+        vec2 radial=vPaperWorld.xz-vec2(${F.frames[0].position[0]},${F.frames[0].position[2]});
+        radial/=max(.001,length(radial));
+        vec3 halfLight=normalize(foilSun+normalize(cameraPosition-vPaperWorld));
+        float sheen=pow(abs(dot(radial,normalize(halfLight.xz+vec2(.0001)))),12.);
+        float glint=smoothstep(.0,.29,foilSun.y)*(1.-printed)*brass;
+        float brush=dot(vPaperWorld.xz,vec2(124.,-37.));
+        float leaf=1.+.13*sin(brush+sin(brush*.23))*(1.-smoothstep(.45,2.,fwidth(brush)));
+        totalEmissiveRadiance+=vec3(.55,.325,.075)*glint*(.085+.915*sheen)*leaf;
+      `)
+    }
   }
   rose.customProgramCacheKey=()=>'intro-rose-print'
   const linear=new Float32Array(256)
@@ -65,6 +86,7 @@ export function makeStage(host,source,opts){
 
   function clearScene(){
     lockWake?.dispose()
+    streets?.dispose();streetLife?.dispose()
     for(const {mesh,eddies} of pieces){
       mesh.geometry.dispose()
       eddies?.forEach(e=>e.wake.dispose())
@@ -92,10 +114,18 @@ export function makeStage(host,source,opts){
     renderer.shadowMap.type=THREE.PCFSoftShadowMap
     camAt=planCamera(lean)
     light=makeLight(scene,active);ground=makeGround(scene,atlas,active,null,mask,terrain,null,maskWide)
+    if(detailMask&&!lean)ground.swap(detailMask)
     lens=lean?null:makeLens(renderer,active)
     air=cutOuts(scene,active)
     // The east end's houses, parks and moving things (Dec 18).
-    town=makeTown(scene,ground.streetSampler(),active,camAt);traffic=makeMoving(scene,atlas,active);gulls=makeGulls(scene,active,atlas)
+    const streetHeight=ground.streetSampler()
+    const district=CRAFT_LOOK?makeDistricts(streetHeight,active):undefined
+    town=makeTown(scene,streetHeight,active,camAt,district)
+    if(CRAFT_LOOK){
+      streets=makeStreets(scene,streetHeight,active,district)
+      streetLife=makeStreetLife(scene,streetHeight,active,district)
+    }
+    traffic=makeMoving(scene,atlas,active);gulls=makeGulls(scene,active,atlas)
     // Paper name signs and the two river names (Dec 19).
     signs=makeSigns(scene,atlas,active)
     let parts=0
@@ -137,14 +167,14 @@ export function makeStage(host,source,opts){
       },undefined,()=>reject(Error('Could not load '+url)))
     })
   }
-  let large=null
+  let large=null,detailMask
   function upgrade(){
     if(active==='low'||!atlas.big||renderer.capabilities.maxTextureSize<5600)return Promise.resolve(false)
     // The 5600-wide shore field (no chart picture any more, Dec 17).
     if(!large)large=loadTex(base+atlas.big,false).then(tex=>{
       if(!tex)return false
       renderer.initTexture(tex)
-      ground.swap(tex);mask.dispose();mask=tex
+      ground.swap(tex);detailMask=tex
       host.dataset.texture='5600'
       return true
     }).catch(err=>{console.warn(err);return false})
@@ -165,6 +195,13 @@ export function makeStage(host,source,opts){
       const g=atlas.heightAt(view.eye[0],view.eye[2])*(1-ramp(...F.flatten,t))*ramp(5,8,t)
       if(view.eye[1]<g+.3)view.eye[1]=g+.3
     }
+    view.focus=focusDistance(t,view,atlas)
+    if(CRAFT_LOOK&&t>5&&t<29){
+      // A closer focus narrows the field by at most 0.55 percent.
+      const weight=ramp(5,7,t)*(1-ramp(27,29,t))
+      view.f*=1+.0055*weight*(1-ramp(.45,3.4,view.focus))
+      view.fov=2*Math.atan(.5/view.f)
+    }
     return view
   }
   function draw(t,lang='en'){
@@ -179,9 +216,12 @@ export function makeStage(host,source,opts){
     }else{camera.aspect=W/H;camera.fov=view.fov*180/Math.PI}
     cam.near=Math.max(.008,y*.052);cam.position.set(x,y,z);cam.up.fromArray(view.up)
     cam.lookAt(x+dx,y+dy,z+dz);cam.updateProjectionMatrix()
-    const focus=focusDistance(t,view,atlas),sun=light.set(t,view,focus)
+    const focus=view.focus,sun=light.set(t,view,focus)
+    foilSun.value.copy(sun)
     if(clouds)clouds.time.value=t
-    ground.draw(t);air.draw(t,view);town.draw(t);traffic.draw(t,view);gulls.draw(t,view);signs.draw(t,view,lang)
+    ground.draw(t);air.draw(t,view);town.draw(t)
+    streets?.draw(t);streetLife?.draw(t)
+    traffic.draw(t,view);gulls.draw(t,view);signs.draw(t,view,lang)
     // Printed while flat; the layers draw in order, ignoring depth, until it
     // has some height.
     printed.value=Math.max(1-ramp(-3.3,-1.5,t),ramp(3.5,4.5,t))
@@ -233,7 +273,7 @@ export function makeStage(host,source,opts){
     if(disposed)return
     disposed=true
     renderer.domElement.removeEventListener('webglcontextlost',lost)
-    clearScene();paper.dispose();rose.dispose();mask?.dispose();maskWide?.dispose();terrain?.dispose()
+    clearScene();paper.dispose();rose.dispose();mask?.dispose();detailMask?.dispose();maskWide?.dispose();terrain?.dispose()
     renderer.dispose();renderer.domElement.remove();overlay.remove()
   }
   return {ready,draw,plan,configure,upgrade,dispose,get quality(){return active}}

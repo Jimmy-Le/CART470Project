@@ -30,7 +30,7 @@ const LEAVES=[0x536249,0x788060,0x66704f]
 const RISE=1.1 // seconds a house takes to stand up
 const SINK=.9 // and to fold back
 
-export function makeTown(scene,H,quality,camAt){
+export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[]}={}){
   const lean=quality==='low'
   const facades=printFacades()
   // Only fold balconies and stairs on the blocks passed at close range.
@@ -39,7 +39,7 @@ export function makeTown(scene,H,quality,camAt){
     return {t,view:camAt(t,1.85)}
   })
   const A=city.angle,ax=[Math.sin(A),-Math.cos(A)],cx=[Math.cos(A),Math.sin(A)]
-  const bases=[],times=[],corners=[]
+  const bases=[],times=[],corners=[],marks=[]
   const pos=[],uv=[],col=[],home=[],leaves=[]
   let at=[0,0,0,0],gone=0
   const color=new THREE.Color()
@@ -55,7 +55,7 @@ export function makeTown(scene,H,quality,camAt){
   const P=(u,y,v)=>[ox+u*ax[0]+v*cx[0],oy+y,oz+u*ax[1]+v*cx[1]]
   // Fit the footing below all four corners, leaving the roof level.
   let foot=0
-  function site(x,z,w,d,start,end){
+  function site(x,z,w,d,start,end,tree=false){
     ox=x;oz=z;oy=H(x,z)
     let low=oy,high=oy
     for(const a of [-1,1])for(const b of [-1,1]){
@@ -67,12 +67,14 @@ export function makeTown(scene,H,quality,camAt){
     oy=high
     // Keep the base embedded when the finer coastline texture arrives.
     foot=low-high-(lean?.003:.006)
+    // The final trees settle just after the houses on the same block.
+    if(tree&&end>26.8)end+=.26
     at=[x,oy+foot,z,start];gone=end
     // Soft contact print under each lot, including when shadow maps are off.
     for(const a of [-1,1])for(const b of [-1,1]){
       const [u,,v]=P(a*(w/2+.008),0,b*(d/2+.008))
       bases.push(u,H(u,v)+.00045,v)
-      times.push(start,end);corners.push(a,b)
+      times.push(start,end);corners.push(a,b);marks.push(tree?0:1)
     }
   }
   function printWall(a,b,c,d,style,floors,end=false){
@@ -107,7 +109,7 @@ export function makeTown(scene,H,quality,camAt){
 
   // Dec 19: no house, tree or church on a 3D name or just in front of it.
   const feet=nameFootprints(lean)
-  for(const [x,z,w,d,h,roof,phone,start,end] of city.houses){
+  for(const [x,z,w,d,h,roof,phone,start,end] of houses){
     if(lean&&!phone)continue
     if(nearName(feet,x,z))continue
     site(x,z,w,d,start,end)
@@ -132,6 +134,10 @@ export function makeTown(scene,H,quality,camAt){
         if(style%2===0)block(-w*.16,0,w*.31,.007,h,h+.0025,shade,ink,blue)
         for(let j=1;j<floors;j++){
           const y=h*j/floors
+          // A narrow printed shadow beneath the folded balcony.
+          const back=side*(d/2+.00015)
+          quad(P(-w*.43,y-.002,back),P(w*.43,y-.002,back),
+            P(w*.43,y-.00095,back),P(-w*.43,y-.00095,back),umber)
           block(0,side*(d/2+.002),w*.86,.004,y-.001,y,ink,umber,cream)
           quad(P(-w*.43,y+.002,lip),P(w*.43,y+.002,lip),P(w*.43,y+.0028,lip),P(-w*.43,y+.0028,lip),ink)
           for(const u of [-.42,0,.42])quad(P(w*u,y,lip),P(w*u+.0006,y,lip),P(w*u+.0006,y+.002,lip),P(w*u,y+.002,lip),ink)
@@ -167,10 +173,10 @@ export function makeTown(scene,H,quality,camAt){
     }
   }
 
-  for(const [x,z,s,phone,start,end] of city.trees){
+  for(const [x,z,s,phone,start,end] of city.trees.concat(groves)){
     if(lean&&!phone)continue
     if(nearName(feet,x,z))continue
-    site(x,z,s*.84,s*.84,start,end)
+    site(x,z,s*.84,s*.84,start,end,true)
     const seed=x*1531+z*829
     // Three crossed paper cut-outs, like the trees by the Biosphère.
     for(let i=0;i<3;i++){
@@ -206,6 +212,7 @@ export function makeTown(scene,H,quality,camAt){
   // and shrinks away.
   const contact=new THREE.BufferGeometry()
   contact.setAttribute('position',new THREE.Float32BufferAttribute(bases,3))
+  contact.setAttribute('mark',new THREE.Float32BufferAttribute(marks,1))
   contact.setAttribute('span',new THREE.Float32BufferAttribute(times,2))
   contact.setAttribute('uv',new THREE.Float32BufferAttribute(corners,2))
   const indices=[]
@@ -215,19 +222,32 @@ export function makeTown(scene,H,quality,camAt){
     uniforms:U,transparent:true,depthWrite:false,side:THREE.DoubleSide,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     vertexShader:`uniform float townTime;
+      uniform float townRelief;
       attribute vec2 span;
+      attribute float mark;
+      varying float printAmount;
       varying float amount;
       varying vec2 edge;
       void main(){
         edge=uv;
         amount=smoothstep(span.x,span.x+.65,townTime)*(1.-smoothstep(span.y,span.y+.8,townTime));
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        float dt=townTime-span.y;
+        printAmount=mark*smoothstep(26.5,27.6,span.y)*smoothstep(.12,.85,dt)
+          *(1.-smoothstep(1.25,3.05,dt));
+        vec3 page=position;
+        page.y=position.y*townRelief+.0002;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(page,1.);
       }`,
     fragmentShader:`varying float amount;
+      varying float printAmount;
       varying vec2 edge;
       void main(){
         vec2 fade=1.-smoothstep(vec2(.46),vec2(1.),abs(edge));
-        gl_FragColor=vec4(.16,.089,.046,.42*fade.x*fade.y*amount);
+        float boxEdge=max(abs(edge.x),abs(edge.y));
+        float aa=clamp(fwidth(boxEdge)*.55,.025,.6);
+        float outline=1.-smoothstep(.045,.07+aa,abs(boxEdge-.71));
+        float stamp=(.12+.51*outline)*(1.-smoothstep(.76,.76+aa,boxEdge));
+        gl_FragColor=vec4(.16,.089,.046,.56*fade.x*fade.y*amount+stamp*printAmount);
         #include <colorspace_fragment>
       }`
   })
@@ -242,7 +262,11 @@ export function makeTown(scene,H,quality,camAt){
       float spread=smoothstep(0.,.3,grow)*smoothstep(0.,.25,townRelief);
       float ground=home.y*townRelief;
       transformed.xz=home.xz+(transformed.xz-home.xz)*spread;
-      transformed.y=ground+(transformed.y-home.y)*up;`)
+      // Hinge the last rows toward the river, keeping the foot fixed.
+      float fold=smoothstep(26.5,27.6,leave)*smoothstep(leave,leave+${SINK.toFixed(2)},townTime);
+      float hinge=fold*1.5707963;
+      transformed.xz+=vec2(.62,.21)*(transformed.y-home.y)*sin(hinge)*spread;
+      transformed.y=ground+(transformed.y-home.y)*up*cos(hinge);`)
   }
   const material=new THREE.MeshLambertMaterial({map:facades,vertexColors:true,side:THREE.DoubleSide})
   material.onBeforeCompile=rise
@@ -261,7 +285,8 @@ export function makeTown(scene,H,quality,camAt){
   return {
     draw(t){
       const relief=1-ramp(...F.flatten,t)
-      shadows.visible=mesh.visible=t>first&&t<last&&relief>.001
+      mesh.visible=t>first&&t<last+.26&&relief>.001
+      shadows.visible=t>first&&t<last+2.2&&relief>.001
       U.townTime.value=t
       U.townRelief.value=relief
     },

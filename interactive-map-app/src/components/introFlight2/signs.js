@@ -78,19 +78,30 @@ export function makeSigns(scene,atlas,quality){
   const H=atlas.heightAt??(()=>0)
   const cam=planCamera(lean)
   const disposables=[],words=[]
-  // One soft contact strip per baseline. Real cast shadows remain on
-  // high quality; the strip also grounds the letters on low quality.
-  const contact=CRAFT_LOOK?new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,
-    vertexShader:`varying vec2 v;
-      void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 v;
-      void main(){
-        float a=1.-smoothstep(.0,.5,abs(v.y-.5));
-        gl_FragColor=vec4(.28,.16,.08,.38*a*smoothstep(0.,.1,min(v.x,1.-v.x)));
-      }`
-  }):null
-  if(contact)disposables.push(contact)
+  // The moving shadow frustum can clip a word while it is still readable.
+  // Print its front-face silhouettes on the terrain instead of a baseline.
+  function letterShadow(bottom,size,base,sx,sz,c,s,river){
+    const positions=[]
+    for(const {mesh} of bottom.letters){
+      const geo=mesh.geometry,attr=geo.attributes.position
+      const {start,count}=geo.groups[0]
+      for(let i=start;i<start+count;i++){
+        if(attr.getZ(i)<=0)continue // back face duplicates the same shape
+        const offset=attr.getY(i)+size*.31
+        const x=mesh.position.x+attr.getX(i)-offset*.43
+        const z=(river?.67:-.57)*offset
+        const y=H(sx+x*c+z*s,sz-x*s+z*c)-base+.003
+        positions.push(x,y,z)
+      }
+    }
+    const geometry=new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
+    const material=new THREE.MeshBasicMaterial({color:0x422c21,side:THREE.DoubleSide,
+      transparent:true,opacity:.34,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})
+    material.forceSinglePass=true
+    disposables.push(geometry,material)
+    return new THREE.Mesh(geometry,material)
+  }
   const sides=new THREE.MeshLambertMaterial({color:edge})
   disposables.push(sides)
   const faces={}
@@ -119,7 +130,7 @@ export function makeSigns(scene,atlas,quality){
     for(const c of chars){
       if(c!==' '){
         const mesh=new THREE.Mesh(letter(c,size),[faceOf(colour),sides])
-        mesh.castShadow=!lean
+        mesh.castShadow=!lean&&!CRAFT_LOOK
         out.push({mesh,x:x+advance(c,size)*.5,left:x,right:x+advance(c,size)})
         mesh.position.x=x
       }
@@ -187,18 +198,8 @@ export function makeSigns(scene,atlas,quality){
         top=Math.max(top,g)
         group.add(L.mesh);parts.push(L.mesh)
       }
-      if(contact&&bottom.width>0){
-        const geo=new THREE.PlaneGeometry(bottom.width+size*.3,size*.48,24,1).rotateX(-Math.PI/2)
-        const pos=geo.attributes.position
-        for(let i=0;i<pos.count;i++){
-          const [wx,wz]=at(pos.getX(i))
-          pos.setY(i,Math.max(0,H(wx,wz))-base+.002)
-        }
-        disposables.push(geo)
-        const shadow=new THREE.Mesh(geo,contact)
-        shadow.position.z=-size*.07
-        group.add(shadow)
-      }
+      const shadow=CRAFT_LOOK?letterShadow(bottom,size,base,sx,sz,c,s,!n.kind):null
+      if(shadow)group.add(shadow)
       if(lines.length>1)for(const L of lines[0].letters){
         // No shadow from the top line: it fell between the lines as a
         // second, mirrored copy of the name.
@@ -207,7 +208,7 @@ export function makeSigns(scene,atlas,quality){
         group.add(L.mesh);parts.push(L.mesh)
       }
       group.visible=false;root.add(group)
-      return {group,parts}
+      return {group,parts,shadow}
     })
     root.visible=false;scene.add(root)
     words.push({root,langs,kind:n.kind,leave:n.leave??F.leave[n.kind]??99})
@@ -226,7 +227,9 @@ export function makeSigns(scene,atlas,quality){
         w.root.visible=k>.01
         if(!w.root.visible)continue
         w.langs.forEach((g,i)=>{g.group.visible=i===l})
-        for(const m of w.langs[l].parts)m.scale.set(1,k,1)
+        const {parts,shadow}=w.langs[l]
+        if(shadow)shadow.material.opacity=.34*ramp(0,.38,k)
+        for(const m of parts)m.scale.set(1,k,k)
       }
     },
     dispose(){disposables.forEach(d=>d.dispose())}

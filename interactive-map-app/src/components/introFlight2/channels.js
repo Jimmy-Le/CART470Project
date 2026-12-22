@@ -12,7 +12,7 @@ export function solarTurn(t){
   const ease=x=>x*x*(2-x)
   const edge=.085
   const s=u<edge?edge*ease(u/edge):u>1-edge?1-edge*ease((1-u)/edge):u
-  const progress=s+.045*Math.sin(2*Math.PI*s)
+  const progress=s+.022*Math.sin(2*Math.PI*s)
   return 4*Math.PI*(progress-1)
 }
 
