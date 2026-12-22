@@ -255,6 +255,11 @@ export function paperModels(atlas,phone=false){
         for(let i=-9;i<=9;i++)box(sign*.067,.036,i*.073,.009,.012,.011,umber,shade,ink)
         box(sign*.113,.002,.29,.048,.059,.11,cream,umber,shade)
       }
+      if(CRAFT_LOOK){
+        start(0,yaw,{chamber:true})
+        box(0,.006,0,.113,.001,.932,blue,blue,0x80a7a6)
+        for(const side of [-1,1])box(.054*side,.007,0,.002,.0006,.923,cream,cream,cream)
+      }
       for(const end of [-1,1]){
         const lane=end*.471
         for(const sign of [-1,1]){
@@ -333,10 +338,21 @@ export function paperModels(atlas,phone=false){
         }
         box(u,h,.066,.158,.01,.59,steel,ink,shade)
         box(u,h+.01,-.154,.133,.056,.12,cream,shade,steel)
-        if(CRAFT_LOOK)part(kind,at,{delay:.12,yaw,hoist:'cable'})
+        if(CRAFT_LOOK){
+          // A lighter beside the quay supports the cargo until pickup.
+          box(u,0,.25,.235,.018,.09,steelInk,ink,shade)
+          box(u-.093,.018,.25,.033,.027,.062,cream,shade,steel)
+          part(kind,at,{delay:.12,yaw,hoist:'cable'})
+        }
         for(let j of [-1,1])beam([u+j*.055,h,.25],[u+j*.055,h-.105,.25],.002,ink)
         if(CRAFT_LOOK)part(kind,at,{delay:.12,yaw,hoist:'load'})
         box(u,h-.128,.25,.124,.026,.042,steel,ink,light)
+        if(CRAFT_LOOK){
+          part(kind,at,{delay:.12,yaw,hoist:'cargo'})
+          box(u,.018,.25,.12,.054,.045,red,umber,0xc4784e)
+          for(let j=-5;j<=5;j++)for(const side of [-1,1])
+            box(u+j*.01,.021,.25+side*.0225,.002,.048,.002,0xc87951,umber,red)
+        }
       }
     }
     if(kind==='marcotte'){
@@ -407,9 +423,12 @@ export function paperModels(atlas,phone=false){
       }
       for(let i=0;i<n;i++){
         const u=-L/2+L*(i+.5)/n
+        const spill=26.76+.93*i/n
+        if(CRAFT_LOOK)part(kind,there(mid,.016),{delay:.12,yaw,spill})
         box(u,-.004,.004,L/n-.014,.022,.006,steelInk,ink,umber)
         // The weir's lip and the white water below it (more in moving.js).
-        if(!phone)for(let k=0;k<3;k++)quad([u-.012,.0005,-.03-k*.018],[u+.012,.0005,-.03-k*.018],[u+.009,.0005,-.04-k*.018],[u-.009,.0005,-.04-k*.018],k?0xe9e2cc:0xf8f3e2)
+        if(CRAFT_LOOK)part(kind,there(mid,.016),{delay:.12,yaw,foam:spill})
+        if(!phone||CRAFT_LOOK)for(let k=0;k<3;k++)quad([u-.012,.0005,-.03-k*.018],[u+.012,.0005,-.03-k*.018],[u+.009,.0005,-.04-k*.018],[u-.009,.0005,-.04-k*.018],k?0xe9e2cc:0xf8f3e2)
       }
     }
     if(kind==='refinery'){

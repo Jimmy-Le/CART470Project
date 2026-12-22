@@ -119,6 +119,7 @@ const surface=`
   base=mix(base,vec3(.36,.302,.224),smoothstep(-.06,.19,fold));
   base+=vec3(.19,.157,.09)*exp(-abs(fold)*11.);
   // (No contour lines: the relief shows by its light and shade alone, Dec 17.)
+
   diffuseColor.rgb=base;
   if(level>.5)diffuseColor.a=landAlpha;
 `
@@ -174,6 +175,44 @@ function contactMap(atlas){
   // (No stamps under the hills: they are relief now, not paper models.)
   return new THREE.CanvasTexture(c)
 }
+// Read only the part of the shore field under the town. The land shader
+// tapers the terrain at the bank before the grid interpolates its height.
+function streetSampler(roll,terrain,image,bounds){
+  const {width,height,widthSegments:n,heightSegments:m}=roll.parameters
+  const dx=width/n,dz=height/m
+  const px=x=>((x-bounds.x)/bounds.width+.5)*image.width-.5
+  const pz=z=>((z-bounds.z)/bounds.height+.5)*image.height-.5
+  const canvas=document.createElement('canvas')
+  const left=Math.floor(px(-3)),top=Math.floor(pz(-21))
+  canvas.width=Math.ceil(px(15))-left+2
+  canvas.height=Math.ceil(pz(2))-top+2
+  const ctx=canvas.getContext('2d')
+  ctx.drawImage(image,-left,-top)
+  const data=ctx.getImageData(0,0,canvas.width,canvas.height).data
+  const cache=new Map()
+  function vertex(i,j){
+    const key=j*(n+1)+i
+    if(cache.has(key))return cache.get(key)
+    const x=i*dx-width/2,z=j*dz-height/2
+    const a=px(x)-left,b=pz(z)-top,s=Math.floor(a),t=Math.floor(b)
+    const u=a-s,v=b-t
+    const sample=(x,y)=>data[(x+y*canvas.width)*4]
+    const sdf=(sample(s,t)*(1-u)+sample(s+1,t)*u)*(1-v)
+      +(sample(s,t+1)*(1-u)+sample(s+1,t+1)*u)*v
+    const h=terrain.heightAt(x,z)*(Number.isFinite(sdf)?ramp(128,208,sdf):1)
+    cache.set(key,h)
+    return h
+  }
+  // PlaneGeometry splits each cell from SW to NE.
+  return (x,z)=>{
+    const a=(x+width/2)/dx,b=(z+height/2)/dz
+    const i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j
+    const east=vertex(i+1,j),south=vertex(i,j+1)
+    return .014+(u+v<=1?east*u+south*v+vertex(i,j)*(1-u-v)
+      :east*(1-v)+south*(1-u)+vertex(i+1,j+1)*(u+v-1))
+  }
+}
+
 export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide){
   const low=quality==='low',b=frame(14/9),wf=wideFrame(),[x,,z]=F.frames[0].position
   const stamps=contactMap(atlas)
@@ -197,6 +236,7 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
   const under=new THREE.Mesh(flat,sheet(0,U,1))
   under.position.y=-.004;under.receiveShadow=!low;under.visible=false;scene.add(under)
   return {
+    streetSampler:()=>streetSampler(roll,terrain,U.wet.value.image,b),
     swap(tex){U.wet.value=tex},
     draw(t){
       U.clockTime.value=t;U.fx.value=1-ramp(...F.fxOut,t)

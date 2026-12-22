@@ -90,6 +90,39 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
       pool(...tip,width*1.22,'#ffefbf',1)
     }
   }
+  // The quadratic control point lies on the perpendicular bisector, so
+  // a gradient along the chord advances evenly in the curve parameter.
+  const hits=new Map()
+  if(CRAFT_LOOK&&t>=F.ink.last&&t<F.inkOut[0]+.35){
+    const pulse=t-F.ink.last
+    for(const e of routes){
+      const travel=.52,age=pulse-.12-e.wave*travel
+      if(age<-.12||age>travel+.54)continue
+      const mark=(id,dt)=>{
+        const glow=ramp(-.12,.06,dt)*(1-ramp(.06,.54,dt))
+        if(glow>0)hits.set(id,Math.max(glow,hits.get(id)||0))
+      }
+      mark(e.a,age);mark(e.b,age-travel)
+      const [ax,ay]=project(e.points[0][0],.04,e.points[0][1])
+      const [bx,by]=project(e.points.at(-1)[0],.04,e.points.at(-1)[1])
+      const dx=bx-ax,dy=by-ay,s=age/travel
+      const gold=ctx.createLinearGradient(ax+dx*(s-.88),ay+dy*(s-.88),ax+dx*(s+.26),ay+dy*(s+.26))
+      gold.addColorStop(0,'rgba(171,110,44,0)')
+      gold.addColorStop(.41,'rgba(185,125,53,.46)')
+      gold.addColorStop(.68,'#d9a258')
+      gold.addColorStop(.78,'#ffe4a4')
+      gold.addColorStop(.88,'rgba(218,160,73,.68)')
+      gold.addColorStop(1,'rgba(194,138,57,0)')
+      ctx.beginPath();ctx.moveTo(ax,ay)
+      for(const [x,z] of e.points){
+        const [u,v]=project(x,.04,z)
+        ctx.lineTo(u,v)
+      }
+      ctx.strokeStyle=gold
+      ctx.lineWidth=width*3.6;ctx.globalAlpha=.13*inkAlpha;ctx.stroke()
+      ctx.lineWidth=width*1.23;ctx.globalAlpha=.92*inkAlpha;ctx.stroke()
+    }
+  }
   // Opening (Dec 17): the rhumb lines of an old chart run out from the lake
   // across the whole map, and the compass rises where they meet.
   if(t<1.2){
@@ -109,7 +142,7 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
         const main=i%4===0,half=i%2===0
         ctx.strokeStyle=main?'#7a3b2b':half?'#4b4338':'#9a6a26'
         ctx.lineWidth=main?1.9:half?1.4:1.1
-        ctx.globalAlpha=fade*(main?.85:half?.6:.5)
+        ctx.globalAlpha=fade*(main?.85:half?.6:.5)*(1-.56*ramp(-4.4,-1.9,t))
         ctx.stroke()
       }
       ctx.restore()
@@ -165,6 +198,15 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     const phase=ramp(F.ink.shore,F.ink.shore+1.39,shore)
     pool(u,v,size*2.9,'#ffd589',k*.27)
     pool(u,v,size,'#773d29',k);pool(u,v,size*.67,'#ffe7ac',k)
+    const hit=hits.get(a.id)
+    if(hit){
+      const radius=size*(1.9+hit)
+      const halo=ctx.createRadialGradient(u,v,0,u,v,radius)
+      halo.addColorStop(0,'#ffdc92')
+      halo.addColorStop(1,'rgba(208,151,72,0)')
+      pool(u,v,radius,halo,k*.68*hit)
+      pool(u,v,size*.72,'#fff1c9',k*hit)
+    }
     if(phase>0&&phase<1){
       const [rx,ry,rd]=coast?.length?project(coast[0][0],.014,coast[0][1]):[u,v,d]
       if(rd>.4)pool(rx,ry,size*(1+5*phase),'#fff3c5',k*(1-phase),true)

@@ -5,7 +5,7 @@ import { ramp,inverse } from './channels.js'
 import { paperModels } from './paper.js'
 import { planCamera,pose,schedule } from './sequence.js'
 import { drawInk } from './hud.js'
-import { focusDistance,focusBand,makeLens,makeLight } from './lighting.js'
+import { drawMorning,focusDistance,focusBand,makeLens,makeLight } from './lighting.js'
 import { cutOuts } from './air.js'
 import { makeGround } from './ground.js'
 import { makeTerrain } from './terrain.js'
@@ -95,7 +95,7 @@ export function makeStage(host,source,opts){
     lens=lean?null:makeLens(renderer,active)
     air=cutOuts(scene,active)
     // The east end's houses, parks and moving things (Dec 18).
-    town=makeTown(scene,atlas,active);traffic=makeMoving(scene,atlas,active);gulls=makeGulls(scene,active)
+    town=makeTown(scene,ground.streetSampler(),active,camAt);traffic=makeMoving(scene,atlas,active);gulls=makeGulls(scene,active,atlas)
     // Paper name signs and the two river names (Dec 19).
     signs=makeSigns(scene,atlas,active)
     let parts=0
@@ -202,10 +202,11 @@ export function makeStage(host,source,opts){
         mesh.matrix.fromArray(m)
         if(part.hoist){
           // Move the spreader and both suspension cables in crane-local space.
-          const rise=ramp(17.2,18.18,t)*(1-ramp(19.23,20.12,t))
-          const travel=ramp(17.93,19.16,t)
-          const lift=.071*rise
-          const local=hoistMatrix.makeTranslation(0,part.hoist==='cable'?0:lift,-.145*travel)
+          const rise=ramp(17.65,18.12,t)*(1-ramp(18.64,19.03,t))
+          const travel=ramp(18.08,18.64,t)
+          const release=part.hoist==='cargo'?0:.056*ramp(19.06,19.36,t)
+          const lift=.071*rise-.012*ramp(18.64,19.03,t)+release
+          const local=hoistMatrix.makeTranslation(0,part.hoist==='cable'?0:lift,-.25*travel)
           if(part.hoist==='cable'){
             local.elements[5]=1-lift/.105
             local.elements[13]=.2*(1-local.elements[5])
@@ -223,6 +224,7 @@ export function makeStage(host,source,opts){
     }
     else renderer.render(scene,cam)
     ctx.clearRect(0,0,W,H)
+    if(!lens)drawMorning(ctx,view,t,W,H)
     if(CRAFT_LOOK&&active!=='low')dust(ctx,t,W,H,view,sun)
     drawInk(ctx,view,atlas,plan,t,W,H,active==='low',lang)
     if(spatial&&t>F.cues.river&&t<F.cues.away)return spatial(view)

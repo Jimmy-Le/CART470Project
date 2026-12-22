@@ -1,5 +1,5 @@
 import { FLIGHT as F, standing, CRAFT_LOOK } from './flightConfig.js'
-import { frame, mix, clamp, ramp, xy } from './channels.js'
+import { frame, mix, clamp, ramp, xy, solarTurn } from './channels.js'
 
 const rad = Math.PI/180
 
@@ -212,6 +212,7 @@ export function pose(part,t){
     if(t>6.4)return null
     const tick=v=>Math.floor(v)+ramp(.04,.68,v%1)+.095*Math.sin(Math.PI*ramp(.59,.98,v%1))
     ry+=part.rate*tick(Math.min(t,3)*3)
+    if(part.needle&&CRAFT_LOOK)ry-=solarTurn(t)
     if(part.needle)ry+=.75*Math.exp(-6*Math.max(0,t-2.52))*Math.sin(19*Math.max(0,t-2.52))
     // From the printed rose on the chart (flat, sepia) it grows its height and
     // its brass colours where the ink lines meet; it sinks back into print as
@@ -235,6 +236,14 @@ export function pose(part,t){
     y*=relief
     if(part.gate)ry+=part.gate*((1-ramp(...F.gates,t))*.32-ramp(...F.gates,t)*1.545)
     if(part.lift)y+=F.lockSite.scale*.146*ramp(...F.lift,t)*relief
+    if(CRAFT_LOOK&&(part.chamber||part.ship))
+      y+=F.lockSite.scale*.023*(1-ramp(...F.level,t))*open
+    if(part.spill)y+=.012*ramp(part.spill,part.spill+.36,t)*open
+    if(part.foam){
+      const flow=ramp(part.foam,part.foam+.46,t)
+      if(!flow)return null
+      leaf*=flow*(1+.13*Math.sin(12*(t-part.foam)))
+    }
     if(part.ship){
       const slide=F.lockSite.scale*mix(.117,-.79,ramp(...F.ship,t))
       x+=slide*Math.sin(ry);z+=slide*Math.cos(ry)

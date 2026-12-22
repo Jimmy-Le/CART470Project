@@ -5,6 +5,9 @@ import { FLIGHT as F } from './flightConfig.js'
 export function cutOuts(scene,quality){
   const low=quality==='low',objects=[]
   const paper=new THREE.MeshLambertMaterial({side:THREE.DoubleSide,vertexColors:true})
+  const cloudPaper=paper.clone()
+  cloudPaper.transparent=true
+  cloudPaper.depthWrite=false
   const shape=cloud=>{
     const points=[],rgb=[]
     const tri=(a,b,c,col)=>{
@@ -30,7 +33,7 @@ export function cutOuts(scene,quality){
   }
   const wing=shape(false),cloud=shape(true)
   if(!low)for(let i=0;i<5;i++){
-    const obj=new THREE.Mesh(cloud,paper);scene.add(obj)
+    const obj=new THREE.Mesh(cloud,cloudPaper);scene.add(obj)
     objects.push({obj,i,cloud:true,seen:revealer()})
   }
   for(let i=0;i<(low?2:5);i++){
@@ -40,14 +43,14 @@ export function cutOuts(scene,quality){
     }
     scene.add(obj);objects.push({obj,i,seen:revealer()})
   }
-  // Dec 19: clouds and birds no longer grow out of nothing in view: each
-  // appears, and goes, only while it is off screen (channels.js revealer).
   return {draw(t,view){
+    // The pullback keeps clouds in frame, so don't wait for an offscreen exit.
+    cloudPaper.opacity=1-ramp(...F.clouds,t)
     for(const {obj,i,cloud,seen} of objects){
       if(cloud){
         const size=1.2+i*.32
         obj.position.set(-3+5*i+.059*t,1.26+i*.115,10-i*3.83+Math.cos(i*7)*3.7)
-        obj.visible=seen(t>3.3&&t<F.clouds[1],view,t,...obj.position.toArray(),size)
+        obj.visible=cloudPaper.opacity>0&&seen(t>3.3,view,t,...obj.position.toArray(),size)
         obj.scale.setScalar(size)
         obj.rotation.y=-1.17+i*.36
       }else{
@@ -62,5 +65,5 @@ export function cutOuts(scene,quality){
         obj.children.forEach(m=>{m.rotation.z=m.scale.x*.34*Math.sin(clock.wall*9.3+i)})
       }
     }
-  },dispose(){wing.dispose();cloud.dispose();paper.dispose()}}
+  },dispose(){wing.dispose();cloud.dispose();paper.dispose();cloudPaper.dispose()}}
 }

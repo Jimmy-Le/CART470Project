@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { FLIGHT as F } from './flightConfig.js'
 import {ramp,xy} from './channels.js'
 
 // Project the same drifting field onto the chart, letters and folded models.
@@ -14,13 +15,17 @@ export function cloudLight(){
       compile.call(this,shader,renderer)
       shader.uniforms.cloudTime=time
       shader.fragmentShader='uniform float cloudTime;\n'+shader.fragmentShader.replace(
-        '#include <dithering_fragment>',`
-        #include <dithering_fragment>
-        float cloudWeight=smoothstep(3.5,6.,cloudTime)*(1.-smoothstep(27.5,31.,cloudTime));
+        '#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        // Wind in map space. Keep the diffuse skylight in the shaded areas.
+        float cloudWeight=smoothstep(4.,6.,cloudTime)*(1.-smoothstep(${F.clouds[0].toFixed(2)},${F.clouds[1].toFixed(2)},cloudTime));
         if(cloudWeight>.001){
-          vec2 skyP=vPaperWorld.xz*vec2(.51,.73)+vec2(-.085,.057)*cloudTime;
-          float shade=paperNoise(vec3(skyP,8.2))+.26*paperNoise(vec3(skyP*2.6,2.1));
-          gl_FragColor.rgb*=1.-vec3(.144,.115,.079)*cloudWeight*smoothstep(.51,.89,shade);
+          vec2 skyP=(vPaperWorld.xz-vec2(.205,-.09)*cloudTime)*vec2(.64,.91);
+          float shade=paperNoise(vec3(skyP,8.2))+.25*paperNoise(vec3(skyP*2.7,2.1));
+          float cover=smoothstep(.49,.86,shade);
+          float sunBreak=1.-smoothstep(.27,.49,shade);
+          reflectedLight.directDiffuse*=1.+cloudWeight*(
+            vec3(.13,.095,.045)*sunBreak-vec3(.46,.39,.29)*cover);
         }`)
     }
   }

@@ -1,7 +1,48 @@
 import * as THREE from 'three'
-import { ramp, mix, clamp, xy } from './channels.js'
+import { ramp, mix, clamp, xy, solarTurn } from './channels.js'
 import { FLIGHT as F, PAPER_LOOK, CRAFT_LOOK } from './flightConfig.js'
 import { NAMES } from './signs.js'
+
+// A stylised low seasonal arc. Rotate the orbital plane so its rising
+// limb meets the river bearing exactly when we leave the compass.
+const morningZ=-.19,morningY=.035
+const tilt=32*Math.PI/180
+const dawnPhase=Math.asin(morningY/(Math.hypot(1,morningZ,morningY)*Math.sin(tilt)))
+const bearing=Math.atan(morningZ)-Math.atan2(Math.cos(tilt)*Math.sin(dawnPhase),Math.cos(dawnPhase))
+const solarPhase=t=>solarTurn(t)*.875+dawnPhase
+const altitude=t=>Math.sin(tilt)*Math.sin(solarPhase(t))
+function daylight(t){
+  if(!CRAFT_LOOK||t>=4.5)return 1
+  const twilight=ramp(-.49,.37,altitude(t))
+  const floor=.60-.36*ramp(-2*Math.PI,-Math.PI,solarPhase(t))
+  return mix(mix(floor,1,twilight),1,ramp(2.85,4.5,t))
+}
+
+// Hold the sun on the river bearing as the camera banks away.
+function morningProjection(view,t){
+  if(t<=3.6||view.ortho)return [0,0,0]
+  const [x,y,z]=view.eye
+  const [u,v,d]=view.project(x+1,y+morningY,z+morningZ)
+  const beam=.83*ramp(3.6,4.42,t)*ramp(.15,.65,d)
+  return [u,v,beam]
+}
+
+// The low preset skips the lens pass. Project the same sun onto its canvas.
+export function drawMorning(ctx,view,t,W,H){
+  const [u,v,beam]=morningProjection(view,t)
+  if(!beam)return
+  const a=u*W,b=v*H,r=.43*H
+  const glow=ctx.createRadialGradient(a,b,0,a,b,r)
+  glow.addColorStop(0,'#fff9d2')
+  glow.addColorStop(.04,'#fff9d2')
+  glow.addColorStop(.055,'rgba(255,213,131,.5)')
+  glow.addColorStop(1,'rgba(255,195,104,0)')
+  ctx.save()
+  ctx.globalAlpha=beam
+  ctx.fillStyle=glow
+  ctx.fillRect(a-r,b-r,2*r,2*r)
+  ctx.restore()
+}
 
 // Pull between the two distinct depth planes while both are in shot.
 const bridgePull=t=>ramp(14.48,15.22,t)
@@ -69,7 +110,7 @@ export function makeLens(renderer,quality){
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,0,1)
   const prior=new THREE.PerspectiveCamera()
   const U={shutter:{value:0},reproject:{value:new THREE.Matrix4()},source:{value:target.texture},depths:{value:target.depthTexture},
-    lens:{value:new THREE.Vector4()},pixel:{value:new THREE.Vector2()},sunUV:{value:new THREE.Vector3()},
+    lens:{value:new THREE.Vector4()},pixel:{value:new THREE.Vector2()},sunUV:{value:new THREE.Vector3()},keyUV:{value:new THREE.Vector2()},
     daylight:{value:0},amount:{value:1},seconds:{value:0},tilt:{value:new THREE.Vector3()},ink:{value:0}}
   const material=new THREE.ShaderMaterial({
     uniforms:U,depthTest:false,depthWrite:false,defines:{TAPS:high?10:5,TILT_TAPS:high?18:9,SHAFTS:high?1:0,CRAFT:CRAFT_LOOK?1:0,PAPER:PAPER_LOOK?1:0},
@@ -81,6 +122,7 @@ export function makeLens(renderer,quality){
     uniform float shutter;
     uniform mat4 reproject;
     uniform vec3 sunUV;
+    uniform vec2 keyUV;
     uniform vec2 pixel;
     uniform float seconds,daylight,amount,ink;
     uniform vec3 tilt;
@@ -148,7 +190,7 @@ export function makeLens(renderer,quality){
         float fade=ink*(1.-smoothstep(2.,6.,max(tiltR,radius)));
         // A pale lip just inside the top edge (the edge facing the light).
         #if CRAFT == 1
-        vec2 litDir=normalize(sunUV.xy-vec2(.5)+vec2(0.,.0001));
+        vec2 litDir=normalize(keyUV-vec2(.5)+vec2(0.,.0001));
         float above=linearDepth(tc+litDir*pixel*2.2);
         #else
         float above=linearDepth(tc+vec2(0.,2.*pixel.y));
@@ -167,7 +209,9 @@ export function makeLens(renderer,quality){
       float ratio=pixel.y/pixel.x;
       vec2 toSun=sunUV.xy-tc;
       float r=length(toSun*vec2(ratio,1.));
-      float disc=(.58*exp(-r*85.)+.25*exp(-r*6.2))*sunUV.z;
+      float transmission=smoothstep(1.,8.,d);
+      float disc=(.67*(1.-smoothstep(.015,.022,r))*transmission
+        +.34*exp(-r*24.)+.21*exp(-r*5.8))*sunUV.z;
       vec3 rays=vec3(0.);
       #if SHAFTS == 1
       if(sunUV.z>.001){
@@ -188,7 +232,7 @@ export function makeLens(renderer,quality){
       float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
       vec2 q=tc*2.-1.;
       float vignette=1.-.25*smoothstep(.26,1.97,dot(q,q));
-      vec3 printTone=(grade+vec3(1.,.66,.30)*disc+rays)*vignette+.018*noise;
+      vec3 printTone=(grade+vec3(1.,.78,.42)*disc+rays)*vignette+.018*noise;
       gl_FragColor=vec4(mix(rgb,printTone,amount),1.);
       #include <colorspace_fragment>
     }`
@@ -212,19 +256,19 @@ export function makeLens(renderer,quality){
       const rack=ramp(13.68,14.42,t)*(1-ramp(15.54,16.24,t))
       const scale=Math.min(1,1/(1080*U.pixel.value.y))
       U.lens.value.set(cam.near,cam.far,focus,aperture*(high?1.:.7)*(CRAFT_LOOK?1+scale*(3.3+5.7*rack)*ramp(5,8,t)*(1-ramp(28,31,t)):1))
-      // Daylight throughout (Dec 17): the opening is the day-lit map (was a
-      // blue night before dawn, ramp(1.7,5.8,t)).
-      U.daylight.value=1;U.amount.value=1-ramp(...F.fxOut,t);U.seconds.value=t
+      U.daylight.value=daylight(t);U.amount.value=1-ramp(...F.fxOut,t);U.seconds.value=t
       if(PAPER_LOOK){
         // On while low over the water, off before the climb to the map.
         const on=ramp(4.6,6.2,t)*(1-ramp(28.4,30.4,t))
         const px=18*U.pixel.value.y**-1/1080
-        U.tilt.value.set(band[0],band[1],px*on)
+        const streets=ramp(16,16.7,t)*(1-ramp(27.6,28.4,t))
+        U.tilt.value.set(band[0],band[1]+.075*streets,px*on*(1-.48*streets))
         U.ink.value=ramp(4.2,5.4,t)*(1-ramp(29,31,t))
       }
       const [x,y,z]=view.eye,[a,b,d]=view.project(x+sun.x,y+sun.y,z+sun.z)
-      const beam=ramp(3.75,4.82,t)*(1-ramp(6.35,9.2,t))
-      U.sunUV.value.set(d>.01?a:0,d>.01?1-b:0,d>.01?beam:0)
+      U.keyUV.value.set(d>.01?a:0,d>.01?1-b:0)
+      const [u,v,beam]=morningProjection(view,t)
+      U.sunUV.value.set(beam?u:0,beam?1-v:0,beam)
       renderer.render(scene,camera)
     },
     dispose(){target.dispose();geo.dispose();material.dispose()}
@@ -243,6 +287,7 @@ export function makeLight(scene,quality){
   key.shadow.radius=high?2.6:1.45
   const dawn=new THREE.Color(0x909fb4),dusk=new THREE.Color(0xe0c6a1),day=new THREE.Color(0xc9c3b2)
   const sunBlue=new THREE.Color(0xb6caed),sunGold=new THREE.Color(0xffc27b),sunWhite=new THREE.Color(0xfff1db)
+  const nightSky=new THREE.Color(0x879dc3),nightFloor=new THREE.Color(0x605a75)
   const endWhite=new THREE.Color(0xffffff)
   scene.background=dawn.clone();scene.fog=new THREE.Fog(dawn,5,43)
   const dir=new THREE.Vector3(),paperDir=new THREE.Vector3()
@@ -252,36 +297,49 @@ export function makeLight(scene,quality){
       const [x,y,z]=view.eye,[u,,v]=view.forward
       // Opening map (t<0): a high, even light like the end, so it reads as a
       // map; it lowers to the morning sun as the camera dives (Dec 17).
-      const morning=1,noon=Math.max(ramp(...F.noon,t),1-ramp(-F.prelude*.55,0,t)),plain=ramp(...F.fxOut,t)
+      const morning=daylight(t),plain=ramp(...F.fxOut,t)
+      const crossing=CRAFT_LOOK&&t<3
+      const height=crossing?altitude(t):morningY
+      const noon=Math.max(ramp(...F.noon,t),crossing?ramp(.05,.57,height):0)
+      const sunUp=CRAFT_LOOK?mix(ramp(0,.38,height),1,ramp(3,4.48,t)):1
       const near=1.6+2*y+focus*.98
       scene.background.copy(dawn).lerp(dusk,morning).lerp(day,noon)
       scene.fog.color.copy(scene.background)
       scene.fog.near=near+300*plain;scene.fog.far=near+10+5.8*y+300*plain
       const reach=Math.min(12,focus),span=Math.max(t<4?1.75:1.57,Math.min(45,y*2.6))
       const cell=2*span/N,a=Math.round((x+u*reach)/cell)*cell,b=Math.round((z+v*reach)/cell)*cell
-      // The sun comes round the compass at dawn, so the rose's shadows sweep
-      // across it like a sundial's (Dec 17); it settles in the old direction.
-      const turn=ramp(.5,4.2,t),swing=-2.7*(1-turn*turn*(3-2*turn)),cw=Math.cos(swing),sw=Math.sin(swing)
-      // ...and climbs while it does, so the fin's shadow falls across the face
-      // (a flat face gets almost no light from a sun on the horizon).
-      const climb=.5*ramp(.6,3,t)*(1-ramp(3.7,5.6,t))
-      dir.set(cw+.34*sw,mix(.119,.38,ramp(4.5,10,t))+climb+.62*noon,sw-.34*cw).normalize()
+      if(crossing){
+        const phase=solarPhase(t)
+        dir.set(Math.cos(phase),height,Math.cos(tilt)*Math.sin(phase))
+          .applyAxisAngle(THREE.Object3D.DEFAULT_UP,-bearing)
+      }else{
+        dir.set(1,mix(morningY,.38,ramp(5.6,10,t))+.62*noon,morningZ).normalize()
+      }
       // Paper look (test): one low key 55 deg off the camera axis and ~50 deg
       // up, a little toward the camera, so shadows fall sideways and behind
       // where the lens sees them; shadows tinted warm amber by the fill.
-      const pw=PAPER_LOOK?ramp(4.4,6.6,t)*(1-ramp(27.7,29.9,t)):0
+      const pw=PAPER_LOOK?ramp(6.2,8.2,t)*(1-ramp(27.7,29.9,t)):0
       if(pw>0){
         const h=Math.hypot(u,v)||1,bx=-u/h,bz=-v/h,c=Math.cos(.96),q=Math.sin(.96)
         const side=paperDir.set((bx*c-bz*q)*.64,.77,(bx*q+bz*c)*.64).normalize()
         dir.lerp(side,pw).normalize()
       }
+      // Sweep the actual lattice shadow across the paper during the dome hold.
+      const dome=CRAFT_LOOK?ramp(13.06,13.95,t)*(1-ramp(14.04,15.59,t)):0
+      if(dome){
+        dir.applyAxisAngle(THREE.Object3D.DEFAULT_UP,1.12*dome)
+        dir.y*=1-.39*dome
+        dir.normalize()
+      }
+      key.shadow.intensity=mix(.32,1,Math.max(noon,ramp(6.2,8.1,t),.84*ramp(-3,-1.8,t)*(1-ramp(1.2,3.3,t))))
+      key.shadow.radius=(high?2.6:1.45)*(1-.62*dome)
       key.target.position.set(a,0,b)
       key.position.copy(key.target.position).addScaledVector(dir,65)
       key.color.copy(sunBlue).lerp(sunGold,morning).lerp(sunWhite,noon)
-      key.intensity=(1.13+2.12*morning-1.47*noon)*(1-plain)
+      key.intensity=sunUp*(1.13+2.12*morning-1.47*noon)*(1-plain)
       sky.intensity=mix(1.6+.17*noon,Math.PI,plain)
-      sky.color.set(0xc4d7e9).lerp(endWhite,plain)
-      sky.groundColor.set(0xe5bc91).lerp(endWhite,plain)
+      sky.color.set(0xc4d7e9).lerp(nightSky,1-morning).lerp(endWhite,plain)
+      sky.groundColor.set(0xe5bc91).lerp(nightFloor,1-morning).lerp(endWhite,plain)
       if(pw>0){
         key.color.lerp(paperKey,pw);key.intensity=mix(key.intensity,CRAFT_LOOK?2.03:1.85,pw)
         sky.intensity=mix(sky.intensity,CRAFT_LOOK ? .88:1.0,pw)
@@ -289,7 +347,7 @@ export function makeLight(scene,quality){
       }
       rim.position.set(a-u*20,4,b-v*20)
       rim.target.position.copy(key.target.position)
-      rim.intensity=(1-plain)*morning*(.24+.47*clamp(u*dir.x+v*dir.z))
+      rim.intensity=sunUp*(1-plain)*morning*(.24+.47*clamp(u*dir.x+v*dir.z))
       // More normal bias since the ground has relief (Dec 17): stripes of
       // self-shadow showed on the slopes from high up. Was min(.012, span/N*.75).
       key.shadow.normalBias=Math.min(.06,span/N*2.2)

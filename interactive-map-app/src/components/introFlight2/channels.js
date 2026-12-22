@@ -5,6 +5,17 @@ export const mix = (a,b,t) => a+(b-a)*t
 export const clamp = x => Math.max(0,Math.min(1,x))
 export function ramp(a,b,t){const x=clamp((t-a)/(b-a));return x*x*(3-2*x)}
 
+// Two needle turns. Leave more time for the raking light on the open rose.
+export function solarTurn(t){
+  const u=clamp((t+5.5)/8.5)
+  // Round off the initial push and final stop without changing mid-flight timing.
+  const ease=x=>x*x*(2-x)
+  const edge=.085
+  const s=u<edge?edge*ease(u/edge):u>1-edge?1-edge*ease((1-u)/edge):u
+  const progress=s+.045*Math.sin(2*Math.PI*s)
+  return 4*Math.PI*(progress-1)
+}
+
 // Real seconds since the intro mounted (Dec 19). The flight's own time (t)
 // now runs slower than the clock (see FLIGHT.pace); wing beats and other
 // living motion use this instead, so birds don't flap in slow motion.

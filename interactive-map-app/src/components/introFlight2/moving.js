@@ -78,7 +78,7 @@ export function makeMoving(scene,atlas,quality){
   const kinds=[
     ({box},[body,roof])=>{box(0,0,0,.05,.012,.024,body,ink,body);box(-.004,.012,0,.026,.008,.021,roof,ink,light)},
     ({box})=>{box(0,0,0,.11,.02,.026,0xd8a548,ink,0xe9c77a);box(.045,.02,0,.018,.003,.024,ink,ink,ink)},          // a bus
-    ({box},[body])=>{box(-.018,0,0,.074,.022,.027,cream,shade,light);box(.034,0,0,.026,.016,.025,body,ink,body)}   // a truck
+    ({box},[body])=>{box(-.031,0,0,.098,.029,.027,cream,shade,light);box(-.031,.005,.014,.094,.006,.001,red,ink,red);box(.034,0,0,.026,.016,.025,body,ink,body)}   // a truck
   ]
   const crossings=[]
   for(const [kind,yaw] of [['cartier',-.205],['champlain',0]]){
@@ -87,7 +87,7 @@ export function makeMoving(scene,atlas,quality){
     const [x,z]=xy(spot.ll),list=[]
     const count=lean?4:kind==='cartier'?12:10
     for(let i=0;i<count;i++){
-      const shape=i%6===5?1:i%7===3?2:0
+      const shape=i%6===5?1:i%7===3||(kind==='champlain'&&i===8)?2:0
       const geo=paperMesh(api=>kinds[shape](api,carColors[i%carColors.length]))
       list.push({mesh:add(geo,false),lane:i%2?1:-1,phase:i/count+(i%2)*.37,speed:(.42+.06*(i%3))*(shape?.8:1)})
     }
@@ -186,7 +186,10 @@ export function makeMoving(scene,atlas,quality){
       if(!puff.mesh.visible)continue
       const k=(wall/4.2+puff.phase)%1,[sx,sy,sz]=puff.stack
       const size=(.012+.034*k)*Math.sin(Math.PI*Math.min(1,k*1.1))*lit
-      puff.mesh.position.set(rx+sx+.16*k*k,ry*relief+sy*ramp(0,.45,standing)+.32*k,rz+sz-.05*k)
+      // Older puffs respond later to the same gust.
+      const wind=-.32+.58*Math.sin(1.15*(wall-1.7*k))
+      const drift=.19*k*k
+      puff.mesh.position.set(rx+sx+drift*Math.cos(wind),ry*relief+sy*ramp(0,.45,standing)+.32*k,rz+sz+drift*Math.sin(wind))
       puff.mesh.rotation.set(puff.turn+k*1.4,puff.turn*2+k,0)
       puff.mesh.scale.set(size*1.5,size*.65,size*1.15)
     }

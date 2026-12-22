@@ -74,7 +74,7 @@ export const FLIGHT={
   fold:1.15,
   // Model space placement in the narrow channel on the printed chart.
   lockSite:{x:10.184,z:2.09,yaw:.235,scale:.68},
-  gates:[10.05,10.98],lift:[9.94,10.92],ship:[10.37,12.50],hills:[4.1,8.2],
+  level:[10.47,11.18],gates:[11.08,11.58],lift:[10.73,11.48],ship:[11.29,12.83],hills:[4.1,8.2],
   // The first connections (from Montréal) now draw slowly through the tour
   // of the island (17 to 29 s); the rest as before, LATE later.
   ink:{first:17,last:36.5,stagger:.14,starts:[17,29.2,32.1,34.4],shore:1.24},
@@ -86,7 +86,7 @@ export const FLIGHT={
   // Times that were written out in the code before (Dec 18 value + LATE).
   fit:[27.5,36.4],land:[36.6,43.5],smoothEnd:[35,36.5],end:43.5,
   fxOut:[43.5,46.5],inkOut:[38.95,43.1],contactOut:[38,43.1],noon:[25.5,40.5],
-  clouds:[26,30.5],aperture:[26.4,30.5],hillNames:[30.5,33.5],
+  clouds:[26,27.5],aperture:[26.4,30.5],hillNames:[30.5,33.5],
   // away (Dec 18): the camera climbs away from the river; the sounds fade.
   cues:{rotor:.22,river:4.08,away:28.3,arrive:41},
   bridges:{champlain:[-73.504,45.468],cartier:[-73.5411,45.5214]},
