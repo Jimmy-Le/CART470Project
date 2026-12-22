@@ -44,8 +44,9 @@ export function cloudLight(){
   })}}
 }
 
-// A tapered pair of broken lines in the wake of a vessel moving along -Z.
-export function wakeSheet(scene,lock=false){
+// Downstream is local +Z, from the stern or from the edge of a pier.
+export function wakeSheet(scene,kind='boat'){
+  const pier=kind==='pier',lock=kind==='lock'
   const geo=new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0,.5)
   const mat=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,uniforms:{time:{value:0},amount:{value:1}},
@@ -54,13 +55,28 @@ export function wakeSheet(scene,lock=false){
     fragmentShader:`varying vec2 st;uniform float time,amount;
       void main(){
         float t=1.-st.y,x=abs(st.x-.5);
-        float u=x-mix(${lock?'.27':'.105'},.465,t);
+        float phase=24.*t-time*3.2;
+        ${pier?`
+        // The stream splits around the foot, then curls back into its lee.
+        float bend=.124+.17*sin(t*3.7)+.037*t*sin(phase);
+        float u=x-bend;
+        float curl=length(vec2((x-.152)*1.35,t-.52))-.082-.029*sin(phase+st.x);
+        float wash=.32*(1.-smoothstep(.009,.02+fwidth(curl),abs(curl)))
+                  *smoothstep(.32,.55,t+.07*sin(phase+st.x*9.));
+        `:`
+        float u=x-mix(${lock?'.27':'.105'},.46,t)+.009*sin(phase);
+        // Churn astern broadens, breaks up and dies away before the crests.
+        float wash=.31*(1.-smoothstep(.02,.095+.09*t,x))*(1.-smoothstep(.06,.61,t))
+                   *(.54+.46*cos(phase*1.7+sin(st.x*40.)));
+        `}
         float w=max(.009,fwidth(u));
-        float edge=1.-smoothstep(.005,.005+w,abs(u+.006*sin(24.*t-time*2.)));
-        float ripple=1.-smoothstep(.003,.003+w,abs(u+.048+.009*sin(17.*t-time)));
-        float broken=.68+.32*sin(41.*t-3.*time+st.x*7.);
-        float fade=smoothstep(0.,.08,t)*(1.-smoothstep(.32,1.,t));
-        gl_FragColor=vec4(.94,.86,.64,amount*fade*broken*(.74*edge+.38*ripple));
+        float edge=1.-smoothstep(.006,.006+w,abs(u));
+        float ripple=1.-smoothstep(.003,.003+w,abs(u+.046+.009*sin(phase*.73)));
+        float broken=.68+.32*sin(phase*1.45+st.x*7.);
+        float fade=smoothstep(0.,.05,t)*(1.-smoothstep(.29,1.,t));
+        fade*=1.-smoothstep(.42,.5,x);
+        float foam=broken*(.71*edge+.34*ripple)+wash;
+        gl_FragColor=vec4(.94,.9,.78,amount*fade*min(1.,foam));
       }`
   })
   const mesh=new THREE.Mesh(geo,mat)

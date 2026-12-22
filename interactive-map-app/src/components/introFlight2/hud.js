@@ -116,13 +116,13 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   // The quadratic control point lies on the perpendicular bisector, so
   // a gradient along the chord advances evenly in the curve parameter.
   const hits=new Map()
-  if(CRAFT_LOOK&&t>=F.ink.last&&t<F.inkOut[0]+.35){
-    const pulse=t-F.ink.last
+  if(CRAFT_LOOK&&t>=F.ink.last&&inkAlpha>0){
+    const {travel,delay,tail}=F.pulse
     for(const e of routes){
-      const travel=.52,age=pulse-.12-e.wave*travel
-      if(age<-.12||age>travel+.54)continue
+      const age=t-e.pulseAt
+      if(age< -delay||age>travel+tail)continue
       const mark=(id,dt)=>{
-        const glow=ramp(-.12,.06,dt)*(1-ramp(.06,.54,dt))
+        const glow=ramp(-delay,.06,dt)*(1-ramp(.06,tail,dt))
         if(glow>0)hits.set(id,Math.max(glow,hits.get(id)||0))
       }
       mark(e.a,age);mark(e.b,age-travel)
@@ -258,10 +258,10 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   const size=phone?Math.max(11,Math.min(16,W*.034)):Math.max(12,Math.min(23,H*.021)),used=[]
   // Portrait maps have room above and below the channels, little on the sides.
   const portrait={
-    montreal:[-.85,-1.16],jesus:[-1.68,-2.22],bizard:[-.4,-1.45],visitation:[-2.0,-1.4],
-    perrot:[1.05,1.52],dorval:[-.2,-1.34],soeurs:[-2.8,2.05],
-    'saint-laurent':[-2.85,-2.25],'sainte-therese':[-1.6,-1.48],charron:[1.95,1.2],
-    'sainte-helene':[3.1,1.55],'notre-dame':[3.25,3.25]
+    montreal:[-1.35,-1.07],jesus:[-2.15,-2.42],bizard:[-3.28,-1.65],visitation:[-2.55,-1.4],
+    perrot:[1.05,1.52],dorval:[-.88,-1.34],soeurs:[-1.65,3.55],
+    'saint-laurent':[-2.85,-3.27],'sainte-therese':[-4.6,-2.13],charron:[2.95,.8],
+    'sainte-helene':[3.1,1.24],'notre-dame':[3.25,3.55]
   }
   // Islands that sit close together get their names off to the side, on a
   // thin leader line, so each name points at its own dot (Dec 17).
@@ -273,9 +273,10 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
     const [x,z]=xy(ll),[u0,v0,d]=project(x,height,z)
     if(d<.3||d>eye[1]*3.6+17)continue
     ctx.font=(water?'italic ':'')+size+'px "Intro Fell", Georgia, serif'
-    const side=!phone&&callout[id]
+    const narrow=W<H
+    const side=!narrow&&callout[id]
     const half=ctx.measureText(name).width*.5+6
-    const slot=phone&&portrait[id]
+    const slot=narrow&&portrait[id]
     const u=slot?u0+size*slot[0]:side?u0+side[0]*size+half-6:u0
     const v=slot?v0+size*slot[1]:side?v0+side[1]*size:v0+(water?0:size*-1.24)
     const margin=Math.min(u-half,W-u-half,v-size,H-v-size)

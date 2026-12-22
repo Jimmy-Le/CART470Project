@@ -191,6 +191,11 @@ function buildRail(phone){
       pitch+=.028*slide
       az+=quay*(.092-.101*travel)*(1-.3*compact)
       pitch+=quay*(.014-.54*lift+.021*travel)
+      // Cross the actual park and plex roofs just beyond the docks.
+      const grove=windowAt(19.01,19.98,20.11,21.58)
+      y=mix(y,.42+.075*compact,grove)
+      pitch-=.16*grove
+      x-=.103*grove
       // A lateral move separates the high paper plume from the tank roofs.
       const plant=windowAt(21.26,22.06,23.18,24.03)
       const drift=plant*(ramp(21.93,23.37,t)-.5)
@@ -199,6 +204,12 @@ function buildRail(phone){
       az-=.17*drift
       y-=.115*plant
       pitch-=.055*plant
+      // Pass the plume sideways. Carry one shallow arc across the river
+      // instead of diving to chimney height and climbing back out.
+      z+=.125*windowAt(22.92,23.58,23.76,24.87)
+      const crossing=windowAt(22.62,23.42,26.08,27.19)
+      const height=.77+.34*ramp(22.85,24.97,t)-.45*ramp(24.97,27.18,t)
+      y=mix(y,height,crossing)
       // Hold the dam level through the last gate, then release the climb.
       const settle=windowAt(26.32,27.15,27.76,28.79)
       y=mix(y,.638-.046*ramp(26.8,27.75,t),settle*.93)
@@ -214,6 +225,13 @@ function buildRail(phone){
     az+=yaw
     pitch+=nod
     const lens=CRAFT_LOOK?shotLens(t,aspect,phone):{fov:F.fov*rad,shift:0}
+    // Keep the horizon steady through the wide-to-telephoto lens change.
+    // Use the unexpanded lens angle so portrait keeps its extra headroom.
+    if(CRAFT_LOOK&&t>22.58&&t<27.36){
+      const blend=ramp(22.58,23.35,t)*(1-ramp(26.68,27.36,t))
+      const horizon=.02+.085*ramp(22.73,24.94,t)-.126*ramp(24.94,27.22,t)
+      pitch=mix(pitch,Math.atan((1-2*horizon)*Math.tan(lens.fov/2)),blend)
+    }
     const wide=Math.min(2,Math.max(1,1/aspect))
     const baseF=.5/(Math.tan(F.fov*rad/2)*wide)
     // Before t=0: the whole map from above (as at the end, but higher and
@@ -227,7 +245,7 @@ function buildRail(phone){
     }
     const fov=2*Math.atan(Math.tan(lens.fov/2)*wide)
     const f=.5/Math.tan(fov*.5)
-    const fit=ramp(...F.fit,t), land=ramp(...F.land,t)
+    const fit=ramp(...F.fit,t), land=ramp(...(CRAFT_LOOK?F.pageStill:F.land),t)
     const h=Math.max(46,58/aspect)*baseF
     az+=pan*ramp(0,.45,1-aspect)
     const a=mix(az,0,land)
@@ -253,6 +271,13 @@ export function schedule(atlas){
   const waves=[...new Set(atlas.routes.map(e=>e.wave))].sort((a,b)=>a-b)
   const step=(last-first)/waves.length, arrivals={montreal:first}
   const cues=Object.entries(F.cues).map(([name,t])=>({t,name}))
+  if(CRAFT_LOOK){
+    if(waves.length)cues.push({name:'echo',t:last+F.pulse.delay+waves.length*F.pulse.travel})
+    for(const [t,kind] of [[9.83,'cables'],[11.18,'wake'],[15.28,'call'],[15.49,'wing'],
+      [16.21,'steel'],[18.98,'cargo'],[19.83,'leaves'],[23.29,'steam'],[26.31,'spill']]){
+      cues.push({t,name:'foley',kind})
+    }
+  }
   // The compass rose's clicks (Dec 18): it turns in nine steps over the
   // first 3 s (pose, tick); each sound starts as a step begins (the gear
   // runs) and its catch lands as the step ends, 0.2 s later.
@@ -285,7 +310,7 @@ export function schedule(atlas){
       return [x,z,total]
     })
     for(const p of points)p[2]/=total||1
-    return {...e,points,begin,end,index:i}
+    return {...e,points,begin,end,index:i,pulseAt:last+F.pulse.delay+order*F.pulse.travel}
   })
   // Notre-Dame has no edge in the supplied graph.
   arrivals['notre-dame']=arrivals['sainte-helene']+.15

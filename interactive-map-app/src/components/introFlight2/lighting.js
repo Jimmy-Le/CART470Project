@@ -71,6 +71,7 @@ export function focusDistance(t,view,atlas){
     if(CRAFT_LOOK&&p.kind==='cartier')weight=bridgePull(t)*(1-ramp(15.94,16.46,t))
     if(d>.14)focus=mix(focus,d,weight*(CRAFT_LOOK?ramp(.14,.38,d):1))
   }
+  if(CRAFT_LOOK)focus=mix(focus,1.05,ramp(19.25,19.92,t)*(1-ramp(20.17,21.15,t)))
   return Math.max(.21,focus)
 }
 
@@ -337,7 +338,7 @@ export function makeLight(scene,quality){
       const [x,y,z]=view.eye,[u,,v]=view.forward
       // Opening map (t<0): a high, even light like the end, so it reads as a
       // map; it lowers to the morning sun as the camera dives (Dec 17).
-      const morning=daylight(t),plain=ramp(...F.fxOut,t)
+      const morning=daylight(t),plain=ramp(...(CRAFT_LOOK?F.pageLight:F.fxOut),t)
       const crossing=CRAFT_LOOK&&t<3
       const height=crossing?altitude(t):morningY
       const noon=Math.max(ramp(...F.noon,t),crossing?ramp(.05,.57,height):0)
@@ -366,7 +367,7 @@ export function makeLight(scene,quality){
       // Paper look (test): one low key 55 deg off the camera axis and ~50 deg
       // up, a little toward the camera, so shadows fall sideways and behind
       // where the lens sees them; shadows tinted warm amber by the fill.
-      const pw=PAPER_LOOK?ramp(6.2,8.2,t)*(1-ramp(27.7,29.9,t)):0
+      const pw=PAPER_LOOK?ramp(6.2,8.2,t)*(CRAFT_LOOK?1-ramp(28.1,33.6,t):1-ramp(27.7,29.9,t)):0
       if(pw>0){
         const h=Math.hypot(u,v)||1,bx=-u/h,bz=-v/h,c=Math.cos(.96),q=Math.sin(.96)
         const side=paperDir.set((bx*c-bz*q)*.64,.77,(bx*q+bz*c)*.64).normalize()
@@ -380,6 +381,7 @@ export function makeLight(scene,quality){
         dir.normalize()
       }
       key.shadow.intensity=mix(.32,1,Math.max(noon,ramp(6.2,8.1,t),.84*ramp(-3,-1.8,t)*(1-ramp(1.2,3.3,t))))
+      key.shadow.intensity*=1-plain
       key.shadow.radius=(high?2.6:1.45)*(1-.62*dome)
       key.target.position.set(a,0,b)
       key.position.copy(key.target.position).addScaledVector(dir,65)

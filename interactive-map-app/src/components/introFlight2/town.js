@@ -26,11 +26,16 @@ import { nameFootprints, nearName } from './signs.js'
 const cream=0xefe1ba, light=0xffefc8, ink=0x493929, shade=0x886342, red=0x934c30, blue=0x426066, umber=0x654a32
 const ROOF_PAPER=[0x807466,0xbfac8e,0x9c9485,0x736c64,0xa09d8e]
 const ROOFS=[red,blue,umber,0x7d5a3e]
-const LEAVES=[0x536249,0x788060,0x66704f]
+const LEAVES=[0x536249,0x788060,0x66704f,0x909261,0x777447]
+const CROWNS=[
+  [[0,.42],[.5,.65],[.42,.95],[.57,1.16],[.24,1.18],[0,1.55],[-.24,1.18],[-.57,1.16],[-.42,.95],[-.5,.65]],
+  [[0,.55],[.33,.77],[.38,1.21],[0,1.8],[-.38,1.21],[-.33,.77]],
+  [[0,.28],[.49,.36],[.24,.74],[.38,.72],[0,1.59],[-.38,.72],[-.24,.74],[-.49,.36]]
+]
 const RISE=1.1 // seconds a house takes to stand up
 const SINK=.9 // and to fold back
 
-export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],backdrop=[]}={}){
+export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],backdrop=[],cottages=[]}={}){
   const lean=quality==='low'
   const facades=printFacades()
   // Only fold balconies and stairs on the blocks passed at close range.
@@ -69,7 +74,8 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],bac
     foot=low-high-(lean?.003:.006)
     // The final trees settle just after the houses on the same block.
     if(tree&&end>26.8)end+=.26
-    at=[x,oy+foot,z,start];gone=end
+    // The sign tags flexible cards without another per-vertex attribute.
+    at=[x,oy+foot,z,start];gone=tree?-end:end
     // Soft contact print under each lot, including when shadow maps are off.
     for(const a of [-1,1])for(const b of [-1,1]){
       const [u,,v]=P(a*(w/2+.008),0,b*(d/2+.008))
@@ -130,9 +136,24 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],bac
       // Sawtooth warehouse roof and two folded cylindrical storage tanks.
       if(seed>.21){
         const h=.021+.017*(seed*11%1)
-        block(0,0,.18,.062,0,h,cream,shade,tone,seed>.36?4:1,1)
+        block(0,-.008,.18,.059,0,h,cream,shade,tone,seed>.36?4:1,1)
         for(const u of [-.055,0,.055])
-          block(u,0,.014,.048,h,h+.002,ink,shade,blue)
+          block(u,-.008,.014,.048,h,h+.002,ink,shade,blue)
+        // A loading spur follows the terrain along the warehouse wall.
+        for(const v of [.028,.034]){
+          const rail=(u,d)=>{
+            const [px,,pz]=P(u,0,v+d)
+            return [px,H(px,pz)+.001,pz]
+          }
+          for(let j=-2;j<2;j++){
+            const a=j*.05,b=a+.05
+            quad(rail(a,0),rail(b,0),rail(b,.0013),rail(a,.0013),umber)
+          }
+        }
+        if(!lean&&seed>.45)for(const u of [-.044,.003]){
+          block(u,.031,.041,.011,0,.005,ink,umber,ink)
+          block(u,.031,.039,.011,.005,.016,u<0?red:blue,umber,shade)
+        }
         continue
       }
       block(-.034,0,.119,.071,0,.029,cream,shade,tone,4,1)
@@ -169,7 +190,7 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],bac
       }
     }
   }
-  for(const [x,z,w,d,h,roof,phone,start,end] of houses){
+  for(const [x,z,w,d,h,roof,phone,start,end] of houses.concat(cottages)){
     if(lean&&!phone)continue
     if(nearName(feet,x,z))continue
     site(x,z,w,d,start,end)
@@ -254,11 +275,18 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],bac
     if(nearName(feet,x,z))continue
     site(x,z,s*.84,s*.84,start,end,true)
     const seed=x*1531+z*829
-    const maple=Math.abs(Math.floor(seed))%17===0
-    // Three crossed paper cut-outs, like the trees by the Biosphère.
-    for(let i=0;i<3;i++){
-      const a=i*Math.PI/3+seed%1,dx=Math.cos(a)*s*.42,dz=Math.sin(a)*s*.42
-      tri([x-dx,oy+foot,z-dz],[x+dx,oy+foot,z+dz],[x,oy+s*1.35,z],maple?0xa74d31:pick(LEAVES,seed+i))
+    // Folded maple, paper birch and spruce silhouettes interlock at the stem.
+    const variant=Math.abs(seed%1),species=variant<.5?0:variant<.77?1:2
+    const crown=CROWNS[species],trunk=species===1?0xd1c6a8:0x765039
+    const pigment=variant<.05?0x9e482b:variant<.11?0xb4873c:species===2?0x455a45:pick(LEAVES,seed)
+    for(const a of [seed,seed+Math.PI/2]){
+      const dx=Math.cos(a)*s,dz=Math.sin(a)*s
+      const point=(u,h,v=0)=>[x+dx*u-dz*v,oy+s*h,z+dz*u+dx*v]
+      quad(point(-.041,foot/s),point(.041,foot/s),point(.041,.78),point(-.041,.78),trunk)
+      const ridge=point(0,.94,.14)
+      for(let j=0;j<crown.length;j++){
+        tri(ridge,point(...crown[j]),point(...crown[(j+1)%crown.length]),pigment)
+      }
     }
   }
 
@@ -334,13 +362,18 @@ export function makeTown(scene,H,quality,camAt,{houses=city.houses,groves=[],bac
   const rise=s=>{
     Object.assign(s.uniforms,U)
     s.vertexShader='uniform float townTime,townRelief;\nattribute vec4 home;\nattribute float leave;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      float grow=clamp((townTime-home.w)/${RISE.toFixed(2)},0.,1.)*(1.-clamp((townTime-leave)/${SINK.toFixed(2)},0.,1.));
+      float depart=abs(leave);
+      float grow=clamp((townTime-home.w)/${RISE.toFixed(2)},0.,1.)*(1.-clamp((townTime-depart)/${SINK.toFixed(2)},0.,1.));
       float up=grow*grow*(3.-2.*grow)*townRelief;
       float spread=smoothstep(0.,.3,grow)*smoothstep(0.,.25,townRelief);
       float ground=home.y*townRelief;
       transformed.xz=home.xz+(transformed.xz-home.xz)*spread;
       // Hinge the last rows toward the river, keeping the foot fixed.
-      float fold=smoothstep(26.5,27.6,leave)*smoothstep(leave,leave+${SINK.toFixed(2)},townTime);
+      if(leave<0. && up>0.){
+        float gust=sin(townTime*3.3+dot(home.xz,vec2(7.,3.)));
+        transformed.xz+=vec2(.033,-.012)*gust*up*(transformed.y-home.y);
+      }
+      float fold=smoothstep(26.5,27.6,depart)*smoothstep(depart,depart+${SINK.toFixed(2)},townTime);
       float hinge=fold*1.5707963;
       transformed.xz+=vec2(.62,.21)*(transformed.y-home.y)*sin(hinge)*spread;
       transformed.y=ground+(transformed.y-home.y)*up*cos(hinge);`)

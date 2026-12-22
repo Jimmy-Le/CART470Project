@@ -29,6 +29,22 @@ const AUDIO_URLS = {
     'CompassTick.mp3': compassTickUrl
 };
 
+// Filtered air and short resonances. Each layer specifies delay, rise,
+// decay (seconds), starting/ending Hz, Q, gain and stereo endpoints.
+const textures = {
+    cables: [[0, .38, .52, 850, 350, 1.2, .18, .16, .87]],
+    wake: [[0, .93, 1.51, 520, 940, .68, .13, .52, -.21]],
+    wing: [[0, .54, .52, 1700, 630, .84, .13, -.84, .86]],
+    steel: [[0, .27, .56, 470, 180, .91, .27, .45, -.65]],
+    cargo: [[0, .012, .29, 210, 123, 3, .85, .08, .08],
+            [.034, .006, .16, 1180, 980, 6, .19, .08, .08]],
+    leaves: [[0, .46, .64, 920, 1960, .86, .09, -.14, -.76],
+             [.19, .45, .46, 2250, 1040, .9, .065, .18, .68]],
+    steam: [[0, .57, .66, 2450, 1280, .73, .074, -.17, -.9]],
+    spill: [[0, 1.93, 2.32, 240, 405, .58, .24, -.34, .18],
+            [.41, 1.84, 1.96, 980, 1750, .62, .086, .36, -.14]]
+};
+
 // Wind and River overlap consecutive AudioBufferSources. Unlike source.loop,
 // the end of each recording fades out while the next copy fades in.
 export function createIntroAudio(config) {
@@ -39,6 +55,7 @@ export function createIntroAudio(config) {
     let cueTimer;
     let schedulerTimer;
     let riverDucked = false;
+    let air;
 
     const ambient = config.ambient ?? {};
     const buffers = new Map();
@@ -213,7 +230,7 @@ export function createIntroAudio(config) {
         }
     }
 
-    async function playOneShot(name, fadeInMs = 0, durationMs = null, fadeOutMs = 0) {
+    async function playOneShot(name, fadeInMs = 0, durationMs = null, fadeOutMs = 0, levelScale = 1) {
         if (!context || disposed) return;
         const run = generation;
         const cuePhase = phase;
@@ -236,7 +253,8 @@ export function createIntroAudio(config) {
             const exit = Math.min(milliseconds(fadeOutMs) / 1000, seconds / 2);
             // Dec 18: a level per sound (config.bellVolume, seagullVolume...),
             // 1 when not set, as before.
-            const level = volume(config[`${name}Volume`], 1);
+            const level = volume(config[`${name}Volume`], 1) * levelScale;
+            gain.gain.value = 0;
             gain.gain.setValueAtTime(entrance ? 0 : level, now);
             if (entrance) gain.gain.linearRampToValueAtTime(level, now + entrance);
             if (exit) {
@@ -368,12 +386,51 @@ export function createIntroAudio(config) {
                 space.filter.frequency.setTargetAtTime(river ? 3600 + 10500 * water : 14000 - 6000 * water, now, .24);
             }
         },
+        foley(kind) {
+            if (disposed || context?.state !== 'running' || phase !== 'network') return;
+            if (!air) {
+                air = context.createBuffer(1, context.sampleRate * 5, context.sampleRate);
+                const samples = air.getChannelData(0);
+                for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+            }
+            const now = context.currentTime;
+            for (const [delay, rise, tail, from, to, q, level, left, right] of textures[kind]) {
+                const start = now + delay, peak = start + rise, end = peak + tail;
+                const source = context.createBufferSource(), filter = context.createBiquadFilter();
+                source.buffer = air;
+                filter.type = 'bandpass';
+                filter.Q.value = q;
+                filter.frequency.setValueAtTime(from, start);
+                filter.frequency.exponentialRampToValueAtTime(to, end);
+                const gain = context.createGain();
+                // Skip can cancel the scheduled attack before a delayed layer starts.
+                gain.gain.value = 0;
+                source.connect(filter).connect(gain);
+                if (context.createStereoPanner) {
+                    const pan = context.createStereoPanner();
+                    pan.pan.setValueAtTime(left, start);
+                    pan.pan.linearRampToValueAtTime(right, end);
+                    gain.connect(pan).connect(context.destination);
+                } else gain.connect(context.destination);
+                gain.gain.setValueAtTime(0, start);
+                gain.gain.linearRampToValueAtTime(level, peak);
+                gain.gain.linearRampToValueAtTime(0, end);
+                rememberVoice(source, gain, kind, start, end);
+                source.start(start, Math.random() * (air.duration - rise - tail));
+                source.stop(end);
+            }
+        },
+        echo() {
+            // Reuse the opening bell, softening the strike down to a resonance.
+            if (!disposed && phase === 'network') playOneShot('bell', 135, 1840, 890, .22);
+        },
         daybreak() {
             if (disposed || context?.state !== 'running' || phase !== 'zoom') return;
             // One quiet open fifth, cresting as the sun clears the cloud.
             const now = context.currentTime;
             for (const [hz, level, delay] of [[146.83, .012, 0], [220, .009, .46], [293.66, .006, .92]]) {
                 const note = context.createOscillator(), gain = context.createGain();
+                gain.gain.value = 0;
                 note.frequency.value = hz;
                 note.connect(gain).connect(context.destination);
                 gain.gain.setValueAtTime(0, now + delay);

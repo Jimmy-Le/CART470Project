@@ -22,12 +22,8 @@ const font=new Font(letters)
 const ink=0x3f3125, edge=0xe9d8b0
 
 // [French, English]; '|' starts a second line.
-// Every name is there before the camera sees it (Dec 19, Tianshun: names
-// unfolding in mid-air looked unnatural), standing on the ground or on the
-// water where the camera will look, facing the camera at the moment `at`
-// (flight seconds), and folds down once the camera has passed (with its
-// landmark, `leave`). spot: where it stands [x, z] (km). stand: [x, z] of a
-// landmark it stands just beyond, as seen from the camera at `at`.
+// Names rise after their model starts unfolding. Each spot is the foot
+// of the sign on the chart in km, and at is its best reading time.
 // Positions (Dec 19, late) from a search over each reading stop (the
 // slow stretches of FLIGHT.pace): on screen throughout, the right size, and
 // overlapping no landmark or other name in the picture. Houses are kept
@@ -66,8 +62,9 @@ export function nameFootprints(lean=false){
     else if(CRAFT_LOOK){
       if(entry.kind==='cartier')n={...entry,size:lean?.066:.074,spot:[8.695,.242]}
       if(entry.kind==='port')n={...entry,size:.115,spot:[9.77,-6.22]}
-      if(entry.kind==='marcotte')n={...entry,size:.092,spot:[9.74,-16.37]}
-      if(entry.kind==='lock')n={...entry,size:.084,spot:[9.56,2.02]}
+      if(entry.kind==='marcotte')n={...entry,size:.066,spot:[11.34,-16.44]}
+      if(entry.kind==='lock')n={...entry,size:.084,spot:[9.44,2.08],text:['Écluse de|Saint-Lambert','Saint-Lambert|Lock']}
+      if(entry.kind==='centrale')n={...entry,size:.134,spot:[-.79,-6.96]}
     }
     const size=n.size??(lean?.13:.12),[sx,sz]=n.spot,eye=cam(n.at,16/9).eye
     const half=Math.max(...n.text.flatMap(t=>t.split('|')).map(l=>[...l].reduce((w,c)=>w+advanceOf(c,size),0)+size*(n.track??0)*([...l].length-1)))/2
@@ -81,10 +78,51 @@ export function nearName(feet,x,z){
     const dx=x-f.sx,dz=z-f.sz,c=Math.cos(f.yaw),s=Math.sin(f.yaw)
     const along=dx*c-dz*s,across=dx*s+dz*c
     // Standing: the name and a strip in front of it; lying: the name itself.
-    const [near,far]=f.flat?[.08,-f.deep-.08]:[.45,CRAFT_LOOK&&f.n.kind==='port'?-.71:-.08]
+    const clear=CRAFT_LOOK&&(f.n.kind==='port'||f.n.kind==='marcotte')
+    const [near,far]=f.flat?[.08,-f.deep-.08]:[.45,clear?-.71:-.08]
     if(Math.abs(along)<f.half+.07&&across>far&&across<near)return true
   }
   return false
+}
+
+// A slight turn about the base keeps the type legible on the approach
+// without making the sign spin when the camera passes it.
+function bearing(w,view){
+  const {x,z}=w.root.position
+  const angle=Math.atan2(view.eye[0]-x,view.eye[2]-z)-w.yaw
+  return w.yaw+.115*Math.tanh(3*Math.sin(angle))
+}
+
+// Plan once per aspect ratio. A label stays in one place for its whole
+// shot and gets just one entrance even if an orbit brings it back in frame.
+function readingWindow(w,aspect,cam,H){
+  const {root,n,half,deep,open,leave}=w
+  const [x,z]=n.spot,v=cam(n.at,aspect)
+  const [mid,,d]=v.project(x,.016+Math.max(0,H(x,z)),z)
+  const width=2*half*v.f/(d*aspect)
+  const scale=Math.min(1,(aspect<1?.67:.5)/width)
+  const margin=width*scale*.5+.095
+  const shift=(Math.max(margin,Math.min(1-margin,mid))-mid)*d*aspect/v.f
+  const sx=x+shift*v.right[0],sz=z+shift*v.right[2]
+  root.position.set(sx,.016+Math.max(0,H(sx,sz)),sz)
+  root.scale.setScalar(scale)
+  // Only the entrance needs room for the flat letters.
+  function fits(t,entering){
+    const view=cam(t,aspect),a=bearing(w,view),c=Math.cos(a),s=Math.sin(a)
+    for(const u of [-half*scale,half*scale]){
+      for(const [h,b] of [[0,0],[deep*scale,0],[0,-deep*scale]]){
+        if(b&&!entering)continue
+        const [px,py,depth]=view.project(sx+u*c+b*s,root.position.y+h,sz-u*s+b*c)
+        if(depth<.1||px<.025||px>.975||py<.025||py>.975)return false
+      }
+    }
+    return true
+  }
+  let first=n.at,last=n.at
+  while(first>open&&fits(first-.025,true))first-=.025
+  while(last<leave&&fits(last+.025))last+=.025
+  const span=Math.max(.01,last-first)
+  return {aspect,first,last,rise:Math.min(.45,span*.17),fade:Math.min(.47,span*.23)}
 }
 
 export function makeSigns(scene,atlas,quality){
@@ -125,10 +163,11 @@ export function makeSigns(scene,atlas,quality){
   // stand on the ground under it (Dec 19: long names sank into the swells
   // of the land, which rose and fell under them).
   const cache={}
-  const letter=(ch,size)=>{
-    const key=ch+'@'+size
+  const letter=(ch,size,weighted)=>{
+    const key=ch+'@'+size+':'+weighted
     if(!cache[key]){
-      const geo=new TextGeometry(ch,{font,size,depth:size*.14,curveSegments:lean?1:2,bevelEnabled:false})
+      const geo=new TextGeometry(ch,{font,size,depth:size*.14,curveSegments:lean?1:2,
+        bevelEnabled:weighted,bevelSize:size*.012,bevelThickness:size*.008,bevelSegments:1})
       geo.computeBoundingBox()
       disposables.push(geo);cache[key]=geo
     }
@@ -137,14 +176,14 @@ export function makeSigns(scene,atlas,quality){
   const advance=advanceOf
   // One line of letters laid out by the font's advances (track: extra
   // space between letters, in letter heights), centred on x=0.
-  function line(text,size,colour,track=0){
+  function line(text,size,colour,track=0,weighted=false){
     const chars=[...text],gaps=size*track
     const width=chars.reduce((w,c)=>w+advance(c,size),0)+gaps*(chars.length-1)
     let x=-width/2
     const out=[]
     for(const c of chars){
       if(c!==' '){
-        const mesh=new THREE.Mesh(letter(c,size),[faceOf(colour),sides])
+        const mesh=new THREE.Mesh(letter(c,size,weighted),[faceOf(colour),sides])
         mesh.castShadow=!lean&&!CRAFT_LOOK
         out.push({mesh,x:x+advance(c,size)*.5,left:x,right:x+advance(c,size)})
         mesh.position.x=x
@@ -160,7 +199,8 @@ export function makeSigns(scene,atlas,quality){
     const gap=size*.45
     const eye=cam(n.at,16/9).eye
     // Each language: one or two lines.
-    const layouts=n.text.map(t=>t.split('|').map(s=>line(s,size,n.colour??ink,n.track??0)))
+    const weighted=CRAFT_LOOK&&!lean&&!!n.kind
+    const layouts=n.text.map(t=>t.split('|').map(s=>line(s,size,n.colour??ink,n.track??0,weighted)))
     const yaw=Math.atan2(eye[0]-sx,eye[2]-sz),c=Math.cos(yaw),s=Math.sin(yaw)
     // A point along the name (local x) in the world.
     const at=x=>[sx+x*c,sz-x*s]
@@ -246,14 +286,24 @@ export function makeSigns(scene,atlas,quality){
       const feet=new THREE.Mesh(tabGeo,tabMat)
       disposables.push(tabGeo,tabMat)
       group.add(feet)
-      return {group,parts,shadow,hinges,feet}
+      // Each word fades upright with its supports and contact shadow.
+      const inks=parts[0].material.map(m=>m.clone())
+      // A dark cut edge supports the fine serifs against distant water.
+      if(n.kind){
+        inks[0].color.setHex(0x2c221a)
+        inks[1].color.setHex(0x715337)
+      }
+      disposables.push(...inks)
+      for(const m of parts)m.material=inks
+      return {group,parts,shadow,hinges,feet,inks:[...inks,tabMat]}
     })
     root.visible=false;scene.add(root)
     const meeting=n.meeting
-    const start=n.kind?F.landmarks[n.kind][0]-.52:-5
-    const open=meeting?4.86:n.kind==='cartier'?14.64:start
-    const leave=({champlain:9.32,lock:11.97,biosphere:14.37,cartier:15.82})[n.kind]??n.leave??F.leave[n.kind]??99
-    words.push({root,langs,kind:n.kind,leave,open,meeting,size})
+    const [start,length]=F.landmarks[n.kind]??[-5,0]
+    const open=meeting?4.86:start+.4*length
+    const leave=({champlain:9.75,lock:12.4,biosphere:14.51,cartier:16.19,
+      port:19.81,marcotte:23.27,centrale:30.28})[n.kind]??n.leave
+    words.push({...f,root,langs,kind:n.kind,leave,open,meeting})
   }
 
   return {
@@ -263,28 +313,43 @@ export function makeSigns(scene,atlas,quality){
       for(const w of words){
         const layout=w.langs[l]
         if(layout.hinges){
-          const dt=t-w.open,off=t-w.leave
-          const duration=w.meeting?.79:w.kind==='cartier'?.39:.64
-          const stagger=w.meeting?.43:.14
-          const passing=w.kind==='biosphere'||w.kind==='champlain'||w.kind==='cartier'
-          const close=passing?.42:.72
-          const hold=passing?.08:.54
-          const print=ramp(0,.18,dt)*(1-ramp(close+hold,close+hold+(passing?.18:.34),off))
+          if(t<w.open||t>w.leave+1.6){w.root.visible=false;continue}
+          const {hinges,feet,shadow,inks}=layout
+          if(w.kind&&w.window?.aspect!==view.aspect)w.window=readingWindow(w,view.aspect,cam,H)
+          const {first=w.open,last=w.leave+.6,rise=w.meeting?.79:.64,fade=.55}=w.window??{}
+          const dt=t-first
+          const stagger=w.kind?rise*.18:w.meeting?.43:.14
+          const print=ramp(0,Math.min(.18,rise*.55),dt)*(1-ramp(last-fade,last,t))
           w.root.visible=dt>=0&&print>.001&&relief>.01
           if(!w.root.visible)continue
           w.langs.forEach((g,i)=>{g.group.visible=i===l})
-          const {hinges,feet,shadow}=layout
-          const up=ramp(0,duration,dt)*(1-ramp(0,close,off))
+          const up=ramp(0,rise,dt)
+          if(w.kind)w.root.rotation.y=bearing(w,view)
+          for(const mat of inks){
+            mat.transparent=print<1
+            mat.depthWrite=print===1
+            mat.opacity=print
+          }
           feet.visible=up>.92
-          shadow.material.opacity=.34*ramp(.05,.69,up)
+          shadow.material.opacity=.34*ramp(.05,.69,up)*print
           for(const {m,baseY,arm,order} of hinges){
-            const k=ramp(0,duration,dt-order*stagger)*(1-ramp(0,close,off-order*.08))
+            const k=ramp(0,rise,dt-order*stagger)
             const angle=(k-1)*Math.PI*.5
             const thickness=.015+.985*k
             m.rotation.x=angle
-            m.scale.set(1,print,thickness*print)
+            m.scale.set(1,1,thickness)
             m.position.y=baseY+.002+arm*Math.cos(angle)
-            m.position.z=arm*Math.sin(angle)*print-w.size*.07*thickness
+            m.position.z=arm*Math.sin(angle)-w.size*.07*thickness
+            if(w.kind&&k<.35){
+              // Let the print follow the relief behind the hinge. A long
+              // second line can land on a slope above the standing base.
+              const {position,rotation,scale}=w.root
+              const c=Math.cos(rotation.y),s=Math.sin(rotation.y)
+              const x=m.position.x*scale.x,z=m.position.z*scale.z
+              const ground=H(position.x+x*c+z*s,position.z-x*s+z*c)
+              const lift=(ground+.02-position.y)/scale.y-m.position.y
+              m.position.y+=Math.max(0,lift)*(1-ramp(0,.35,k))
+            }
           }
           continue
         }

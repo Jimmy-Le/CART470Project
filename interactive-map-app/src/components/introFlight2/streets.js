@@ -19,7 +19,7 @@ export function blockAt(x,z){
 // lots and give every layer the same deterministic street addresses.
 export function makeDistricts(H,quality){
   const lean=quality==='low',feet=nameFootprints(lean),blocks=new Map()
-  const houses=[],groves=[]
+  const houses=[],groves=[],cottages=[]
   for(const lot of city.houses){
     const [x,z,,,,,phone]=lot
     if((lean&&!phone)||nearName(feet,x,z)||!H.isLand(x,z,.058))continue
@@ -34,6 +34,21 @@ export function makeDistricts(H,quality){
     const [first]=rows[0].length?rows[0]:rows[1]
     const port=first[0]>6&&first[1]>-7
     if(!full.has(id)||(!adjacent&&!(port&&id%3===0))){
+      // Keep fragments of the original east-end rows as garden lots.
+      // Their detached homes don't require a printed street on every side.
+      if(first[1]<-7.4){
+        for(const row of rows)for(const [i,lot] of row.entries()){
+          const [x,z,w,d,h,,phone,start,end]=lot
+          if(city.spires.some(([sx,sz])=>Math.hypot(x-sx,z-sz)<.085))continue
+          const seed=Math.abs(Math.sin(x*337+z*129)*951)%1
+          if((i+id)%2===0&&seed<(adjacent?.82:.54)){
+            cottages.push([x,z,w*.8,d*.81,h*.77,seed<.41?1:2,phone,start-.46,end])
+          }else if(seed<.64){
+            groves.push([x,z,Math.min(w*.57,.015+seed*.013),phone,start-.27,end])
+          }
+        }
+        continue
+      }
       // An occasional grove around an existing clearing, never a road to it.
       if(id%4===0)for(const row of rows)for(const [x,z,,,,,phone,start,end] of row.slice(1,4))
         groves.push([x,z,.017+.009*Math.abs(Math.sin(x*42)),phone,start,end])
@@ -57,20 +72,20 @@ export function makeDistricts(H,quality){
     }
     if(packed.length===rows[0].length+rows[1].length)houses.push(...packed)
   }
-  const backdrop=cityBlocks(H,lean,houses,groves,feet)
-  return {houses,groves,backdrop}
+  const backdrop=cityBlocks(H,lean,houses,groves,feet,cottages)
+  return {houses,groves,backdrop,cottages}
 }
 
 // Background paper blocks use the same grid as the street-level models.
 // Reserve lots first, so the skyline never replaces an existing home or park.
-function cityBlocks(H,lean,houses,groves,feet){
+function cityBlocks(H,lean,houses,groves,feet,cottages){
   const cells=new Set(),occupied=new Set(),result=[]
   const key=(i,j)=>i*1024+j
   for(const [x,z] of houses){
     const {i,j}=blockAt(x,z)
     cells.add(key(i,j));occupied.add(key(i,j))
   }
-  for(const [x,z] of [...city.spires,...city.trees,...groves]){
+  for(const [x,z] of [...city.spires,...city.trees,...groves,...cottages]){
     const {i,j}=blockAt(x,z)
     occupied.add(key(i,j))
   }
@@ -100,7 +115,8 @@ function cityBlocks(H,lean,houses,groves,feet){
     [5.93,-1.28,1.12,1.36,'plex',.48],
     [7.36,-.78,.91,1.16,'plex',.53],
     [8.16,-2.81,.75,1.29,'plex',.48],
-    [8.99,-5.58,.76,1.37,'works',.52]
+    [8.99,-5.58,.76,1.37,'works',.52],
+    [9.58,-12.54,.68,1.26,'works',.47]
   ]){
     const centre=blockAt(cx,cz)
     const r=Math.hypot(rx,rz)
@@ -109,7 +125,8 @@ function cityBlocks(H,lean,houses,groves,feet){
         const [x,z]=grid(originA+i*pitchA+length/2,originC+j*pitchC+width/2)
         if(Math.hypot((x-cx)/rx,(z-cz)/rz)>1)continue
         const port=type==='works'
-        add(i,j,type,port?15.35:9.9,port?20.2:17.1,density)
+        if(cz< -10)add(i,j,type,18.85,22.48,density)
+        else add(i,j,type,port?15.35:9.9,port?20.2:17.1,density)
       }
   }
   // Stitch together neighbouring groups without filling the whole island.
@@ -120,7 +137,28 @@ function cityBlocks(H,lean,houses,groves,feet){
     for(const [di,dj] of [[0,1],[1,0],[0,-1],[-1,0]]){
       const u=i+di,v=j+dj
       if(occupied.has(key(u,v)))continue
-      add(u,v,z< -10?'garden':'plex',start-.25,end,.43)
+      add(u,v,z< -10?'garden':'plex',start-.25,end,z< -10?.63:.43)
+    }
+  }
+  // Windbreaks with occasional detached pairs along the two banks.
+  // Test each footprint against the shoreline and reserve its whole cell.
+  for(const [x,z,,,,,,start,end] of [...houses,...cottages]){
+    if(z> -7.5||x>9||Math.hypot(x+.38,z+7.6)<1.25)continue
+    const {i,j}=blockAt(x,z)
+    for(const side of [-1,1]){
+      const col=j+side*2,id=key(i,col)
+      if(occupied.has(id))continue
+      occupied.add(id)
+      const seed=Math.abs(Math.sin(id*1.278)*3743)%1
+      if(seed>(lean?.36:.58))continue
+      const a=originA+i*pitchA,c=originC+col*pitchC
+      for(let n=0;n<4;n++){
+        const k=(seed*53+n*.618)%1
+        const [u,v]=grid(a+.03+n*.049,c+.022+.041*k)
+        if(nearName(feet,u,v)||!H.isLand(u,v,.048)||H.isLand(u,v,1.18))continue
+        if(k<.43&&seed<.34)cottages.push([u,v,.032,.024,.023,1,1,start-.65,end])
+        else groves.push([u,v,.016+k*.014,1,start-.45+k*.21,end])
+      }
     }
   }
   return result

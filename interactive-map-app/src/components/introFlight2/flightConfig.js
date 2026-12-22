@@ -78,6 +78,9 @@ export const FLIGHT={
   level:[10.47,11.18],gates:[11.08,11.58],lift:[10.73,11.48],ship:[11.29,12.83],hills:[4.1,8.2],
   // Wait for the dam to settle before drawing over the river.
   ink:{first:30.55,last:36.5,stagger:.14,starts:[30.55,32.15,33.65,35],shore:1.24},
+  pulse:{delay:.12,travel:.52,tail:.54},
+  // Let the page settle under the last glint, before the title fades in.
+  pageLight:[28.6,36.5],pageStill:[35.15,39.24],
   // Montréal's shore is traced, and its name shown, as the camera climbs.
   montreal:30.55,
   flatten:[30.55,35.75],dissolve:[43.75,46.45],

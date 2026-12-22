@@ -153,12 +153,12 @@ export function makeStage(host,source,opts){
         const yaw=part.yaw||0
         const x=part.center[0]+offset*Math.cos(yaw),z=part.center[2]-offset*Math.sin(yaw)
         if(atlas.heightAt(x,z)>.001)return []
-        return [{x,z,yaw,wake:wakeSheet(scene)}]
+        return [{x,z,yaw,wake:wakeSheet(scene,'pier')}]
       })
       return {mesh,part,eddies}
     })
   
-    if(CRAFT_LOOK)lockWake=wakeSheet(scene,true)
+    if(CRAFT_LOOK)lockWake=wakeSheet(scene,'lock')
     clouds?.apply(scene)
     resize()
   }

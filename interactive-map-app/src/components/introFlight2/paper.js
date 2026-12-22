@@ -431,9 +431,25 @@ export function paperModels(atlas,phone=false){
         const spill=26.76+.93*i/n
         if(CRAFT_LOOK)part(kind,there(mid,.016),{delay:.12,yaw,spill})
         box(u,-.004,.004,L/n-.014,.022,.006,steelInk,ink,umber)
-        // The weir's lip and the white water below it (more in moving.js).
-        if(CRAFT_LOOK)part(kind,there(mid,.016),{delay:.12,yaw,foam:spill})
-        if(!phone||CRAFT_LOOK)for(let k=0;k<3;k++)quad([u-.012,.0005,-.03-k*.018],[u+.012,.0005,-.03-k*.018],[u+.009,.0005,-.04-k*.018],[u-.009,.0005,-.04-k*.018],k?0xe9e2cc:0xf8f3e2)
+        if(CRAFT_LOOK){
+          // Pleats unfurl with their own sluice. On the coarse phone
+          // terrain the narrow channel interpolates the height of its banks.
+          part(kind,there(mid,phone?.029:.016),{delay:.12,yaw,foam:spill})
+          const half=(L/n-.014)/2
+          quad([u-half,.002,-.005],[u+half,.002,-.005],
+            [u+half,-.012,-.046],[u-half,-.012,-.046],0xbdd4d0)
+          for(let k=0;k<3;k++){
+            const d=.033+.031*k+.006*sin(i*4.7+k*3)
+            const w=half*(1+.13*k),v=u+.18*half*sin(i*3+k)
+            const a=[v-w,-.013,-d],b=[v+w,-.013,-d]
+            const c=[v+.8*w,-.014,-d-.026],e=[v-.72*w,-.014,-d-.023]
+            const peak=[v,-.001-.003*k,-d-.009]
+            tri(a,b,peak,0xbfd4d1)
+            tri(b,c,peak,0xdde6db)
+            tri(c,e,peak,k===2?0xe5ede0:0xfffaed)
+            tri(e,a,peak,0xf2efdf)
+          }
+        }else if(!phone)for(let k=0;k<3;k++)quad([u-.012,.0005,-.03-k*.018],[u+.012,.0005,-.03-k*.018],[u+.009,.0005,-.04-k*.018],[u-.009,.0005,-.04-k*.018],k?0xe9e2cc:0xf8f3e2)
       }
     }
     if(kind==='refinery'){

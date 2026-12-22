@@ -65,7 +65,7 @@ export function makeMoving(scene,atlas,quality){
     for(let i=0;i<lengths.length;i++){
       if(d<=lengths[i]||i===lengths.length-1){
         const k=Math.min(1,d/lengths[i]),a=path[i],b=path[i+1]
-        return [mix(a[0],b[0],k),mix(a[1],b[1],k),b[0]-a[0],b[1]-a[1]]
+        return [mix(a[0],b[0],k),mix(a[1],b[1],k)]
       }
       d-=lengths[i]
     }
@@ -147,15 +147,18 @@ export function makeMoving(scene,atlas,quality){
 
     // Laker.
     // It comes and goes off screen (Dec 19; it rose in place before).
-    const [lx,lz,ldx,ldz]=along(Math.min(1,Math.max(0,(t-shipFrom)/(shipTo-shipFrom))))
+    const progress=Math.min(1,Math.max(0,(t-shipFrom)/(shipTo-shipFrom)))
+    const [lx,lz]=along(progress)
+    // Span the route's corners with the hull so the wash doesn't snap sideways.
+    const [ax,az]=along(Math.max(0,progress-.28/total)),[bx,bz]=along(Math.min(1,progress+.28/total))
+    const heading=Math.atan2(ax-bx,az-bz)
     const sail=lakerSeen(t>shipFrom-.6&&t<shipTo+.6,view,t,lx,.03,lz,.3)?relief:0
     ship.visible=!!bridge&&sail>.01
-    stern?.draw(t,lx,lz,Math.atan2(-ldx,-ldz),.38,.72,.276,
-      ship.visible?ramp(shipFrom,shipFrom+.35,t)*(1-ramp(shipTo,shipTo+.45,t)):0)
+    const wash=ramp(shipFrom,shipFrom+.35,t)*(1-ramp(shipTo,shipTo+.6,t))
+    stern?.draw(t,lx,lz,heading,.38,.83,.276,ship.visible?wash:0)
     if(ship.visible){
-      const [x,z,dx,dz]=[lx,lz,ldx,ldz]
-      ship.position.set(x,.004,z)
-      ship.rotation.set(0,Math.atan2(-dx,-dz),0)
+      ship.position.set(lx,.004,lz)
+      ship.rotation.set(0,heading,0)
       ship.scale.set(1,sail,1)
     }
 
@@ -188,7 +191,7 @@ export function makeMoving(scene,atlas,quality){
       const size=(.012+.034*k)*Math.sin(Math.PI*Math.min(1,k*1.1))*lit
       // Older puffs respond later to the same gust.
       const wind=-.32+.58*Math.sin(1.15*(wall-1.7*k))
-      const drift=.19*k*k
+      const drift=(.19+.23*ramp(22.8,23.56,t))*k*k
       puff.mesh.position.set(rx+sx+drift*Math.cos(wind),ry*relief+sy*ramp(0,.45,standing)+.32*k,rz+sz+drift*Math.sin(wind))
       puff.mesh.rotation.set(puff.turn+k*1.4,puff.turn*2+k,0)
       puff.mesh.scale.set(size*1.5,size*.65,size*1.15)

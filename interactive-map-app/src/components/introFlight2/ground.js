@@ -19,7 +19,9 @@ const shoreFn=`
     vec2 uc=(xz-frame.xy)/frame.zw+.5; vec2 pc=vec2(uc.x,1.-uc.y); vec2 lc=min(pc,1.-pc);
     float ec=smoothstep(0.,.012,min(lc.x,lc.y));
     vec2 uw=(xz-wideFrame.xy)/wideFrame.zw+.5; vec2 pw=vec2(uw.x,1.-uw.y); vec2 lw=min(pw,1.-pw);
-    float sw=min(lw.x,lw.y)>0.?(texture2D(wetWide,pw).r*255.-128.)/8.:99.;
+    // Continue the saturated land distance across the texture boundary.
+    // A jump here makes fwidth(sd) draw a false shoreline on tall screens.
+    float sw=min(lw.x,lw.y)>0.?(texture2D(wetWide,pw).r*255.-128.)/8.:127./8.;
     float sc=(texture2D(wet,pc).r*255.-128.)/16.;
     return mix(sw,sc,ec);
   }
@@ -73,7 +75,7 @@ const surface=`
   vec2 lipW=min(wideUV,1.0-wideUV);
   float insideW=step(0.,min(lipW.x,lipW.y));
   float onChart=smoothstep(0.,.012,min(lip.x,lip.y));
-  if(hole>.5&&abs(chartXZ.x)<69.6&&abs(chartXZ.y)<49.6)discard;
+  if(hole>.5&&elevation>0.&&abs(chartXZ.x)<69.6&&abs(chartXZ.y)<49.6)discard;
   // Smooth shores: signed distance fields, so the shore is a smooth curve at
   // any zoom, with an anti-aliased edge one pixel wide (fwidth).
   float sd=sdAt(chartXZ);
@@ -116,6 +118,18 @@ const surface=`
   if(level>.5&&landAlpha<.004)discard;
   vec2 p=chartXZ;
   if(level<.5){
+    ${CRAFT_LOOK?`
+    // Let short, broken crests follow the signed coastline. Lose the
+    // detail at grazing angles before it can resolve as a contour line.
+    if(water>0.&&sd> -1.85&&clockTime>4.2&&clockTime<29.){
+      float shoreLife=smoothstep(4.2,6.,clockTime)*(1.-smoothstep(27.5,29.,clockTime));
+      float fringe=smoothstep(.13,.4,-sd)*(1.-smoothstep(.55,1.85,-sd));
+      float fleck=vn(chartXZ*7.+vec2(.16,-.08)*clockTime);
+      float crest=.5+.5*cos(8.4*sd-2.35*clockTime+3.2*fleck);
+      float lace=smoothstep(.64,.99,crest)*smoothstep(.38,.76,fleck);
+      float clarity=(1.-smoothstep(.065,.23,fwd))*fine;
+      base+=vec3(.21,.204,.16)*lace*shoreLife*fringe*clarity*water;
+    }`:''}
     // The reflection follows the same bearing as the projected sun.
     // Sample grain in chart space so it stays on the river as we bank.
     if(clockTime>4.1&&clockTime<9.8&&water>.0){
@@ -124,8 +138,13 @@ const surface=`
       float offAxis=ray.x*sun.z-ray.z*sun.x+.018*mott;
       float vertical=max(0.,-ray.y-sun.y);
       float falloff=exp(-vertical*vertical*5.6);
-      float grain=vn(vec2(dot(chartXZ,sun.xz)*19.,dot(chartXZ,vec2(-sun.z,sun.x))*3.7));
+      vec2 swells=vec2(dot(chartXZ,sun.xz)*19.,dot(chartXZ,vec2(-sun.z,sun.x))*3.7);
+      float grain=vn(swells);
       float scatter=mix(.5+.85*grain,.93,smoothstep(.015,.09,px));
+      ${CRAFT_LOOK?`
+      // Small flecks of gold move across the sun path as facets turn.
+      float wave=vn(swells*1.45+vec2(clockTime*1.6,-clockTime*.28));
+      scatter+=.85*smoothstep(.55,.91,wave)*smoothstep(.36,.76,grain)*(1.-smoothstep(.009,.028,px));`:''}
       float path=(.43*exp(-55.*offAxis*offAxis)+.57*exp(-490.*offAxis*offAxis))*falloff;
       float sunrise=smoothstep(4.1,5.25,clockTime)*(1.-smoothstep(7.1,9.8,clockTime));
       totalEmissiveRadiance+=vec3(.39,.205,.064)*path*scatter*sunrise*water*max(0.,dot(ray.xz,sun.xz));
@@ -172,7 +191,7 @@ function sheet(level,uniforms,hole=0){
   const mat=new THREE.MeshLambertMaterial({color:0xffffff,depthFunc:THREE.LessDepth})
   // Anti-aliased shore edge of the raised land (needs MSAA, stage.js).
   if(level>.5)mat.alphaToCoverage=true
-  mat.customProgramCacheKey=()=> 'intro-chart-v9-'+level+'-'+hole
+  mat.customProgramCacheKey=()=> 'intro-chart-v10-'+level+'-'+hole
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,uniforms,{level:{value:level},hole:{value:hole}})
     // Relief (terrain.js): the height field lifts the sheet, and its slope
@@ -307,6 +326,10 @@ export function makeGround(scene,atlas,quality,chart,mask,terrain,wide,maskWide)
       U.roseFlat.value=1-ramp(5,8,t)
       layers[1].position.y=U.elevation.value
       layers[1].visible=U.elevation.value>.00002
+      // With the relief flat the two tessellations project identically.
+      // Use one continuous sheet to avoid a subpixel seam on tall screens.
+      layers[0].visible=U.elevation.value>0
+      under.position.y=layers[0].visible?-.004:0
       under.visible=t>=8
       if(t>=8)U.roll.value=999
     },
