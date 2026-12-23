@@ -49,6 +49,11 @@ export function loadFoldImages() {
   return loading;
 }
 
+// Picture pixels per screen pixel: as dense as the street is drawn
+// (paperCity.js, 1.5 at least), so the sheet is as sharp as the live map.
+// Before Dec 22: the screen's own density, softened when it was scaled up.
+const sheetDensity = () => Math.min(2, Math.max(window.devicePixelRatio || 1, 1.5));
+
 // The sheet for this screen: a paper in the sheet's proportions that covers
 // the screen and shows, where the screen is, exactly what the map page shows.
 // fit: the sheet's height over the screen's height (1 when the screen is
@@ -61,7 +66,7 @@ export function foldSheet(images, width, height) {
   const keep = Math.min(1, WIDE.w / sw, WIDE.h / sh); // not past the wide picture
   sw *= keep; sh *= keep;
   const u0 = MAP_W / 2 - sw / 2, v0 = MAP_H / 2 - sh / 2;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = sheetDensity();
   const cw = Math.min(4096, Math.round(width * dpr * (sw / vw)));
   const ch = Math.round(cw / SHEET);
   const f = cw / sw; // px per map unit
@@ -200,7 +205,7 @@ export async function captureFold(svg, width, height) {
   const keep = Math.min(1, WIDE.w / sw, WIDE.h / sh);
   sw *= keep; sh *= keep;
   const u0 = MAP_W / 2 - sw / 2, v0 = MAP_H / 2 - sh / 2;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = sheetDensity();
   const cw = Math.min(4096, Math.round(width * dpr * (sw / vw)));
   const ch = Math.round(cw / SHEET);
   const scale = cw / (sw * s); // picture pixels per screen pixel

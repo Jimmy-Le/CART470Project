@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Soundscape from "./soundscape.js";
+import { hush } from "../siteSound.js";
 
 // "Sounds of the island" (Dec 18): the island's recordings, as specimen tags
 // hanging on strings from a rod, to be heard together like a small symphony
@@ -42,6 +43,12 @@ export default function SoundCard({ sounds, labels, closing }) {
   const [heard, setHeard] = useState(false); // listened at least once
   const [statuses, setStatuses] = useState({}); // key -> loading | ready | failed
   const engineRef = useRef(null);
+  // The map's own waves rest while the island is heard (Dec 22).
+  useEffect(() => {
+    if (mode === "idle") return undefined;
+    hush("island", true);
+    return () => hush("island", false);
+  }, [mode]);
   const hangRefs = useRef(new Map());
   const tagRefs = useRef(new Map());
   const waveRefs = useRef(new Map());

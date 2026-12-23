@@ -175,7 +175,9 @@ export function drawInk(ctx,cam,atlas,plan,t,W,H,phone=false,lang='en'){
   // out; they did not read as currents. generateCurrents.py and
   // currents.generated.js keep the last version, unused.)
   const labels=[]
-  const story=ramp(6.5,7.2,t)*(1-ramp(9.2,10,t)) // Dec 19: once the camera is through the 3D Tiohtià:ke (was 4.8-8.49)
+  // As the 3D Tiohtià:ke goes by, and gone before the Champlain name
+  // stands up at 8.1 (Dec 22; it stayed until 10, over the bridge).
+  const story=ramp(6,6.5,t)*(1-ramp(7.5,8.05,t))
   if(story>0){
     ctx.save()
     ctx.globalAlpha=story

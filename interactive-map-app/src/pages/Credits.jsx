@@ -2,7 +2,8 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { UI, savedLanguage, fetchCredits, creditsIn } from '../components/credits/creditsData.js';
 import PaperCity from '../components/credits/paperCity.js';
-import { FOLD_SECONDS } from '../components/credits/foldIntro.js';
+import { FOLD_SECONDS, FOLD_CUES } from '../components/credits/foldIntro.js';
+import { bedOf, enterScene, play, setBed } from '../components/siteSound.js';
 import { FOLD_URLS, coverBoxes, foldSheet, loadFoldImages, liveSheet } from '../components/credits/foldMap.js';
 import '../components/credits/credits.css';
 
@@ -167,6 +168,8 @@ export default function Credits() {
     return () => { alive = false; document.documentElement.classList.remove('cr-street'); };
   }, []);
   useEffect(() => { document.title = ui.pageTitle; }, [ui]);
+  // The river, the wind and the paper (Dec 22, siteSound.js).
+  useEffect(() => enterScene('credits'), []);
   useEffect(() => {
     const query = matchMedia('(prefers-reduced-motion: reduce)');
     const change = () => setReduce(query.matches);
@@ -207,7 +210,10 @@ export default function Credits() {
     try {
       const live = liveSheet(innerWidth, innerHeight);
       const sheet = folding && (live || chart) && !fold.current.done ? (live ?? foldSheet(chart, innerWidth, innerHeight)) : null;
-      city = new PaperCity(canvasRef.current, { sections, phone, gullLines: credits?.gullLines, width: innerWidth, height: innerHeight, chart: chart?.center, sheet });
+      // The boat is folded from the map, so it is printed with it (Dec 22),
+      // also when nobody saw it fold.
+      const print = sheet ?? live ?? (chart ? foldSheet(chart, innerWidth, innerHeight) : null);
+      city = new PaperCity(canvasRef.current, { sections, phone, gullLines: credits?.gullLines, width: innerWidth, height: innerHeight, chart: print?.canvas, sheet });
     } catch (error) {
       console.error('Credits: WebGL', error);
       queueMicrotask(() => setWebglFailed(true));
@@ -222,6 +228,34 @@ export default function Credits() {
     m.target = Math.min(m.target, m.max);
     m.shown = Math.min(m.shown, m.max);
     let frame = 0, last = 0, time = 0, shownStop = -1, drawn = 0;
+    // Sound: what has been heard so far, and when a gull calls next.
+    let heardFold = null, unfolded = null, nextGull = 9 + Math.random() * 8;
+    const hear = (introTime, dt) => {
+      // The folds, as the clock passes them (a skipped fold is not heard).
+      if (introTime != null) {
+        const from = heardFold ?? introTime, back = introTime < from;
+        if (Math.abs(introTime - from) < 0.3) {
+          for (const [at, name, gain] of FOLD_CUES) {
+            if (back ? at < from && at >= introTime && name !== 'splash' : at > from && at <= introTime) play(name, { gain });
+          }
+        }
+        heardFold = introTime;
+        return;
+      }
+      heardFold = null;
+      // A sign or a line of names unfolding from the street.
+      const up = city.unfolded(m.shown);
+      if (unfolded != null && up > unfolded) play('fold', { gain: 0.6, vary: 0.1, gap: 160, pan: 0.2 });
+      unfolded = up;
+      // Snow at the end: the river sinks away and a little wind stays.
+      const night = city.nightAmount(), day = bedOf('credits');
+      setBed({ river: day.river * (1 - 0.65 * night), wind: day.wind * (1 + 0.9 * night) });
+      nextGull -= dt;
+      if (nextGull <= 0) {
+        if (night < 0.3) play('gull', { gain: 0.3 + Math.random() * 0.15, pan: Math.random() * 1.2 - 0.6, vary: 0.08 });
+        nextGull = 22 + Math.random() * 22;
+      }
+    };
     const size = () => city.resize(innerWidth, innerHeight);
     size();
     addEventListener('resize', size);
@@ -273,6 +307,7 @@ export default function Credits() {
       }
       pageRef.current?.classList.toggle('is-folding', (!!city.intro && !f.done) || !!f.leave);
       city.update(m.shown, time, { calm, introTime: introTime ?? Infinity });
+      hear(introTime, dt);
       if (coverRef.current) coverRef.current.hidden = true; // the sheet in the scene takes over
       const done = Math.max(0, Math.min(1, m.shown / m.max));
       if (progressRef.current) progressRef.current.style.transform = `scaleX(${done})`;
@@ -308,6 +343,7 @@ export default function Credits() {
   const sayGullRef = useRef(null);
   const sayGull = useCallback(() => {
     if (!credits?.gullLines.length) return;
+    play('gull', { vary: 0.08, gap: 1500 });
     setGullLine(gullCount.current++ % credits.gullLines.length);
   }, [credits]);
   useEffect(() => { sayGullRef.current = sayGull; }, [sayGull]);
@@ -316,6 +352,7 @@ export default function Credits() {
   const sayTurtleRef = useRef(null);
   const sayTurtle = useCallback(() => {
     cityRef.current?.pokeTurtles();
+    play('drip', { vary: 0.12 });
     setTurtleLine(turtleCount.current++ % UI[lang].turtleLines.length);
   }, [lang]);
   useEffect(() => { sayTurtleRef.current = sayTurtle; }, [sayTurtle]);

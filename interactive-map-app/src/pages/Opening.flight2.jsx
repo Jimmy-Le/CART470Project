@@ -21,12 +21,13 @@ const FLIGHT_AUDIO={
   ...introConfig.audio,
   spatial:CRAFT_LOOK,
   files:{bell:'BellShort.mp3',wind:'Wind.mp3',river:'River.mp3',seagull:'Seagull.mp3',
-    paperTurn:'PaperTurn.mp3',paperFold:'PaperFold.mp3',tick:'CompassTick.mp3'},
+    paperTurn:'PaperTurn.mp3',paperFold:'PaperFold.mp3',rise:'CompassRise.mp3',
+    turn1:'CompassTurn.mp3',turn2:'CompassTurn2.mp3',turn3:'CompassTurn3.mp3',needle:'CompassNeedle.mp3',sink:'CompassSink.mp3'},
   // Paper files re-exported louder and brighter (Dec 18), so lower gains:
   // in the mix about 4 dB above before, to be heard over the wind.
   paperTurnVolume:.29,paperFoldVolume:.22,
-  // The compass, rebuilt heavier and at full level (Dec 18), about -32 LUFS.
-  tickVolume:.24,
+  // The compass's gears (Dec 22), clear above the wind.
+  riseVolume:.95,turn1Volume:.62,turn2Volume:.62,turn3Volume:.62,needleVolume:.5,sinkVolume:.4,
   bellVolume:2,seagullVolume:CRAFT_LOOK?.92:2,
   windVolume:1.2,windFadeInMs:2600,
   riverVolume:1.5,riverFadeInMs:2400,
@@ -80,7 +81,8 @@ export default function Opening(){
     else if(name==='daybreak'&&CRAFT_LOOK)sound.daybreak()
     else if(name==='echo')sound.echo()
     else if(name==='river')sound.network()
-    else if(name==='tick')sound.play('tick')
+    else if(name==='tick')sound.play('turn'+(1+[0,1,2,1,0,2,0,1,2][detail.step]))
+    else if(name==='gear')sound.play(detail.part)
     else if(name==='foley'){
       if(detail.kind==='call')sound.play('seagull',180,3150,850)
       else sound.foley(detail.kind)

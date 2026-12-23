@@ -32,7 +32,7 @@ export const NAMES=[
   {at:4.6,spot:[-7.0,10.9],text:['Rivière des Outaouais','Ottawa River'],colour:0x6e4b2c,size:.19,leave:7.2},
   {at:4.6,spot:[-6.6,12.7],text:['Fleuve Saint-Laurent','St. Lawrence River'],colour:0x2d5257,size:.19,leave:7.2},
   {at:6.1,meeting:true,spot:[-2.6,10.9],text:['Tiohtià:ke','Tiohtià:ke'],size:.26,track:.45,leave:8.4},
-  {kind:'champlain',at:9.0,spot:[11.36,4.29],size:.13,leave:10.6,text:['Pont Samuel-De Champlain','Samuel De Champlain Bridge']},
+  {kind:'champlain',still:true,at:9.0,spot:[11.36,4.29],size:.13,leave:10.6,text:['Pont Samuel-De Champlain','Samuel De Champlain Bridge']},
   {kind:'lock',at:10.9,spot:[9.46,2.04],size:CRAFT_LOOK ? .094:.12,text:['Écluse de Saint-Lambert','Saint-Lambert Lock']},
   {kind:'biosphere',at:13.2,spot:[8.59,.6],size:.1,text:['La Biosphère','The Biosphere']},
   {kind:'cartier',at:15.4,spot:[8.66,.24],size:.085,text:['Pont|Jacques-Cartier','Jacques Cartier|Bridge']},
@@ -86,8 +86,11 @@ export function nearName(feet,x,z){
 }
 
 // A slight turn about the base keeps the type legible on the approach
-// without making the sign spin when the camera passes it.
+// without making the sign spin when the camera passes it. A name marked
+// `still` keeps the bearing of its reading time (Dec 22: the Champlain name
+// visibly swung back and forth as the camera went by).
 function bearing(w,view){
+  if(w.n.still)return w.yaw
   const {x,z}=w.root.position
   const angle=Math.atan2(view.eye[0]-x,view.eye[2]-z)-w.yaw
   return w.yaw+.115*Math.tanh(3*Math.sin(angle))

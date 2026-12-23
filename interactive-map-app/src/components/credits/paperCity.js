@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import FoldIntro from './foldIntro.js';
 import PaperFx, { GLOW_LAYER } from './paperFx.js';
+import { CRAFT, HOUSE_SHEETS, TREE_SHEETS, freeScratch } from './paperLook.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { PX, setDetail, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, church, card, pennant, sign, boat, gull, waves, sky, wheelRim, wheelBase, ship, snowflake,
-  REFINERY_CHIMNEYS, LIFT, liftSpan, puff, cloud, turtleBody, turtleHead, turtleLog, TURTLE_BODY, TURTLE_NECK, TURTLE_HEAD, TURTLE_LOG, maisonRonde, friendshipCentre, bagelShop, pavement, bollard, BOLLARD, bagelBuddy, bagelArm, bagelLeg, BAGEL, BUDDY, waterLap, foam, foamStroke, windowLights, glow, riverLights,
+import { PX, setDetail, setSheets, lantern, LANTERN, COLOURS, seeded, plex, tree, lamp, mountRoyal, landmark, church, card, pennant, sign, boat, gull, waves, sky, wheelRim, wheelBase, sailboat, shuttle, snowflake,
+  REFINERY_CHIMNEYS, LIFT, liftSpan, puff, cloud, turtleBody, turtleHead, turtleLog, logWater, LOG_WATER, TURTLE_BODY, TURTLE_NECK, TURTLE_HEAD, TURTLE_LOG, maisonRonde, friendshipCentre, bagelShop, pavement, bollard, BOLLARD, bagelBuddy, bagelArm, bagelLeg, BAGEL, BUDDY, waterLap, foam, foamStroke, windowLights, glow, riverLights,
   person, dogWalker, cyclist, bikeWheel, PERSON, DOG_WALKER, BIKE, RONDE,
   wheelchair, chairWheel, CHAIR, strollerWalker, STROLLER, bixiStation, BIXI, benchReader, BENCH,
   sunDisc, sunGlitter, dappled } from './paperArt.js';
@@ -85,6 +86,70 @@ function sharedTexture(art) {
   if (!map) { map = texture(art); textures.set(art, map); }
   return map;
 }
+// The sheets that stand in front of a piece (paperArt.js, piece(): crops),
+// as children of its mesh, so they share its place, size and mirroring.
+// gaps: how far each stands in front of the piece.
+function addSheets(mesh, art, gaps, shadow = () => true) {
+  (art.sheets ?? []).forEach((s, i) => {
+    const sheet = cutout(s, { shadow: shadow(i) });
+    sheet.geometry.translate(s.x, art.h - s.y - s.h, 0);
+    sheet.position.z = gaps[i];
+    sheet.material.color = mesh.material.color; // the same tint
+    mesh.add(sheet);
+  });
+  return mesh;
+}
+// A piece that folds up out of the street like a page of a pop-up book
+// (Dec 22): a concertina of four panels, flat on the sidewalk, that opens
+// upward. The panels stay short, so nothing reaches back into the houses or
+// out over the river as it rises. Bent in the shader, in world coordinates;
+// the shadow bends with it. set(k): 0 folded flat, 1 standing, a little over
+// 1: past upright, the creases giving the other way.
+const PANELS = 4;
+function concertina(object, base, top) {
+  const u = { uFoldC: { value: 1 }, uFoldS: { value: 0 }, uFoldBase: { value: base }, uFoldH: { value: (top - base) / PANELS } };
+  const bend = (material, key) => {
+    const before = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      before?.call(material, shader, renderer);
+      Object.assign(shader.uniforms, u);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          uniform float uFoldC, uFoldS, uFoldBase, uFoldH;
+          vec3 foldUp(vec3 w) {
+            float d = max(0.0, w.y - uFoldBase), i = floor(d / uFoldH), r = d - i * uFoldH;
+            if (mod(i, 2.0) > 0.5) r = uFoldH - r;
+            return vec3(w.x, w.y - d + d * uFoldC, w.z + r * uFoldS);
+          }`)
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          {
+            float i = floor(max(0.0, (modelMatrix * vec4(position, 1.0)).y - uFoldBase - 0.001) / uFoldH);
+            float way = mod(i, 2.0) > 0.5 ? -1.0 : 1.0;
+            objectNormal = vec3(objectNormal.x, objectNormal.y * uFoldC - objectNormal.z * way * uFoldS, objectNormal.z * uFoldC + objectNormal.y * way * uFoldS);
+          }`)
+        .replace('#include <project_vertex>', `
+          vec4 mvPosition = viewMatrix * vec4(foldUp((modelMatrix * vec4(transformed, 1.0)).xyz), 1.0);
+          gl_Position = projectionMatrix * mvPosition;`)
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+          #ifdef USE_SHADOWMAP
+            worldPosition.xyz = foldUp(worldPosition.xyz);
+          #endif`);
+    };
+    material.customProgramCacheKey = () => `concertina-${key}`;
+  };
+  const visit = (o) => {
+    if (o.userData.rigid) return;
+    if (o.isMesh) {
+      bend(o.material, o.material.map ? 'paper' : 'plain');
+      o.customDepthMaterial ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+      bend(o.customDepthMaterial, o.customDepthMaterial.map ? 'depth-map' : 'depth');
+      o.frustumCulled = false;
+    }
+    o.children.forEach(visit);
+  };
+  visit(object);
+  return { set(k) { const angle = (1 - k) * 1.5; u.uFoldC.value = Math.cos(angle); u.uFoldS.value = Math.sin(angle); } };
+}
 function cutout(art, { shadow = true, receive = true } = {}) {
   const map = sharedTexture(art);
   const material = paperMaterial(map);
@@ -119,6 +184,10 @@ const DAY = [
   { u: 0, dir: [-22, 24, 28], sun: '#fff0d8', amb: '#efebe6', ambI: 1.1, lit: 0.42, bg: '#e4dfd0', fog: '#e9e4d6', sky: '#fffcf4', disc: [28, 33], glitter: 0.6, shafts: 0,
     grade: { gain: [1.015, 1.0, 0.975], lift: [0.008, 0.004, 0.0], sat: 1.02, contrast: 1.01 } },
 ];
+// Dec 22: the papercraft light. The sun stands where it did (a lower one
+// made long, odd shadows), but does more of the work, so the shadows the
+// sheets throw on each other are deeper; the sunny side stays as bright.
+if (CRAFT) Object.assign(DAY[0], { ambI: 0.8, lit: 0.8 });
 const NIGHT = { amb: '#b9c3e6', ambI: 0.62, sunI: 0.1, bg: '#5d6684', fog: '#6d7590', sky: '#68708f' };
 const colourA = new THREE.Color(), colourB = new THREE.Color();
 function dayAt(u) {
@@ -159,7 +228,10 @@ export default class PaperCity {
     const portrait = width / height < 0.9;
     const frontDistance = (portrait ? 34 : 22) - Z.front;
     const perUnit = height / (2 * Math.tan((30 / 2) * Math.PI / 180) * frontDistance);
-    setDetail(Math.round(Math.max(110, Math.min(phone ? 200 : 260, perUnit * ratio * 1.3))));
+    // (Dec 22: the houses' extra sheets take memory too, so a little less on
+    // the densest screens.)
+    setDetail(Math.round(Math.max(110, Math.min(phone || CRAFT ? 200 : 260, perUnit * ratio * 1.3))));
+    setSheets(!phone);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -189,6 +261,7 @@ export default class PaperCity {
     // Coming from the map: the map folds into the boat (foldIntro.js).
     if (sheet) this.intro = new FoldIntro(this, sheet);
     this.prepare();
+    freeScratch();
   }
 
   build(sections, gullLines, width, height) {
@@ -324,7 +397,7 @@ export default class PaperCity {
     // its memory), then they come round again, mirrored and tinted. The
     // first 16 are the ones from before; the shops stay among them.
     const frontKinds = Math.max(16, Math.min(this.phone ? 20 : 34, Math.ceil((end + 50) / 6.4)));
-    const variants = Array.from({ length: frontKinds }, (_, i) => plex(i * 7.31 + 1.2, i < 12 && i % 3 === 1 ? shops[(i - 1) / 3] : null));
+    const variants = Array.from({ length: frontKinds }, (_, i) => plex(i * 7.31 + 1.2, i < 12 && i % 3 === 1 ? shops[(i - 1) / 3] : null, 'board', 1, true));
     // Dec 18: the back row has its own plexes (drawn coarser, it is further
     // away), so its roofs never echo the front row's; no shops there.
     const backVariants = Array.from({ length: 14 }, (_, i) => plex(i * 5.83 + 91.7, null, 'board', 0.62));
@@ -365,7 +438,9 @@ export default class PaperCity {
         mesh.material.color.set(tints[Math.floor(r() * tints.length)]);
         const mirror = !art.shop && r() < 0.5; // a shop sign must read the right way
         mesh.scale.set(mirror ? -scale : scale, scale, 1);
-        place(mesh, mirror ? px + w : px, (z === Z.back ? this.backY : QUAY_TOP) - 0.02, z + r() * 0.3);
+        const depth = r();
+        place(mesh, mirror ? px + w : px, (z === Z.back ? this.backY : QUAY_TOP) - 0.02, art.sheets ? z + HOUSE_SHEETS.set + depth * 0.1 : z + depth * 0.3);
+        addSheets(mesh, art, [HOUSE_SHEETS.mid, HOUSE_SHEETS.front]);
         scene.add(mesh);
         // Its windows, lit in the evening at the end (one building after
         // another, as people come home).
@@ -375,7 +450,7 @@ export default class PaperCity {
           lightMaps.set(art, map);
         }
         const lit = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ map: lightMaps.get(art), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
-        lit.position.copy(mesh.position); lit.position.z += 0.03;
+        lit.position.copy(mesh.position); lit.position.z += art.lightsOver ? HOUSE_SHEETS.front + 0.03 : 0.03;
         lit.scale.copy(mesh.scale);
         lit.visible = false;
         scene.add(lit);
@@ -572,8 +647,12 @@ export default class PaperCity {
     }
     // Square Cabot: trees around the little café.
     const parkTrees = [tree(51.3, 4.6, 'linden'), tree(57.9, 5.0, 'maple')];
-    scene.add(place(cutout(parkTrees[0]), this.stops[0] + 8.5 - 2.2, QUAY_TOP - 0.05, Z.front + 0.05));
-    scene.add(place(cutout(parkTrees[1]), this.stops[0] + 8.5 + 4.9, QUAY_TOP - 0.05, Z.front + 0.05));
+    // The leaves' own sheet throws no shadow: the back one's already has the
+    // sun coming through it (dappledDepth).
+    const treeSheets = (mesh, art) => addSheets(mesh, art, [TREE_SHEETS.mid, TREE_SHEETS.front], (i) => i === 1);
+    [[parkTrees[0], -2.2], [parkTrees[1], 4.9]].forEach(([art, dx]) => {
+      scene.add(treeSheets(place(cutout(art), this.stops[0] + 8.5 + dx, QUAY_TOP - 0.05, Z.front + (art.sheets ? TREE_SHEETS.set : 0.05)), art));
+    });
     frontFree[0][0] -= 2.4; frontFree[0][1] += 1.6;
     // The front row has a lane here and there, so the street behind shows.
     const front = row(Z.front, -20, end + 30, 1, 0.25, frontFree, 0.22);
@@ -599,7 +678,7 @@ export default class PaperCity {
       if (frontFree.some(([a, b]) => tx > a - 3.2 && tx < b)) continue; // keep the landmark fronts clear
       const art = r() < 0.75 ? trees[Math.floor(r() * trees.length)] : lampArt;
       const lz = Z.trees + r() * 0.4;
-      const treeMesh = place(cutout(art), tx, QUAY_TOP - 0.05, lz);
+      const treeMesh = treeSheets(place(cutout(art), tx, QUAY_TOP - 0.05, lz + (art.sheets ? TREE_SHEETS.set : 0)), art);
       // Its shadow with the sun coming through the leaves (Dec 18).
       if (art !== lampArt) treeMesh.customDepthMaterial = dappledDepth(art);
       scene.add(treeMesh);
@@ -754,7 +833,7 @@ export default class PaperCity {
         const group = new THREE.Group();
         group.add(cord);
         for (const t of [0, 1]) {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, height - QUAY_TOP + 0.3, 0.12), new THREE.MeshLambertMaterial({ color: COLOURS.iron }));
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, height - QUAY_TOP + 0.3, 0.12, 1, 24), new THREE.MeshLambertMaterial({ color: COLOURS.iron }));
           post.position.set(at(t)[0], (height + QUAY_TOP) / 2 + 0.1, Z.line - 0.05);
           post.castShadow = true;
           group.add(post);
@@ -773,6 +852,7 @@ export default class PaperCity {
           mesh.geometry = new THREE.PlaneGeometry(art.w, art.h, 8, 4);
           mesh.geometry.translate(0, -art.h / 2 + 0.05, 0);
           const pivot = new THREE.Group();
+          pivot.userData.rigid = true; // the cards come once the line stands
           pivot.position.set(px, py + 0.02, Z.line + 0.04);
           pivot.add(mesh);
           group.add(pivot);
@@ -788,7 +868,7 @@ export default class PaperCity {
         group.position.set(0, -QUAY_TOP, -Z.line);
         fold.add(group);
         scene.add(fold);
-        this.reveal.push({ object: fold, at: lineSlot - 0.5 + (lineSlot === station.slot ? li * 0.05 : 0) });
+        this.reveal.push({ object: fold, at: lineSlot - 0.5 + (lineSlot === station.slot ? li * 0.05 : 0), page: CRAFT && concertina(fold, QUAY_TOP, height + 0.3) });
       });
       // A flagpole after the lines, taller than the roofs, for the names
       // that go up a flag (onFlag), one flag above the other. The pole
@@ -798,7 +878,7 @@ export default class PaperCity {
         const poleX = (lines.length ? left + total : centre) + 1.4;
         const pole = new THREE.Group();
         const iron = new THREE.MeshLambertMaterial({ color: COLOURS.iron });
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, FLAGPOLE, 8), iron);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.07, FLAGPOLE, 8, 24), iron);
         shaft.position.set(poleX, QUAY_TOP + FLAGPOLE / 2, 0);
         shaft.castShadow = true;
         pole.add(shaft);
@@ -809,7 +889,7 @@ export default class PaperCity {
         foot.position.set(poleX, QUAY_TOP + 0.15, 0);
         pole.add(foot);
         // The halyard, the rope the flags are run up on.
-        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, FLAGPOLE - 0.4, 4), new THREE.MeshLambertMaterial({ color: '#8a7a62' }));
+        const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, FLAGPOLE - 0.4, 4, 24), new THREE.MeshLambertMaterial({ color: '#8a7a62' }));
         rope.position.set(poleX + 0.09, QUAY_TOP + FLAGPOLE / 2 + 0.1, 0);
         pole.add(rope);
         const fold = new THREE.Group();
@@ -820,7 +900,7 @@ export default class PaperCity {
         fold.add(pole);
         scene.add(fold);
         const poleSlot = slotFor(station, poleX);
-        this.reveal.push({ object: fold, at: poleSlot - 0.5 });
+        this.reveal.push({ object: fold, at: poleSlot - 0.5, page: CRAFT && concertina(fold, QUAY_TOP, QUAY_TOP + FLAGPOLE + 0.2) });
         let top = QUAY_TOP + FLAGPOLE - 0.25;
         flagged.forEach((p, i) => {
           const art = pennant(p.name, p.role);
@@ -843,9 +923,12 @@ export default class PaperCity {
       // The street sign, before the lines.
       const { signArt } = station;
       const signMesh = place(cutout(signArt), centre - total / 2 - signArt.w - 0.8, QUAY_TOP - 0.05, Z.sign);
+      signMesh.geometry.dispose();
+      signMesh.geometry = new THREE.PlaneGeometry(signArt.w, signArt.h, 1, 24);
+      signMesh.geometry.translate(signArt.w / 2, signArt.h / 2, 0);
       scene.add(signMesh);
       station.sign = { x: signMesh.position.x + signArt.w / 2, top: QUAY_TOP - 0.05 + signArt.h };
-      this.reveal.push({ object: signMesh, at: station.slot - 0.58 });
+      this.reveal.push({ object: signMesh, at: station.slot - 0.58, page: CRAFT && concertina(signMesh, QUAY_TOP - 0.05, QUAY_TOP - 0.05 + signArt.h) });
     });
     this.stations = stations;
 
@@ -922,10 +1005,47 @@ export default class PaperCity {
     // Origin at the waterline, under the middle of the hull (paperArt boat()).
     hull.geometry.translate(-boatArt.w / 2, -boatArt.waterline, 0);
     // A touch of its own light, so the white paper stays white on the water.
-    hull.material.emissive = new THREE.Color('#4a4337');
+    // The map keeps its own colours (Dec 22): the light is of the print, not
+    // laid over it. Dimmed in the evening (update()).
+    this.boatLight = new THREE.Color(this.chart ? '#968f84' : '#4a4337');
+    hull.material.emissive = this.boatLight.clone();
+    if (this.chart) hull.material.emissiveMap = hull.material.map;
+    this.hull = hull;
     hull.receiveShadow = false;
     hull.castShadow = false; // its shadow on the water read as a dark shape
+    addSheets(hull, boatArt, [0.09], () => false);
+    for (const sheet of hull.children) {
+      sheet.geometry.translate(-boatArt.w / 2, -boatArt.waterline, 0);
+      sheet.material.emissive = hull.material.emissive;
+      if (this.chart) sheet.material.emissiveMap = sheet.material.map;
+      sheet.receiveShadow = false;
+    }
     this.boat.add(hull);
+
+    // A paper lantern on the bow (Dec 22), lit as the evening comes: the boat
+    // carries its own light to the end. Its glow, and its light on the water.
+    {
+      const group = new THREE.Group();
+      group.position.set(1.5, 0.72, 0.05);
+      const body = cutout(lantern(), { shadow: false, receive: false });
+      body.geometry.translate(-LANTERN.foot, 0, 0);
+      body.material.emissive = new THREE.Color('#ffc27a');
+      body.material.emissiveMap = body.material.map;
+      const light = (w, h, y, z) => {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: glowMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, fog: false }));
+        mesh.position.set(LANTERN.x - LANTERN.foot, y, z);
+        group.add(mesh);
+        return mesh;
+      };
+      const halo = light(5.4, 5.4, LANTERN.y, -0.06);
+      halo.layers.enable(GLOW_LAYER);
+      const water = light(1.5, 2.2, -1.5, 0.5);
+      group.add(body);
+      group.traverse((o) => { o.userData.own = true; }); // not part of the fold (foldIntro.js)
+      group.visible = false;
+      this.boat.add(group);
+      this.lantern = { group, body, halo, water };
+    }
 
     // Dec 14: lower in the water (was 0.32), so the hull sits in the waves
     // instead of on top of them; a sheet of water in front of it hides the
@@ -957,16 +1077,19 @@ export default class PaperCity {
     this.foamBlobs = this.foam.filter((f) => f.blob);
     this.foamNext = 0; this.blobNext = 0;
     this.foamAt = null;
-    this.sailTip = new THREE.Vector3(0, boatArt.tip - 0.02, 0.05);
+    this.sailTip = new THREE.Vector3(0, boatArt.tip - 0.02, 0.12);
 
-    // Cargo ships going up the river behind, slowly, the other way.
-    const shipArt = ship();
-    this.ships = [0, 0.27, 0.55, 0.8].map((offset) => {
-      const mesh = cutout(shipArt);
-      // Mirrored: going left (upriver), the bridge is at the back.
-      mesh.scale.set(-0.85, 0.85, 1);
-      scene.add(place(mesh, 0, -0.75, -6.6));
-      return { mesh, offset, w: shipArt.w * 0.85 };
+    // Sailboats and the river shuttle going up the river behind, slowly, the
+    // other way.
+    const RIVER_Y = 0.25; // where the wave in front of them cuts them off
+    this.ships = [[() => sailboat(0), 0, 0.86], [shuttle, 0.2, 0.84], [() => sailboat(1), 0.42, 0.78], [() => sailboat(2), 0.62, 0.9], [shuttle, 0.8, 0.84]].map(([make, offset, size], i) => {
+      const art = make();
+      const mesh = addSheets(cutout(art), art, [0.08]);
+      // Mirrored: they go left (upriver).
+      mesh.scale.set(-size, size, 1);
+      const y = RIVER_Y - art.water * size;
+      scene.add(place(mesh, 0, y, -6.6));
+      return { mesh, offset, w: art.w * size, y, sails: art.h > 4, phase: i * 1.7 };
     });
 
     // Two map turtles on a log (Turtle Island), at the land acknowledgement
@@ -990,6 +1113,8 @@ export default class PaperCity {
         const body = cutout(bodyArt, { receive: false });
         body.material.map.dispose(); body.material.map = bodyMap; body.customDepthMaterial.map = bodyMap;
         body.material.emissive = tone;
+        addSheets(body, bodyArt, [0.1, 0.15], () => false);
+        body.children.forEach((sheet) => { sheet.material.emissive = tone; sheet.receiveShadow = false; });
         const head = cutout(headArt, { receive: false });
         head.material.map.dispose(); head.material.map = headMap; head.customDepthMaterial.map = headMap;
         head.material.emissive = tone;
@@ -1009,13 +1134,20 @@ export default class PaperCity {
       const logTop = TURTLE_LOG.h - TURTLE_LOG.top;
       const feet = TURTLE_BODY.h - 1.06;
       make({ x: 0.85, y: logTop - feet + 0.02, z: 0.02, scale: 1, tilt: 0, delay: 0.15 });
-      make({ x: 1.25, y: logTop + 0.62, z: 0.05, scale: 0.66, tilt: -0.07, delay: 0 });
+      make({ x: 1.25, y: logTop + 0.62, z: bodyArt.sheets ? 0.22 : 0.05, scale: 0.66, tilt: -0.07, delay: 0 });
       const tx = turtleAt.centre + (this.phone ? 2.7 : 7.8); // a little way off from the boat's stop
       raft.scale.setScalar(S);
       // The log's middle rides on the water line.
       const ty = 0.3 - (TURTLE_LOG.h - 0.64) * S;
       raft.position.set(tx, ty, -3.3);
       scene.add(raft);
+      // The water in front of the log, on its lower half.
+      const water = cutout(logWater(COLOURS.river[1]), { shadow: false, receive: false });
+      water.geometry.translate(-LOG_WATER.w / 2, LOG_WATER.line - LOG_WATER.h, 0);
+      water.scale.setScalar(S);
+      water.position.set(tx + 2.15 * S, ty + (TURTLE_LOG.h - 0.66) * S, -3.05);
+      scene.add(water);
+      this.raftWater = { mesh: water, y: water.position.y };
       this.raft = { group: raft, x: tx + 2.1 * S, y: ty, reach: this.phone ? 2.5 : 3.8, half: TURTLE_LOG.w * S / 2 };
     }
 
@@ -1065,15 +1197,21 @@ export default class PaperCity {
     const poses = ['stand', 'fold', 'land', 'up', 'mid', 'down'];
     this.gullFrames = Object.fromEntries(poses.map((k) => [k, gull(k)]));
     this.gullTextures = Object.fromEntries(Object.entries(this.gullFrames).map(([k, art]) => [k, texture(art)]));
+    // His body and near wing are sheets in front (Dec 22), each with a
+    // picture for every pose: 'stand-0', 'stand-1'...
+    for (const [k, art] of Object.entries(this.gullFrames)) (art.sheets ?? []).forEach((s, i) => { this.gullTextures[`${k}-${i}`] = texture(s); });
     const gullMesh = cutout(this.gullFrames.stand);
     // Origin at the feet (bottom middle of every frame).
     gullMesh.geometry.translate(-this.gullFrames.stand.w / 2, 0, 0);
+    addSheets(gullMesh, this.gullFrames.stand, [0.07, 0.14], () => false);
+    gullMesh.children.forEach((sheet) => { sheet.geometry.translate(-this.gullFrames.stand.w / 2, 0, 0); sheet.receiveShadow = false; });
     this.gull = new THREE.Group();
     this.gull.add(gullMesh);
     this.gullMesh = gullMesh;
     this.gullSize = 0.8;
     // His own touch of light, so his white stays white (like the boat's paper).
     gullMesh.material.emissive = new THREE.Color('#2a2620');
+    gullMesh.children.forEach((sheet) => { sheet.material.emissive = gullMesh.material.emissive; });
     scene.add(this.gull);
     // Dec 15: he waits on the land acknowledgement's street sign (or the
     // third street if there is none) and rides the boat from there to the
@@ -1123,7 +1261,11 @@ export default class PaperCity {
     const far = portrait ? 90 : 46;
     const camZ = near + (far - near) * ease;
     const lead = portrait ? 0.6 : 4;
-    const camX = bx + lead + (this.length * 0.6 - bx - lead) * ease * 0.7;
+    // At the end it pulls back around the boat (Dec 22; before, it drifted
+    // back up the street and left the boat out of the picture): a little
+    // right of the middle, clear of the card; in the middle on a tall screen.
+    const halfView = (far - Z.boat) * Math.tan((30 / 2) * Math.PI / 180) * (this.width / this.height);
+    const camX = bx + lead + ((portrait ? 0 : -0.3 * halfView) - lead) * ease;
     const camY = (portrait ? 4.6 : 4.4) + ease * (portrait ? 6 : 5);
     this.camera.position.set(camX, camY, camZ);
     this.camera.lookAt(camX, camY + 0.6 + ease * 1.5, -10);
@@ -1223,6 +1365,8 @@ export default class PaperCity {
       const span = this.length + 60;
       const sx = ((((s.offset * span) - time * 0.55) % span) + span) % span - 30;
       s.mesh.position.x = sx;
+      s.mesh.position.y = s.y + (calm ? 0 : Math.sin(time * 1.1 + s.phase) * 0.04);
+      s.mesh.rotation.z = calm ? 0 : Math.sin(time * 0.9 + s.phase) * (s.sails ? 0.022 : 0.006);
     }
     // The Seaway span goes up for a ship now and then, and comes down.
     for (const l of this.lifts) {
@@ -1277,6 +1421,9 @@ export default class PaperCity {
       }
       this.raft.group.position.y = this.raft.y + (calm ? 0 : Math.sin(time * 0.8 - 3.3) * 0.05);
       this.raft.group.rotation.z = calm ? 0 : Math.sin(time * 0.6) * 0.012;
+      // The water rises and falls less than the log, so it dips and lifts in it.
+      this.raftWater.mesh.position.y = this.raftWater.y + (calm ? 0 : Math.sin(time * 0.8 - 2.6) * 0.02);
+      this.raftWater.mesh.scale.x = this.raft.half * 2 / TURTLE_LOG.w * (1 + (calm ? 0 : 0.012 * Math.sin(time * 1.1)));
     }
     // Evening at the end: the light goes blue and low, windows light up one
     // building after another, the lamps come on, the river carries the light.
@@ -1314,6 +1461,7 @@ export default class PaperCity {
       this.lastNight = night;
       const n = night * night * (3 - 2 * night);
       for (const c of this.clouds) c.mesh.material.emissive.set(c.tone).multiplyScalar(1 - 0.75 * n);
+      this.hull.material.emissive.copy(this.boatLight).multiplyScalar(1 - 0.12 * n); // by its lantern's light
       for (const l of this.lights) {
         const o = Math.max(0, Math.min(1, (night - l.at) / 0.18));
         l.mesh.visible = o > 0.001;
@@ -1321,6 +1469,16 @@ export default class PaperCity {
       }
       for (const g of this.glows) { g.visible = n > 0.05; g.material.opacity = Math.max(0, (n - 0.15) / 0.85) * 0.9; }
       for (const g of this.riverGlow) { g.mesh.visible = n > 0.2; g.mesh.material.opacity = Math.max(0, (n - 0.3) / 0.7) * g.k; }
+    }
+    {
+      const { group, body, halo, water } = this.lantern;
+      const up = Math.max(0, Math.min(1, (night - 0.12) / 0.3)), k = up * up * (3 - 2 * up);
+      const flicker = calm ? 1 : 1 + 0.05 * Math.sin(time * 7.3) + 0.04 * Math.sin(time * 11.9 + 1);
+      group.visible = up > 0.01 && !this.leaving;
+      group.scale.y = Math.max(0.01, k);
+      body.material.emissiveIntensity = 0.6 * k * flicker;
+      halo.material.opacity = 0.36 * k * flicker;
+      water.material.opacity = 0.42 * k * flicker;
     }
     for (const g of this.riverGlow) if (g.mesh.visible && !calm) g.mesh.material.map.offset.x = ((time * 0.05) / TILE) % 1;
     const snow = Math.max(0, Math.min(1, (p - (last - 1) - 0.25) / 0.55));
@@ -1353,7 +1511,8 @@ export default class PaperCity {
       const s = calm ? (f > 0 ? 1 : 0) : 1 + 2.6 * u * u * u + 1.6 * u * u; // ease out, ~8% past full height
       item.object.visible = s > 0.002;
       item.object.rotation.x = 0;
-      item.object.scale.y = Math.max(0.002, s);
+      if (item.page) item.page.set(s); // Dec 22: folds up in panels
+      else item.object.scale.y = Math.max(0.002, s);
     }
     for (const c of this.cards) {
       const dur = c.anim === 'drop' ? 0.2 : c.anim === 'unroll' ? 0.12 : 0.15;
@@ -1425,11 +1584,15 @@ export default class PaperCity {
     // The light (paperFx.js): off while the map folds into the boat, then
     // eases in. The names' plane is in focus; less blur as the camera pulls
     // back at the end.
-    const fxWant = this.intro && !this.intro.finished ? 0 : 1;
-    const fxStep = calm ? 1 : Math.min(1, Math.max(0, time - (this.fxTime ?? time)) * 1.5);
+    // Dec 22: also off on the way back. It stayed on after a finished fold,
+    // and the depth of field then blurred the map, held close to the camera.
+    const fxWant = this.leaving || (this.intro && !this.intro.finished) ? 0 : 1;
+    const fxGap = Math.max(0, time - (this.fxTime ?? time)), fxBefore = this.fx.amount;
+    const fxStep = calm ? 1 : Math.min(1, fxGap * 1.5);
     this.fxTime = time;
     this.fx.amount += (fxWant - this.fx.amount) * fxStep;
-    if (fxWant === 0) this.fx.amount = 0;
+    // On the way back it goes in a third of a second, before the sheet shows.
+    if (fxWant === 0) this.fx.amount = this.leaving && !calm ? Math.max(0, fxBefore - fxGap * 3) : 0;
     // The colour of the hour, fading out into the evening (which has its
     // own colours already).
     const nn = night * night * (3 - 2 * night);
@@ -1533,6 +1696,7 @@ export default class PaperCity {
     if (this.gullMesh.material.map !== map) {
       this.gullMesh.material.map = map;
       if (this.gullMesh.customDepthMaterial) this.gullMesh.customDepthMaterial.map = map;
+      this.gullMesh.children.forEach((sheet, i) => { sheet.material.map = this.gullTextures[`${pose}-${i}`]; });
     }
     // The art faces left; g.face 1 = facing right. He keeps the side he
     // landed on, so he does not flip when his feet touch the sail.
@@ -1564,6 +1728,8 @@ export default class PaperCity {
     return this.noisy.reduce((m, at) => Math.max(m, 1 - Math.min(1, Math.abs(x - at) / 26)), 0);
   }
   nightAmount() { return this.lastNight ?? 0; }
+  // Which of the signs and lines have begun to unfold with the boat at p.
+  unfolded(p) { return this.reveal.reduce((n, item) => n + (item.page && p > item.at ? 1 : 0), 0); }
 
   // Screen position (CSS px) of the gull's head, for his speech bubble.
   gullScreen() {

@@ -1006,6 +1006,7 @@
 .smp-chart-sheet[data-under-photo] { margin-top: -38px; }
 .smp-chart-sheet[data-under-photo][data-open] { margin-top: -18px; }
 .smp-folio .smp-chart-sheet-paper {
+  container-type: inline-size;
   display: block;
   width: 100%;
   padding: 44px 10px 0;
@@ -1020,11 +1021,16 @@
   position: relative;
   display: block;
   overflow: hidden;
-  max-height: 46px;
-  transition: max-height 560ms cubic-bezier(.3, .7, .2, 1);
+  height: 46px;
+  transition: height 560ms cubic-bezier(.3, .7, .2, 1);
 }
-.smp-chart-sheet[data-open] .smp-chart-sheet-map { max-height: 1000px; }
-.smp-chart-sheet-map svg {
+/* Opens to the chart's exact height (340 x 220, IslandChart.jsx), in step with
+   the chart sliding down (Dec 22). Original: max-height 1000px, which opened
+   faster than the chart moved and showed a blank strip under it. */
+.smp-chart-sheet[data-open] .smp-chart-sheet-map { height: calc(100cqw * 220 / 340); }
+/* Only the chart itself (>): the land and water are an svg inside it, and
+   moved a second time on their own, apart from the rest (fixed Dec 22). */
+.smp-chart-sheet-map > svg {
   display: block;
   width: 100%;
   height: auto;
@@ -1032,7 +1038,7 @@
   transform: translateY(-38%);
   transition: transform 560ms cubic-bezier(.3, .7, .2, 1);
 }
-.smp-chart-sheet[data-open] .smp-chart-sheet-map svg { transform: none; }
+.smp-chart-sheet[data-open] .smp-chart-sheet-map > svg { transform: none; }
 /* Fold shadow at the bottom of the folded strip. */
 .smp-chart-sheet-map::after {
   content: "";
@@ -1064,7 +1070,7 @@
   font-variant-numeric: lining-nums;
 }
 @media (prefers-reduced-motion: reduce) {
-  .smp-chart-sheet, .smp-chart-sheet-map, .smp-chart-sheet-map svg { transition: none; }
+  .smp-chart-sheet, .smp-chart-sheet-map, .smp-chart-sheet-map > svg { transition: none; }
 }
 
 /* ---------- Sounds of the island (SoundCard.jsx, Dec 18) ----------

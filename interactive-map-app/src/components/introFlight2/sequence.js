@@ -281,7 +281,10 @@ export function schedule(atlas){
   // The compass rose's clicks (Dec 18): it turns in nine steps over the
   // first 3 s (pose, tick); each sound starts as a step begins (the gear
   // runs) and its catch lands as the step ends, 0.2 s later.
-  for(let k=0;k<9;k++)cues.push({t:(k+.04)/3,name:'tick'})
+  // Dec 22: the takes last as long as a step does at this pace; the machine
+  // also winds up as the rose rises, and runs down as it sinks (pose).
+  for(let k=0;k<9;k++)cues.push({t:(k+.04)/3,name:'tick',step:k})
+  cues.push({t:-3.6,name:'gear',part:'rise'},{t:2.52+Math.PI/19-.01,name:'gear',part:'needle'},{t:3.33,name:'gear',part:'sink'})
   // Each landmark's cue says which it is (Dec 18, for the intro sounds).
   const shown=new Set(atlas.places?.map(p=>p.kind))
   for(const [kind,[t]] of Object.entries(F.landmarks))if(!atlas.places||shown.has(kind))cues.push({t,name:'landmark',kind})

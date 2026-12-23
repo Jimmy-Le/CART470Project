@@ -6,6 +6,23 @@ import './chartMarginalia.css';
 import { ERAS, DEFAULT_ERA, eraLabel } from './eras.js';
 import { useMapTransition } from '../mapTransition/mapTransitionContext.js';
 import { matches, typedLetter, wheelOrder, wheelPlace } from './searchRing.js';
+import { enterScene, play } from '../siteSound.js';
+
+// The rings are heard as gears (Dec 22). place: where the ring is, in places,
+// a whole number at each. Turned by a click, wheel or key, it runs over a few
+// teeth and locks (sound). Turned by hand, every tooth ticks under the
+// finger, and a catch falls at each place, halfway from the last.
+const TEETH = 6; // between two places
+function useDetent(place, held, sound, rate = 1) {
+  const at = Math.round(place), tooth = Math.round(place * TEETH);
+  const last = useRef({ at, tooth });
+  useEffect(() => {
+    const was = last.current;
+    last.current = { at, tooth };
+    if (was.at !== at) play(held ? 'notch' : sound, { rate: held ? rate : 1 });
+    else if (held && was.tooth !== tooth) play('tooth', { rate, vary: 0.08, gap: 28 });
+  }, [at, tooth, held, sound, rate]);
+}
 
 // nameEN: the page's name in the English interface (Dec 7).
 const pages = [
@@ -277,7 +294,7 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
     // A far jump lets many names pass: the wheel spins. None if reduced motion.
     const duration = reduce || Math.abs(delta) < 1e-3 ? 0 : Math.min(1100, 300 + 30 * Math.abs(delta));
     const start = performance.now();
-    let last = from;
+    let last = from, passed = Math.round(from);
     function step(now) {
       const t = duration ? Math.min(1, (now - start) / duration) : 1;
       // Ease out with a little overshoot at the end, as a dial settling.
@@ -290,6 +307,9 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
       applyWheel(parts.current, position, t >= 1 ? 0 : (position - last) * NAME_PITCH);
       last = position;
       const rounded = Math.round(position);
+      // Each name that passes the window is a tooth of the wheel.
+      if (open && rounded !== passed) play('tooth', { gain: 1.3, rate: 1.1, vary: 0.08, gap: 34 });
+      passed = rounded;
       setBase((current) => (current === rounded ? current : rounded));
       if (t < 1) state.frame = requestAnimationFrame(step);
     }
@@ -298,13 +318,14 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
   }, [wheelTarget, query, n, open]);
 
   // Closing clears the search; a new query starts at its best match.
-  function close() {
+  function close(chosen = false) {
     setQuery('');
     setChoice(0);
-    onClose?.();
+    onClose?.(chosen);
   }
 
   function flash(key) {
+    if (key !== 'close') play('key', { vary: 0.05, rate: key === 'back' ? 0.84 : 1 });
     setPressed(key);
     setTimeout(() => setPressed((current) => (current === key ? null : current)), 140);
   }
@@ -321,11 +342,13 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
   function choose(index) {
     const island = wheel[index];
     if (!island) return;
-    close();
+    play('return');
+    close(true);
     onChoose?.(island.id);
   }
   function stepChoice(direction) {
     if (!found.length) return;
+    play('notch', { gain: 0.8 });
     setChoice((current) => mod(Math.min(current, found.length - 1) + direction, found.length));
   }
 
@@ -388,7 +411,7 @@ function IslandSearch({ islands, onChoose, lang = 'FR', open, onOpen, onClose })
     if (index === target) choose(index);
     else {
       const at = found.indexOf(index);
-      if (at >= 0) setChoice(at);
+      if (at >= 0) { play('notch', { gain: 0.8 }); setChoice(at); }
     }
   }
 
@@ -675,6 +698,7 @@ function EraRing({ era, onEra, lang = 'FR' }) {
   }
 
   const rotation = -ERA_PITCH * index + drag;
+  useDetent(Math.max(0, Math.min(ERAS.length - 1, index - drag / ERA_PITCH)), drag !== 0, 'era', 0.82);
   const label = eraLabel(ERAS[index], lang);
   return <g ref={ringRef} className={'smp-era-ring' + (drag ? ' is-turning' : '')}
     role="slider" tabIndex={0} aria-label={WORDS[lang].era}
@@ -731,9 +755,12 @@ export function ChartMargins({ searchIslands, onSearchIsland, era = DEFAULT_ERA,
   const [leaving, setLeaving] = useState(false);
   // The island search is open: the ring keyboard is out (IslandSearch).
   const [searching, setSearching] = useState(false);
-  const openSearch = useCallback(() => setSearching(true), []);
-  const closeSearch = useCallback(() => setSearching(false), []);
+  const openSearch = useCallback(() => { play('open'); setSearching(true); }, []);
+  const closeSearch = useCallback((chosen) => { if (chosen !== true) play('close'); setSearching(false); }, []);
   const selected = mod(step, SLOTS);
+  // The map's sound, and the page dial's clicks (siteSound.js).
+  useEffect(() => enterScene('map'), []);
+  useDetent(step - drag / PITCH, drag !== 0, 'dial');
   const page = pages[mod(step, pages.length)];
 
   // The fold to and from the credits page (Dec 8). Going: the frame and
@@ -765,6 +792,7 @@ export function ChartMargins({ searchIslands, onSearchIsland, era = DEFAULT_ERA,
 
   function open() {
     if (leaving) return;
+    play('latch');
     if (page.path === '/intro' && transition) {
       transition.returnToOpening();
       return;

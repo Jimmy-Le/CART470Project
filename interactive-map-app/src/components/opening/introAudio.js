@@ -15,9 +15,24 @@ import carUrl from '../../assets/audio/Opening/CarPassing.mp3?url';
 // end and a ship's horn were tried the same day and left out.
 import paperTurnUrl from '../../assets/audio/Opening/PaperTurn.mp3?url';
 import paperFoldUrl from '../../assets/audio/Opening/PaperFold.mp3?url';
-import compassTickUrl from '../../assets/audio/Opening/CompassTick.mp3?url';
+
+// The compass as a machine (Dec 22): winding up as it rises out of the chart,
+// three takes of one step (teeth, then the catch where the dial stops), the
+// needle trembling, and the gears running down as it sinks. SFX Kit again.
+import compassRiseUrl from '../../assets/audio/Opening/CompassRise.mp3?url';
+import compassTurnUrl from '../../assets/audio/Opening/CompassTurn.mp3?url';
+import compassTurn2Url from '../../assets/audio/Opening/CompassTurn2.mp3?url';
+import compassTurn3Url from '../../assets/audio/Opening/CompassTurn3.mp3?url';
+import compassNeedleUrl from '../../assets/audio/Opening/CompassNeedle.mp3?url';
+import compassSinkUrl from '../../assets/audio/Opening/CompassSink.mp3?url';
 
 const AUDIO_URLS = {
+    'CompassRise.mp3': compassRiseUrl,
+    'CompassTurn.mp3': compassTurnUrl,
+    'CompassTurn2.mp3': compassTurn2Url,
+    'CompassTurn3.mp3': compassTurn3Url,
+    'CompassNeedle.mp3': compassNeedleUrl,
+    'CompassSink.mp3': compassSinkUrl,
     'BELL.mp3': bellUrl,
     'BellShort.mp3': bellShortUrl,
     'Wind.mp3': windUrl,
@@ -25,8 +40,7 @@ const AUDIO_URLS = {
     'Seagull.mp3': seagullUrl,
     'CarPassing.mp3': carUrl,
     'PaperTurn.mp3': paperTurnUrl,
-    'PaperFold.mp3': paperFoldUrl,
-    'CompassTick.mp3': compassTickUrl
+    'PaperFold.mp3': paperFoldUrl
 };
 
 // Filtered air and short resonances. Each layer specifies delay, rise,

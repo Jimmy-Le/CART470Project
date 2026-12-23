@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { roman } from "../islandPhotos.js";
+import { play } from "../siteSound.js";
 
 // The island's photographs in the folio, as a pile of old prints (Dec 18).
 // The top print is taped in, with its plate number and caption; the next two
@@ -27,6 +28,7 @@ export default function PhotoStack({ photos, labels }) {
       setViewer(current);
       return;
     }
+    play("card", { pan: 0.35 });
     setLeaving(current);
     setTop((current + 1) % count);
   }

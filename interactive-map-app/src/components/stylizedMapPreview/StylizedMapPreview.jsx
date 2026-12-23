@@ -70,6 +70,7 @@ import { storyLanguage } from "./islandCatalog.js";
 import { linksOf } from "./folioContent.js";
 import { islandName, localizedRecords } from "./islandNames.js";
 import IslandLinksCard from "./IslandLinksCard.jsx";
+import { play } from "../siteSound.js";
 
 //language variable
 const lang = "FR";
@@ -113,6 +114,11 @@ export default function StylizedMapPreview({
   const water = waterProp ?? waterData;
   const [folioState, setFolioState] = useState("closed");
   const folioOpen = folioState !== "closed";
+  // Paper sounds as the folio opens and goes (Dec 22).
+  useEffect(() => {
+    if (folioState === "open") play("page", { pan: 0.35 });
+    else if (folioState === "closing") play("slide", { pan: 0.35 });
+  }, [folioState]);
   const landFillId = `island-fill-${useId().replaceAll(":", "")}`;
   // The folio opens by itself when the camera arrives at an island that has
   // something to read (see the effect after selectedHasStory), and again
