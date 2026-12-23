@@ -154,6 +154,9 @@ const FOOT = {
   ramezay: [-6.3, -7.3, 5.9, .1],
   habitat: [-6, -5.8, 5.6, .1], clocktower: [-2.4, -10.3, 2.4, .1], airport: [-6.4, -8.8, 6.4, .8],
   skyline: [-7.1, -12.7, 7.1, .1], rowhouses: [-6.2, -4.4, 6.2, .1], suburb: [-6.2, -5.4, 6.2, .1],
+  // Dec 15: today's infrastructure.
+  powerstation: [-5, -5.7, 5, .1], wastewater: [-6.6, -4.6, 6.6, .1], refinery: [-6.6, -10.4, 6.6, .1],
+  containerport: [-6.6, -6.9, 6.6, .9], seaway: [-6.8, -5.6, 7.0, .9],
 };
 const keepOut = [];
 for (const mark of landmarks) {

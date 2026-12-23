@@ -85,6 +85,10 @@ The credits page (`/credits`) reads its text from the database (`GET /api/credit
 
 Going from the map's compass to **Crédits**, the map folds into the paper boat; **Back to map** unfolds it again. The folding sheet is a picture of the map at its opening view, without frame or compass: `interactive-map-app/src/components/credits/fold-map.webp` (the map's 1400 × 900 view, rendered at 2.4×) and `fold-map-wide.webp` (the same with as much again all around, viewBox `-700 -450 2800 1800`, at 1×). If the map's look changes, render both again from `/map` (hide everything in `.smp-map` but its `svg[role="group"]`) so the picture still lines up with the live map.
 
+The street (`components/credits/paperCity.js`, pieces drawn in `paperArt.js`) grows with the number of sections, so any number can be added on the admin page. Behind each street and between streets stands a landmark, taken in turn from the list `ROUND` in `paperCity.js` (it starts again when there are more streets than landmarks): Habitat 67, the Seaway lift bridge (its span goes up and down), downtown, the Montréal-Est refinery (with smoke), the Biosphère, the port's container cranes, the Olympic Stadium, the Rivière-des-Prairies generating station and the Vieux-Port silos. At street level: the Café de la Maison ronde (Square Cabot) near the start, and the Native Friendship Centre after the land acknowledgement section; two map turtles on a log sit in the water at that section and pull their heads in when the boat goes by. The land acknowledgement is found by its heading (a label containing *land*, *territ*, *autochton* or *indig*); without one, the centre and the turtles go to the second and first streets.
+
+Also on the street: people walking both ways, a dog walker and cyclists (their wheels turn), two people waiting at the café window, paper clouds in two layers. Tapping the turtles makes them pull their heads in and say a line (the lines are in `creditsData.js`, `UI.FR.turtleLines` / `UI.EN.turtleLines`). At the end, with the snow, evening falls: the windows light up one building after another, the lamps come on and the river carries the light. Sound is off for now: `creditsSound.js` (river, gulls, industrial hum, wind, using the opening's recordings) is kept but no longer used by the page.
+
 ### Production build
 
 To check the real (deployed) speed, which is much faster than the dev server:
@@ -203,3 +207,21 @@ Things that were measured and changed, so they are not undone by accident:
 - **Island data is loaded once.** The map loads `/api/islands` once and shares it with the island page through `islandDataContext.js`, instead of fetching again every time a page opens. If the back end was down when the map loaded, refresh the page after starting it.
 - **Fixed projection** (`MAP_BOUNDS`), see above.
 - How it was measured: hide one layer at a time in the browser and record the frame rate of the same flight (overview → Île Perrot → overview). Measure the production build (`npm run preview`) with the browser window visible; the dev server and hidden windows give much worse numbers.
+
+---
+
+## On the use of AI
+
+This is a content-led project. AI tools were used as assistants during development, not as authors.
+
+### How AI was used
+
+- **Code:** AI coding assistants (Claude, ChatGPT and Gemini) helped debug problems, suggest solutions and write parts of the code. All code was reviewed, tested and adapted by the developer.
+
+### What was done by people
+
+- The concept, the research, the choice of islands, stories and places, and all editorial decisions.
+- The content of each island (descriptions, stories and connections), written by Liz Miller and the team.
+- The Indigenous content and land acknowledgement, guided by Liz Miller.
+
+No AI-generated images or audio were used.

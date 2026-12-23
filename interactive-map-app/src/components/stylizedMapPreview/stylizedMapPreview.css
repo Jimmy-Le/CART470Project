@@ -81,6 +81,8 @@
 .smp-map > svg {
   /* Ring ink: a deeper tone of the water rather than near-black. */
   --smp-shore-ink: #46676B;
+  /* On ordinary screens WatercolorShorelines.jsx (PEN_PX) sets a thinner pen
+     with stronger ink, which looks the same and draws faster. */
   --smp-engraving-width: 1.05px;
 }
 .smp-engraving path {
@@ -110,6 +112,18 @@
   stroke-linejoin: round;
   pointer-events: visibleFill;
   transition: fill 140ms ease, stroke 140ms ease, stroke-width 140ms ease;
+}
+
+/* A clickable island is a group (StylizedIslandLayer.jsx): the rules on
+   .smp-land set fill and pen on it, and its land and coast pieces inherit
+   them. The land is fill only, the coast pieces pen only (coastStrokes.js). */
+.smp-land-shape {
+  stroke: none;
+}
+
+.smp-coast path {
+  fill: none;
+  stroke-linecap: round;
 }
 
 /* Hover only changes the island under the mouse. */
@@ -229,7 +243,7 @@
 }
 
 /* Fill the screen when we only want to show the map. */
-#root:has(> .smp-page--presentation) {
+#root.has-smp-presentation {
   width: 100%;
   max-width: none;
   margin: 0;
@@ -375,23 +389,19 @@
 .smp-zooming .smp-land {
   transition: none;
 }
-/* While the camera moves (wheel, drag, pinch, click flight), draw the coasts
-   and the engraved waterlines without anti-aliasing. Their strokes must be
-   rebuilt at every new scale, which was half the cost of a zoom frame; this
-   roughly doubles the frame rate (about 50 to 100 fps in tests). The
-   difference is not visible in motion, and full quality returns as soon as
-   the camera stops. */
-.smp-zooming .smp-land,
-.smp-zooming .smp-engraving path,
-.smp-zooming .smp-ornaments path,
-.smp-zooming .smp-ornaments use,
-.smp-flying .smp-land,
-.smp-flying .smp-engraving path,
-.smp-flying .smp-ornaments path,
-.smp-flying .smp-ornaments use {
-  shape-rendering: optimizeSpeed;
+/* Removed Dec 22: while the camera moved, the coasts, waterlines and drawings
+   were drawn without anti-aliasing (shape-rendering: optimizeSpeed on
+   .smp-zooming / .smp-flying). It was faster, but the edges visibly turned
+   rough when a zoom began and smooth again when it stopped.
+   Phones and tablets keep it for the faint waterlines only: their dense
+   screens cannot use the fast hairline pen (WatercolorShorelines.jsx), and
+   the roughness is too small to see there. The coasts stay smooth. */
+@media (min-resolution: 1.5dppx) and (pointer: coarse) {
+  .smp-zooming .smp-engraving path,
+  .smp-flying .smp-engraving path {
+    shape-rendering: optimizeSpeed;
+  }
 }
-
 
 .smp-outline-blend {
   pointer-events: none;
@@ -481,6 +491,9 @@
 .smp-map[data-pointer-input] .ink-rail input:focus + i { outline: none; }
 .smp-region-seal:active .smp-overview-name,
 .smp-region-seal:focus-visible .smp-overview-name { text-decoration: underline; }
+/* An island's name opens the island (IslandLabelLayer): it reddens on hover. */
+.smp-labels--visible text.smp-overview-name[role="button"]:hover,
+.smp-labels--visible text.smp-overview-name[role="button"]:focus-visible { fill: #824d38; }
 .smp-labels .smp-overview-name { stroke-width: 2.2; stroke-opacity: .88; }
 /* A name that found no spot clear of a landmark (IslandLabelLayer: halo)
    keeps its place with a wider paper halo, so the drawing's lines stop short

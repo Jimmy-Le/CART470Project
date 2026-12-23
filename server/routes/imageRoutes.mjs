@@ -6,7 +6,12 @@ import { uploadAssetToDrive, getAssetStreamFromDrive, listImagesFromDrive } from
 
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage()});
+// Images only, up to 25 MB each (Dec 18). Original: any file, any size.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter: (req, file, done) => done(null, file.mimetype.startsWith("image/")),
+});
 
 // GET /api/images
 // Returns image metadata for the picker
@@ -40,12 +45,20 @@ router.get("/:id", async (req, res) => {
 });
 
 // Upload image
-router.post("/", upload.single("image"), async (req, res) => {
+// Answers the Drive file's ID as driveFileId: the islands store that ID,
+// not the database _id.
+router.post("/", (req, res, next) => {
+  upload.single("image")(req, res, (error) => {
+    if (error?.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "Image is larger than 25 MB" });
+    if (error) return next(error);
+    next();
+  });
+}, async (req, res) => {
   try {
     const file = req.file;
 
     if (!file) {
-      return res.status(400).json({ error: "No image provided" });
+      return res.status(400).json({ error: "No image provided (or the file is not an image)" });
     }
 
     const driveFile = await uploadAssetToDrive(req.file);

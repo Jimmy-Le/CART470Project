@@ -10,6 +10,8 @@
 //   work over many frames.
 // - Disappearing drawings fade at once (no delay).
 
+import { noteHidden, parkHiddenLater, unpark } from './parking.js';
+
 export const WAVE_MS = 650;
 
 // view: [x, y, halfWidth, halfHeight] of the visible map, in map units (the
@@ -41,16 +43,25 @@ export function waveDelay([x, y], [cx, cy, halfWidth], seed = 0) {
 // next frame. onAppear(element, index) sets the delays for appearing ones.
 // Returns a cancel function for effect clean-up.
 // onHide(element, index), if given, runs for disappearing ones.
+// Faded-out elements are then taken out of the render tree (parking.js).
 export function scheduleReveal(layer, visibility, onAppear, onHide) {
   const frame = requestAnimationFrame(() => {
+    const changes = [];
     for (const element of layer?.querySelectorAll('[data-reveal]') ?? []) {
+      const value = visibility[element.dataset.reveal];
+      if (element.getAttribute('data-visible') !== value) changes.push([element, value]);
+    }
+    unpark(changes.filter(([, value]) => value === 'true').map(([element]) => element));
+    for (const [element, value] of changes) {
       const index = element.dataset.reveal;
-      const value = visibility[index];
-      if (element.getAttribute('data-visible') === value) continue;
       if (value === 'true') onAppear(element, index);
-      else onHide?.(element, index);
+      else {
+        onHide?.(element, index);
+        noteHidden(element);
+      }
       element.setAttribute('data-visible', value);
     }
+    parkHiddenLater(layer);
   });
   return () => cancelAnimationFrame(frame);
 }

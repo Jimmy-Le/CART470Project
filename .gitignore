@@ -2,3 +2,7 @@ node_modules/
 .env
 google-drive-key.json
 *.log
+# Local AI agent skills
+/.agents/skills/papercraft/
+/.claude/skills/papercraft
+/skills-lock.json

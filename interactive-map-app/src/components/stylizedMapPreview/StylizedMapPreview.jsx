@@ -50,7 +50,7 @@ function obstaclesFor(project) {
   return obstacleCache.get(project);
 }
 import IslandDecorLayer from "./IslandDecorLayer.jsx";
-import { DEFAULT_ERA } from "./eras.js";
+import { DEFAULT_ERA, ERAS } from "./eras.js";
 import { ChartMargins } from "./ChartMarginalia.jsx";
 // The compass and margins do not depend on the camera; memo keeps them from
 // re-rendering at the end of every zoom (about 7 ms each time).
@@ -68,15 +68,27 @@ import { useDatabase } from "../Database.jsx";
 import { IslandDataContext } from "../islandDataContext.js";
 import { storyLanguage } from "./islandCatalog.js";
 import { linksOf } from "./folioContent.js";
+import { islandName, localizedRecords } from "./islandNames.js";
 import IslandLinksCard from "./IslandLinksCard.jsx";
+import { play } from "../siteSound.js";
 
 //language variable
 const lang = "FR";
 
 // Vite reads these files as text, so turn them into objects first.
-const islandData = JSON.parse(islandSource);
-const waterData = JSON.parse(waterSource);
-const extraIslandData = JSON.parse(extraIslandSource);
+// Parsed on first use, when the map first renders, not when this file loads:
+// the other pages fetch the map's code ahead of time (main.jsx), and parsing
+// 6.5 MB there would stall them for nothing (Dec 15). Parsed once, so the
+// objects are the same on every render, as before.
+// Original: three JSON.parse calls here, at load.
+let bundledData = null;
+function bundledMapData() {
+  return bundledData ??= {
+    islands: JSON.parse(islandSource),
+    water: JSON.parse(waterSource),
+    extra: JSON.parse(extraIslandSource),
+  };
+}
 const WIDTH = 1400;
 const HEIGHT = 900;
 
@@ -86,19 +98,38 @@ const HEIGHT = 900;
 // a backend record then show a quieter outline and name and are not clickable.
 const PREVIEW_EXTRAS_AS_CLICKABLE = true;
 
+// How far the drawn coast may be from the real one, in map units, at a zoom.
+// Fine from the overview on (Dec 22), so zooming in never swaps the coastline
+// under the eye: a wheel zoom keeps the level it started with, and the coarse
+// one, right at zoom 1, was 2 to 4 px off by the time the zoom stopped and the
+// finer coast took its place. The coarse levels saved little (9,500 points at
+// 0.5, 8,700 at 0.125, 13,200 at 0.03).
+// Original: labelDetailAt below, for the drawing too.
 function detailAt(zoom) {
+  return zoom <= 32 ? 0.03 : 0;
+}
+// The names keep the levels they were placed with, so none of them moves.
+function labelDetailAt(zoom) {
   return zoom <= 2 ? 0.5 : zoom <= 8 ? 0.125 : zoom <= 32 ? 0.03 : 0;
 }
 
 export default function StylizedMapPreview({
-  islands = islandData,
-  water = waterData,
+  islands: islandsProp,
+  water: waterProp,
   className = "",
   showLabels = true,
   presentationOnly = false,
 }) {
+  const { islands: islandData, water: waterData, extra: extraIslandData } = bundledMapData();
+  const islands = islandsProp ?? islandData;
+  const water = waterProp ?? waterData;
   const [folioState, setFolioState] = useState("closed");
   const folioOpen = folioState !== "closed";
+  // Paper sounds as the folio opens and goes (Dec 22).
+  useEffect(() => {
+    if (folioState === "open") play("page", { pan: 0.35 });
+    else if (folioState === "closing") play("slide", { pan: 0.35 });
+  }, [folioState]);
   const landFillId = `island-fill-${useId().replaceAll(":", "")}`;
   // The folio opens by itself when the camera arrives at an island that has
   // something to read (see the effect after selectedHasStory), and again
@@ -132,11 +163,23 @@ export default function StylizedMapPreview({
 
   // Store the ID of the currently selected island
   const [selectedId, setSelectedId] = useState(null);
-  // Level of detail for island names, set on the compass's outer ring
-  // (I = principal islands ... V = every island). Starts at II.
-  const [detailTier, setDetailTier] = useState(2);
+  // Every island is named on the map (level V). Dec 15 (Liz): the compass's
+  // ring of numerals I-V became the island search (ChartMarginalia.jsx).
+  // Original: a detailTier state, set on that ring, kept in sessionStorage
+  // ("atlas-tier"), starting at II.
+  const detailTier = 5;
+  // The era, kept for this visit (sessionStorage, Dec 15), so the map is the
+  // same when it unfolds again from the credits page; a new visit still
+  // opens on today. Original: useState(DEFAULT_ERA).
   // The chart's era, turned on the compass's outer ring (eras.js).
-  const [era, setEra] = useState(DEFAULT_ERA);
+  const [era, setEraState] = useState(() => {
+    try { return ERAS.some((entry) => entry.id === sessionStorage.getItem("atlas-era")) ? sessionStorage.getItem("atlas-era") : DEFAULT_ERA; }
+    catch { return DEFAULT_ERA; }
+  });
+  const setEra = useCallback((next) => {
+    setEraState(next);
+    try { sessionStorage.setItem("atlas-era", next); } catch { /* storage unavailable */ }
+  }, []);
   // The title cartouche belongs to the overview: hidden by the first zoom,
   // drag or click, shown again once the map is back at the overview.
   const [guideDismissed, setGuideDismissed] = useState(false);
@@ -247,7 +290,8 @@ export default function StylizedMapPreview({
       finishReturn();
     },
     onOverviewReturn() {
-      if (renderedDetail < 0.5) setReturnDetail(renderedDetail);
+      // Original: renderedDetail < 0.5, the overview's level then.
+      if (renderedDetail < detailAt(1)) setReturnDetail(renderedDetail);
     },
     onClickMoveEnd() {
       setFadeOutline(true);
@@ -365,7 +409,8 @@ export default function StylizedMapPreview({
       waterBounds: waterGeometry.bounds,
       cache: new Map(),
     };
-  }, [islands, water]);
+    // The bundled data is parsed once, so it never changes (bundledMapData).
+  }, [islands, water, islandData, waterData, extraIslandData]);
   // An extra island becomes clickable as soon as the backend has a record for
   // it (matching mapID); until then it shows only its shape and a quiet name.
   const clickableExtraKey = useMemo(() => {
@@ -390,7 +435,8 @@ export default function StylizedMapPreview({
   // simplified, serialised and indexed at once.
   useEffect(() => {
     if (!geometry) return;
-    const levels = [0.5, 0.125, 0.03, 0];
+    // Original: [0.5, 0.125, 0.03, 0] (0.03 is the one drawn first now).
+    const levels = [0.03, 0.5, 0.125, 0];
     const requestIdle = window.requestIdleCallback
       ? (callback) => window.requestIdleCallback(callback, { timeout: 3000 })
       : (callback) => setTimeout(callback, 300);
@@ -399,13 +445,14 @@ export default function StylizedMapPreview({
       const tolerance = levels.shift();
       if (tolerance === undefined) return;
       const level = geometryAt(tolerance);
-      warmLabelShores(labelRecordsFor(level));
+      // The names in the interface language are their own list (Dec 18).
+      warmLabelShores(localizedRecords(labelRecordsFor(level), uiLang));
       handle = requestIdle(warmNextLevel);
     });
     return () => cancelIdle(handle);
     // geometryAt only reads `geometry` and `islands`, which are covered here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geometry, islands, clickableExtraKey]);
+  }, [geometry, islands, clickableExtraKey, uiLang]);
 
   function geometryAt(tolerance) {
     if (!geometry) return null;
@@ -423,7 +470,11 @@ export default function StylizedMapPreview({
         records,
         // Label lists per set of clickable extra islands (see labelRecordsFor).
         labelSets: new Map(),
-        waterPaths: geometry.waterGeometry.pathsAt(tolerance),
+        // Written when first drawn: the names' levels never need them.
+        // Original: waterPaths: geometry.waterGeometry.pathsAt(tolerance).
+        get waterPaths() {
+          return (this.water ??= geometry.waterGeometry.pathsAt(tolerance));
+        },
       });
     }
     return geometry.cache.get(tolerance);
@@ -442,6 +493,9 @@ export default function StylizedMapPreview({
       ? returnDetail
       : Math.min(detail, flightDetail ?? detail);
   const map = geometryAt(renderedDetail);
+  // Which islands' shapes the names are placed around (labelDetailAt).
+  // Original: the drawn level, `map`.
+  const labelMap = geometryAt(labelDetailAt(zoomLevel));
   const previousMap =
     fadeOutline && returnDetail !== null ? geometryAt(returnDetail) : null;
   // Same array while the level of detail stays, so StylizedIslandLayer can
@@ -450,6 +504,26 @@ export default function StylizedMapPreview({
     () => (map ? [...map.records, ...extraIslands.clickable] : []),
     [map, extraIslands],
   );
+  // Islands the compass search can find (ChartMarginalia.jsx, SearchRing):
+  // every clickable island, by id and name. The same list for every level
+  // of detail, so the compass is not re-rendered when the detail changes.
+  const searchKey = clickableIslands.map((record) => record.id).join("|");
+  // Names in the interface language; the other language's name is kept as
+  // alt, so "Perrot" and "Île Perrot" both find it in either (Dec 18).
+  // Original: the French map name only.
+  const searchIslands = useMemo(
+    () => clickableIslands.map((record) => {
+      const name = islandName(record.name, uiLang);
+      const alt = islandName(record.name, uiLang === "EN" ? "FR" : "EN");
+      return { id: record.id, name, alt: alt === name ? "" : alt };
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [searchKey, uiLang],
+  );
+  // Chosen in the search: fly to the island, as when it is clicked. Stable,
+  // so the memoised compass keeps it (the latest map state is read at call time).
+  const searchRef = useRef(null);
+  const searchIsland = useCallback((id) => searchRef.current?.(id), []);
 
   useLayoutEffect(() => {
     if (!geometry) return;
@@ -552,6 +626,10 @@ export default function StylizedMapPreview({
     return { x: box.left, y: box.top, width: box.right - box.left, height: box.bottom - box.top };
   }
   // Show the island with all its linked islands, and optionally highlight one.
+  searchRef.current = (id) => {
+    const box = boxAround([id]);
+    if (Number.isFinite(box.width) && box.width > 0) selectIsland(id, box);
+  };
   function showLinks(activeID = null) {
     if (!selectedId || !drawableLinks.length) return;
     if (folioOpen) closeFolio();
@@ -578,7 +656,8 @@ export default function StylizedMapPreview({
       }}
       onKeyDownCapture={(e) => {
         delete e.currentTarget.dataset.pointerInput;
-        if (e.key === "Escape" && folioOpen) {
+        // Esc in a photograph seen large closes only that (PhotoStack.jsx).
+        if (e.key === "Escape" && folioOpen && !e.target.closest?.("[data-photo-viewer]")) {
           e.stopPropagation();
           closeFolio();
         }
@@ -626,7 +705,7 @@ export default function StylizedMapPreview({
 
 
           {/* Original: islands={map.records}. Extra islands with a backend record join them. */}
-          <StylizedIslandLayer islands={clickableIslands} onSelect={selectIsland} />
+          <StylizedIslandLayer islands={localizedRecords(clickableIslands, uiLang)} onSelect={selectIsland} />
           {/* Islands without content yet: shape and name, not clickable (Liz, Q12). */}
           <g className="smp-extra-islands" fillRule="evenodd" aria-hidden="true" pointerEvents="none">
             {extraIslands.inert.map((island) => (
@@ -638,8 +717,14 @@ export default function StylizedMapPreview({
             onAnimationEnd={event => { if (event.target === event.currentTarget) finishReturn(); }}>
             {/* No opaque background here: it would hide the mainland woods and
                 roads for a moment and make the return to the overview flash.
-                The old water and islands alone cover the coarser outlines. */}
-            <StylizedWaterLayer paths={previousMap.waterPaths} textured={texturedWater} />
+                The old islands alone cover the coarser outlines.
+                Dec 15: no second water layer here any more. Its clip (a mask)
+                was new at every landing, and on some graphics cards its first
+                frames came out black: the whole water flashed black on the
+                return to the overview (also before the performance changes).
+                Without it the landing looks the same.
+                Original: <StylizedWaterLayer paths={previousMap.waterPaths}
+                textured={texturedWater} /> before the islands. */}
             {previousMap.records.map(island => <path key={island.id} d={island.path}
               fillRule="evenodd" className="smp-land" style={{ pointerEvents: 'none' }} vectorEffect="non-scaling-stroke" />)}
           </g>}
@@ -680,7 +765,9 @@ export default function StylizedMapPreview({
           )}
           <IslandLabelLayer
             ref={labelLayerRef}
-            records={labelRecordsFor(map)}
+            // Names in the interface language (Dec 18). Original: the French
+            // map names in both languages.
+            records={localizedRecords(labelRecordsFor(labelMap), uiLang)}
             zoom={zoom}
             region={camera?.region}
             onRegion={navigation.focusRegion}
@@ -691,7 +778,7 @@ export default function StylizedMapPreview({
             arrival={arrival}
             showLabels={showLabels}
             // Without the compass (not presentationOnly) every name can show, as before.
-            detailTier={presentationOnly ? detailTier : 5}
+            detailTier={detailTier}
             // In the Liens view, the linked islands are named whatever the level.
             alwaysShow={linksView.open ? drawableLinks.map((link) => link.targetMapID).join("|") : ""}
             // ...and only they (with the island itself) are named there.
@@ -708,7 +795,7 @@ export default function StylizedMapPreview({
         </g>
       </svg>
 
-      {presentationOnly && <MemoChartMargins detailTier={detailTier} onDetailTier={setDetailTier}
+      {presentationOnly && <MemoChartMargins searchIslands={searchIslands} onSearchIsland={searchIsland}
         era={era} onEra={setEra} lang={uiLang} onLang={setUiLang} />}
       <MapGuide dismissed={guideDismissed} lang={uiLang} />
       {/* One ribbon under the map, in the style of the original "Explorer l'île"
@@ -741,7 +828,7 @@ export default function StylizedMapPreview({
       )}
       {linksView.open && phase === "visible" && selectedRecord && (
         <IslandLinksCard
-          islandName={recordFor(selectedId)?.name ?? ""}
+          islandName={islandName(recordFor(selectedId)?.name, uiLang)}
           links={selectedLinks}
           lang={uiLang}
           activeID={linksView.activeID}

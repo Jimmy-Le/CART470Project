@@ -18,6 +18,16 @@
 .smp-bridge-casing { stroke-width: 1.5; stroke-linecap: butt; }
 .smp-bridge-deck { stroke: #e4dac1; stroke-width: .75; stroke-linecap: butt; }
 .smp-bridge-piers { stroke-width: .3; }
+/* The Rivière-des-Prairies dam (kind 'dam' in data/mapOrnaments.js): a
+   heavier wall, its gates, white water below. Dec 15. */
+.smp-dam .smp-bridge-casing { stroke-width: 1.15; }
+.smp-dam .smp-bridge-deck { stroke-width: .5; }
+.smp-dam .smp-bridge-piers { stroke-width: .22; }
+.smp-dam-foam { stroke-width: .13; stroke-opacity: .6; fill: none; stroke-linecap: round; }
+.smp-dam-abutment { stroke-width: .38; stroke-linecap: butt; fill: none; }
+/* The Saint-Lambert lock (kind 'lock'): chamber walls and gates. Dec 15. */
+.smp-lock-walls { stroke-width: .3; fill: none; }
+.smp-lock-gates { stroke-width: .5; stroke-linecap: butt; fill: none; }
 .smp-hill { --smp-ink-length: 70; }
 .smp-ornament[data-visible="true"] { stroke-dashoffset: 0; fill-opacity: 1; stroke-opacity: 1; }
 /* Faded-out ornaments and names are skipped entirely instead of being
@@ -52,16 +62,16 @@
 @media (prefers-reduced-motion: reduce) { .smp-island-decor, .smp-moving .smp-island-decor { transition: none; } }
 
 
-.smp-land-name text { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; fill: #4f4234; stroke: none; }
-.smp-land-name--3 text { fill: #5c4e3d; letter-spacing: .02em; }
+.smp-land-name :is(text, .smp-name-ink) { font-family: 'Atlas Water Italic', Georgia, serif; font-style: italic; font-weight: 500; fill: #4f4234; stroke: none; }
+.smp-land-name--3 :is(text, .smp-name-ink) { fill: #5c4e3d; letter-spacing: .02em; }
 /* Letters fade with fill-opacity and the blur is on the whole name, not on
    each letter: ~165 letters each animating opacity and a blur filter meant
    ~330 offscreen layers per frame while names appeared or faded (a visible
    hitch entering or leaving an island). The letters still appear one by one
    (their own delays) out of a soft blur.
    Original: tspan { opacity: 0 } and per-letter filter: blur(2.4px). */
-.smp-land-name[data-visible="false"] tspan { fill-opacity: 0; visibility: hidden; }
-.smp-land-name[data-visible="false"] text { filter: blur(2.4px); visibility: hidden; }
+.smp-land-name[data-visible="false"] :is(tspan, .smp-name-ink > path) { fill-opacity: 0; visibility: hidden; }
+.smp-land-name[data-visible="false"] :is(text, .smp-name-ink) { filter: blur(2.4px); visibility: hidden; }
 
 @media (prefers-reduced-motion: no-preference) {
   .smp-ornament { transition: stroke-dashoffset 1200ms ease-out var(--delay, 0ms), fill-opacity 600ms ease-out calc(var(--delay, 0ms) + 350ms), stroke-opacity 250ms ease-out var(--delay, 0ms); }
@@ -74,9 +84,9 @@
   .smp-ornament[data-visible="false"] { transition: stroke-dashoffset 300ms ease-out, fill-opacity 220ms ease-out, stroke-opacity 260ms ease-out, visibility 0s linear 300ms; }
   .smp-decor { transition: stroke-opacity 500ms ease-out var(--row-delay, 0ms), fill-opacity 600ms ease-out calc(var(--row-delay, 0ms) + 150ms); }
   .smp-decor:not([data-visible="true"]) { transition: stroke-opacity 260ms ease-out, fill-opacity 220ms ease-out, visibility 0s linear 300ms; }
-  .smp-land-name tspan { transition: fill-opacity 950ms ease-out var(--delay); }
+  .smp-land-name :is(tspan, .smp-name-ink > path) { transition: fill-opacity 950ms ease-out var(--delay); }
   /* Names fade out quickly too (same reason). Original: 950 ms per letter. */
-  .smp-land-name[data-visible="false"] tspan { transition: fill-opacity 280ms ease-out, visibility 0s linear 300ms; }
-  .smp-land-name text { transition: filter 1050ms ease-out; }
-  .smp-land-name[data-visible="false"] text { transition: filter 280ms ease-out, visibility 0s linear 300ms; }
+  .smp-land-name[data-visible="false"] :is(tspan, .smp-name-ink > path) { transition: fill-opacity 280ms ease-out, visibility 0s linear 300ms; }
+  .smp-land-name :is(text, .smp-name-ink) { transition: filter 1050ms ease-out; }
+  .smp-land-name[data-visible="false"] :is(text, .smp-name-ink) { transition: filter 280ms ease-out, visibility 0s linear 300ms; }
 }

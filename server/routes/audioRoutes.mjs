@@ -3,7 +3,12 @@ import multer from "multer";
 import { uploadAudioToDrive, listAudioFromDrive, getAssetStreamFromDrive, } from "../driveService.mjs";
 
 const router = express.Router();
-const upload = multer({ storage: multer.memoryStorage() });
+// Audio files only, up to 40 MB each (Dec 18). Original: any file, any size.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 40 * 1024 * 1024 },
+  fileFilter: (req, file, done) => done(null, file.mimetype.startsWith("audio/")),
+});
 
 // GET /api/audio
 router.get("/", async (req, res) => {
@@ -30,10 +35,16 @@ router.get("/:id", async (req, res) => {
 });
 
 // POST /api/audio
-router.post("/", upload.single("audio"), async (req, res) => {
+router.post("/", (req, res, next) => {
+  upload.single("audio")(req, res, (error) => {
+    if (error?.code === "LIMIT_FILE_SIZE") return res.status(413).json({ error: "Audio file is larger than 40 MB" });
+    if (error) return next(error);
+    next();
+  });
+}, async (req, res) => {
   try {
     if (!req.file) {
-      return res.status(400).json({ error: "No audio file provided" });
+      return res.status(400).json({ error: "No audio file provided (or the file is not audio)" });
     }
 
     const driveFile = await uploadAudioToDrive(req.file);
@@ -50,4 +61,4 @@ router.post("/", upload.single("audio"), async (req, res) => {
   }
 });
 
-export default router;
+export default router;

@@ -1,5 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import './riverNames.css';
+import CurvedName from './curvedName.jsx';
+import { noteHidden, parkHiddenLater, unpark } from './parking.js';
 
 // The waterways list lives in data/riverNames.js (shared with generateIslandDecor.mjs).
 import { waterways } from './data/riverNames.js';
@@ -25,22 +27,28 @@ export default function RiverNames({ project, zoom }) {
   const layerRef = useRef(null);
   const visibility = reaches.map(({ reveal }) => String(zoom >= reveal));
   const visibilityKey = visibility.join();
+  // Faded-out names leave the render tree, and come back before fading in
+  // (parking.js, Dec 15).
   useLayoutEffect(() => {
+    const changes = [];
     for (const element of layerRef.current?.querySelectorAll('[data-reveal]') ?? []) {
       const value = visibility[element.dataset.reveal];
-      if (element.getAttribute('data-visible') !== value) element.setAttribute('data-visible', value);
+      if (element.getAttribute('data-visible') !== value) changes.push([element, value]);
     }
+    unpark(changes.filter(([, value]) => value === 'true').map(([element]) => element));
+    for (const [element, value] of changes) {
+      if (value !== 'true') noteHidden(element);
+      element.setAttribute('data-visible', value);
+    }
+    parkHiddenLater(layerRef.current);
   }, [visibilityKey, reaches]); // eslint-disable-line react-hooks/exhaustive-deps
   return useMemo(() => <g ref={layerRef} className="smp-printed-water" pointerEvents="none" aria-hidden="true">
     {reaches.map(({ name, path, length, size = 1, tier = 1 }, i) =>
       <g key={i} className={'smp-water-tier-' + tier} data-reveal={i}
         data-visible={visibility[i]}>
-        <defs><path id={prefix+i} d={path}/></defs>
-        <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
-          <textPath href={'#'+prefix+i} startOffset="50%" textLength={length*.89} lengthAdjust="spacing">
-            {Array.from(name, (ch,j) => <tspan key={j} style={{ '--delay': Math.round(200*Math.abs(Math.sin(j*17.91)))+'ms' }}>{ch}</tspan>)}
-          </textPath>
-        </text>
+        {/* Original: the <text> on a path was written out here (now in curvedName.jsx). */}
+        <CurvedName key={path} id={prefix+i} path={path} name={name} length={length} size={size}
+          group={'smp-printed-water smp-water-tier-' + tier} />
       </g>
     )}
   </g>, [reaches, prefix]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -18,23 +18,28 @@ import './mapGuide.css';
 // only). The legend is the key to the compass dial (ChartMarginalia.jsx),
 // outer ring to inner, set like the "explication" table of an old chart:
 // term, dot leaders, meaning.
+// Dec 14 (Liz): 'Crown' / 'Ring' renamed 'Outer Ring' / 'Middle Ring'
+// (FR: 'Couronne' / 'Cercle' -> 'Cercle extérieur' / 'Cercle du milieu').
+// Dec 15 (Liz): the numerals I - V became the island search, 'Inner Ring'
+// (FR 'Cercle intérieur'). Original: 'Numerals I – V' / 'Chiffres I – V',
+// 'detail of the names' / 'le détail des noms'.
 const TEXT = {
   FR: {
     kicker: 'Carte des îles', title: 'Archipel d’Hochelaga', hint: 'Choisissez une île à explorer',
     legendTitle: 'Explication du cadran',
     legend: [
-      { term: 'Couronne', meaning: 'l’époque' },
-      { term: 'Cercle', meaning: 'les pages' },
-      { term: 'Chiffres I – V', meaning: 'le détail des noms' },
+      { term: 'Cercle extérieur', meaning: 'l’époque' },
+      { term: 'Cercle du milieu', meaning: 'les pages' },
+      { term: 'Cercle intérieur', meaning: 'chercher une île' },
     ],
   },
   EN: {
     kicker: 'Chart of the islands', title: 'Hochelaga Archipelago', hint: 'Choose an island to explore',
     legendTitle: 'Key to the dial',
     legend: [
-      { term: 'Crown', meaning: 'the era' },
-      { term: 'Ring', meaning: 'the pages' },
-      { term: 'Numerals I – V', meaning: 'detail of the names' },
+      { term: 'Outer Ring', meaning: 'the era' },
+      { term: 'Middle Ring', meaning: 'the pages' },
+      { term: 'Inner Ring', meaning: 'search an island' },
     ],
   },
 };

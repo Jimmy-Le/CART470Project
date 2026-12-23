@@ -7,6 +7,7 @@
  */
 
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { coastPieces } from './coastStrokes.js';
 
 export default function StylizedIslandLayer({ islands, onSelect }) {
   // The paths are rebuilt only when the island list changes (a new level of
@@ -18,10 +19,16 @@ export default function StylizedIslandLayer({ islands, onSelect }) {
   return useMemo(() => {
     const select = (...args) => selectRef.current(...args);
     // Give each island its own path and ID so we can match it to backend data later.
+    // Each island is a group carrying the .smp-land styles (fill, coast pen,
+    // hover, focus, transitions), which its two parts inherit: the land
+    // (fill only) and the coast, cut into short pieces (coastStrokes.js).
+    // Original (before Dec 15): one <path className="smp-land"> per island,
+    // with the same attributes, drawing both. getBBox() of the group is the
+    // land's box, as before.
     return (
       <g className="smp-islands" fillRule="evenodd">
         {islands.map(island => (
-          <path
+          <g
             key={island.id}
             role="button"
             tabIndex={0}
@@ -35,9 +42,14 @@ export default function StylizedIslandLayer({ islands, onSelect }) {
             }}
             data-island-id={island.id}
             className="smp-land"
-            d={island.path}
-            vectorEffect="non-scaling-stroke"
-          />
+          >
+            <path className="smp-land-shape" d={island.path} />
+            <g className="smp-coast">
+              {coastPieces(island).map((piece, i) => (
+                <path key={i} d={piece} vectorEffect="non-scaling-stroke" />
+              ))}
+            </g>
+          </g>
         ))}
       </g>
     );

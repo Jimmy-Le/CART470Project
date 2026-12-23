@@ -26,6 +26,26 @@ function getDriveClient() {
 }
 
 
+// Every file of a folder, page by page. Dec 18: the lists stopped at the
+// first 100 files, so newer uploads past that were missing from the pickers.
+// Original: one drive.files.list call with pageSize 100.
+async function listFolder(drive, q) {
+  const files = [];
+  let pageToken;
+  do {
+    const response = await drive.files.list({
+      q,
+      fields: 'nextPageToken, files(id, name, mimeType, createdTime)',
+      orderBy: 'createdTime desc',
+      pageSize: 1000,
+      pageToken,
+    });
+    files.push(...(response.data.files || []));
+    pageToken = response.data.nextPageToken;
+  } while (pageToken);
+  return files;
+}
+
 // -------------------------- Images --------------------------------
 
 export async function uploadAssetToDrive(fileObject){
@@ -84,15 +104,10 @@ export async function listImagesFromDrive() {
     throw new Error('ISLAND_PICTURES_FOLDER_ID is missing from .env');
   }
 
-  const response = await drive.files.list({
-    q: `'${folderId}' in parents and trashed = false and mimeType contains 'image/'`,
-    fields: 'files(id, name, mimeType, createdTime)',
-    orderBy: 'createdTime desc',
-    pageSize: 100,
-  });
+  const files = await listFolder(drive, `'${folderId}' in parents and trashed = false and mimeType contains 'image/'`);
 
   // Normalize field names so your frontend works seamlessly
-  return (response.data.files || []).map((file) => ({
+  return files.map((file) => ({
     _id: file.id,
     driveFileId: file.id,
     name: file.name,
@@ -137,14 +152,9 @@ export async function listAudioFromDrive() {
     throw new Error('ISLAND_AUDIO_FOLDER_ID is missing from .env');
   }
 
-  const response = await drive.files.list({
-    q: `'${folderId}' in parents and trashed = false and mimeType contains 'audio/'`,
-    fields: 'files(id, name, mimeType, createdTime)',
-    orderBy: 'createdTime desc',
-    pageSize: 100,
-  });
+  const files = await listFolder(drive, `'${folderId}' in parents and trashed = false and mimeType contains 'audio/'`);
 
-  return (response.data.files || []).map((file) => ({
+  return files.map((file) => ({
     _id: file.id,
     driveFileId: file.id,
     name: file.name,

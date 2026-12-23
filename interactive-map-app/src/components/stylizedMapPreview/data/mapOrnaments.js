@@ -88,6 +88,17 @@ export const landmarks = [
   { id: 'montreal-nord', symbol: 'suburb', at: [-73.61,45.6], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
   { id: 'chomedey', symbol: 'suburb', at: [-73.75,45.54], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
   { id: 'laval-est', symbol: 'suburb', at: [-73.65,45.625], size: 8, reveal: 1.6, focus: false, eras: ['today'] },
+  // Dec 15 (Liz's notes): the infrastructure of the archipelago today.
+  // Positions from textureGenerate/placeLandmarks.py. The generating station
+  // stands at the Montréal end of its dam, half over the water as the real
+  // powerhouse does, so the dam runs into its wall (the dam: bridges below).
+  // Placed by hand (Dec 15); placeLandmarks.py had put it 2.4 units inland.
+  { id: 'centrale-rdp', symbol: 'powerstation', at: [-73.65151,45.58512], size: 5.5, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'jean-r-marcotte', symbol: 'wastewater', at: [-73.5108,45.6735], size: 5.5, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'raffinerie', symbol: 'refinery', at: [-73.513,45.64], size: 5.5, reveal: 1.6, focus: false, eras: ['today'] },
+  { id: 'port', symbol: 'containerport', at: [-73.5265,45.5655], size: 5.5, reveal: 1.6, focus: false, eras: ['today'] },
+  // site: beside the Saint-Lambert lock, which is drawn in the channel (bridges below).
+  { id: 'voie-maritime', symbol: 'seaway', at: [-73.5113,45.5], site: [-73.51625,45.4941], size: 5.5, reveal: 1.6, focus: false, eras: ['today'] },
 ];
 
 // Bridges of today's chart, drawn only over the water (the parts over land
@@ -108,6 +119,18 @@ export const bridges = [
     [[-73.534, 45.47035], [-73.50548, 45.46798]],
     [[-73.50476, 45.46792], [-73.50314, 45.46779]],
     [[-73.50282, 45.46776], [-73.49753, 45.46732]],
+  ] },
+  // Added Dec 15: the Rivière-des-Prairies dam (1930), drawn like a bridge but
+  // heavier, shore to shore through the generating station's point (Wikipedia
+  // 45.58806, -73.65583), square to the river. Downstream (north-east) side: -1.
+  // Added Dec 15: the Saint-Lambert lock of the Seaway, from its lower to its
+  // upper lift bridge (Waterway Guide: 45.49561, -73.51776 and 45.49242,
+  // -73.51682). On this chart the chamber is the thin channel along the dike.
+  { id: 'ecluse-saint-lambert', name: 'Écluse de Saint-Lambert', kind: 'lock', reveal: 1.6, eras: ['today'], segments: [
+    [[-73.51776, 45.49561], [-73.51682, 45.49242]],
+  ] },
+  { id: 'barrage-rdp', name: 'Barrage de la Rivière-des-Prairies', kind: 'dam', downstream: -1, abutments: [true, false], reveal: 1.6, eras: ['today'], segments: [
+    [[-73.65755, 45.59032], [-73.65368, 45.58523]],
   ] },
 ];
 
@@ -145,6 +168,11 @@ export const landNames = [
     ['Habitat 67', [-73.54624,45.48989], 2.6, ['today']],
     ['Tour de l’Horloge', [-73.55932,45.51381], 2.6, ['today']],
     ['Aéroport Montréal-Trudeau', [-73.7408,45.46944], 2.6, ['today']],
+    ['Centrale de la Rivière-des-Prairies', [-73.63053,45.586], 2.6, ['today']],
+    ['Station Jean-R.-Marcotte', [-73.5108,45.67261], 2.6, ['today']],
+    ['Raffinerie de Montréal-Est', [-73.513,45.63911], 2.6, ['today']],
+    ['Port de Montréal', [-73.5265,45.56853], 2.6, ['today']],
+    ['Voie maritime du Saint-Laurent', [-73.49365,45.50074], 2.6, ['today']],
   ].map(([name, [lon, lat], reveal, eras = ['nf', 'today'], direction, spacing = .00035]) => {
     // 'up': the name runs up the map, along a narrow north-south island.
     if (direction === 'up') {

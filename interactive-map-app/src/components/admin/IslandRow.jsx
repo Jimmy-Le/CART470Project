@@ -1,11 +1,12 @@
-import AudioCell from "./AudioCell";
+import SoundHub from "./SoundHub";
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import ImageHub from "./ImageHub";
 // Original: island-ids.json, which only listed the first 23 islands.
 // The catalog lists every island on the map (85), from the same GeoJSON.
 import { ISLAND_CATALOG } from "../stylizedMapPreview/islandCatalog.js";
 import { rowId } from "./rowId.js";
+import { photoSrc } from "../islandPhotos.js";
+import { soundName } from "../islandSounds.js";
 
 // Map islands in alphabetical order (accents ignored), for the dropdown.
 const SORTED_CATALOG = [...ISLAND_CATALOG].sort((a, b) =>
@@ -22,7 +23,7 @@ const SORTED_CATALOG = [...ISLAND_CATALOG].sort((a, b) =>
 export default function IslandRow({
   island,
   onUpdate,
-  onUpdateNested,
+  // onUpdateNested: no longer used here (the sounds are a list, Dec 18).
   openLanguagePanel,
   onSave,
   onDelete,
@@ -30,6 +31,9 @@ export default function IslandRow({
   usedBy,
 }) {
   const [isImageSetterOpen, setIsImageSetterOpen] = useState(false);
+  const photoCount = island.images?.length ?? 0;
+  const [isSoundSetterOpen, setIsSoundSetterOpen] = useState(false);
+  const soundCount = island.sounds?.length ?? 0;
   // Saved rows by their _id, new ones by their temporary ID (Admin.jsx).
   const id = rowId(island);
   const available = SORTED_CATALOG.filter((isl) => !usedBy.has(isl.mapID) || isl.mapID === island.mapID);
@@ -98,43 +102,51 @@ export default function IslandRow({
         {island.mapID && <p className="adm-mapid">{island.mapID}</p>}
       </td>
 
-      {/* Image */}
+      {/* Images: the first photograph, and how many there are. The photographs
+          and the decoration are set in ImageHub.jsx (Dec 18). Original: the
+          unused "Island Image", and a table of four single images. */}
       <td>
         <button
           className="adm-thumb"
           type="button"
-          title="Choose the images"
+          title="Photographs and decoration"
           onClick={() => setIsImageSetterOpen(true)}
         >
-          {island.islandImageID
-            ? <img src={`/api/images/${island.islandImageID}`} alt={island.identifier} />
+          {photoCount > 0
+            ? <img src={photoSrc(island.images[0].driveFileId)} alt={island.identifier} loading="lazy" />
             : <span>No image</span>}
+          {photoCount > 1 && <b className="adm-thumb-count">{photoCount}</b>}
         </button>
 
-        {/* Images Popup */}
-        {isImageSetterOpen &&
-          createPortal(
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-              onClick={() => setIsImageSetterOpen(false)}
-            >
-              <div
-                className="bg-[#F7F5EE] border border-stone-300 p-5 rounded-xl shadow-2xl"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <ImageHub island={island} onUpdate={onUpdate} />
-              </div>
-            </div>,
-            document.body,
-          )}
+        {isImageSetterOpen && (
+          <ImageHub island={island} onUpdate={onUpdate} onClose={() => setIsImageSetterOpen(false)} />
+        )}
       </td>
 
-      <AudioCell
-        island={island}
-        onUpdate={onUpdateNested}
-        fieldName="audio"
-        label="Add audio"
-      />
+      {/* Sounds: how many recordings, and the first names. They are set in
+          SoundHub.jsx (Dec 18). Original: AudioCell.jsx, one recording with a
+          player. */}
+      <td>
+        <button
+          type="button"
+          className="adm-sound-cell"
+          title="Sounds of the island"
+          data-empty={soundCount === 0 || undefined}
+          onClick={() => setIsSoundSetterOpen(true)}
+        >
+          {soundCount === 0 ? (
+            "Add sounds"
+          ) : (
+            <>
+              <b>♪ {soundCount} sound{soundCount > 1 ? "s" : ""}</b>
+              <span>{island.sounds.slice(0, 2).map((sound) => soundName(sound, "EN")).join(", ")}{soundCount > 2 ? "…" : ""}</span>
+            </>
+          )}
+        </button>
+        {isSoundSetterOpen && (
+          <SoundHub island={island} onUpdate={onUpdate} onClose={() => setIsSoundSetterOpen(false)} />
+        )}
+      </td>
 
       {/* State of the record */}
       <td>

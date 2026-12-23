@@ -1,7 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English&display=swap');
 
 /* Scoped to the map route: Admin keeps the team's existing styles. */
-#root:has(.water-map-page) { width: 100%; border: 0; }
+#root.has-water-map-page { width: 100%; border: 0; }
 .water-map-page { color: #314f4c; background: #f3f1e8; color-scheme: light; }
 .water-map-page > div > nav { min-height: 42px; display: flex; justify-content: center; align-items: center; gap: 22px; }
 .team-map-stage { 
