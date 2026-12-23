@@ -81,6 +81,8 @@
 .smp-map > svg {
   /* Ring ink: a deeper tone of the water rather than near-black. */
   --smp-shore-ink: #46676B;
+  /* On ordinary screens WatercolorShorelines.jsx (PEN_PX) sets a thinner pen
+     with stronger ink, which looks the same and draws faster. */
   --smp-engraving-width: 1.05px;
 }
 .smp-engraving path {
@@ -383,34 +385,23 @@
 .smp-zooming .smp-camera {
   transition: none !important;
 }
-
-/* The map is its own layer on the graphics card, so while the camera moves
-   it can be slid and scaled as a picture (cameraGlide.js, Dec 22). What lies
-   just outside the screen is drawn too, for the edges that come into view. */
-.smp-map--presentation > svg:not(.smp-chart-frame) {
-  transform-origin: 0 0;
-  will-change: transform, translate, scale;
-  /* Not "visible": the layer would then be as large as the whole zoomed map. */
-  overflow: clip;
-  overflow-clip-margin: 200px;
-}
-/* On its own layer the map no longer blends with the page behind it, so its
-   background reaches past the chart, under the paper grain, on every side. */
-.smp-map--presentation > svg > .smp-context {
-  x: -2800px;
-  y: -1800px;
-  width: 7000px;
-  height: 4500px;
-}
 /* No hover stroke animation on islands passing under the cursor mid-drag. */
 .smp-zooming .smp-land {
   transition: none;
 }
-/* Removed Dec 22: while the camera moved, the coasts and waterlines were drawn
-   without anti-aliasing (shape-rendering: optimizeSpeed). The map is no longer
-   drawn on every frame of a move (cameraGlide.js), and switching this on and
-   off made the browser draw everything twice more. */
-
+/* Removed Dec 22: while the camera moved, the coasts, waterlines and drawings
+   were drawn without anti-aliasing (shape-rendering: optimizeSpeed on
+   .smp-zooming / .smp-flying). It was faster, but the edges visibly turned
+   rough when a zoom began and smooth again when it stopped.
+   Phones and tablets keep it for the faint waterlines only: their dense
+   screens cannot use the fast hairline pen (WatercolorShorelines.jsx), and
+   the roughness is too small to see there. The coasts stay smooth. */
+@media (min-resolution: 1.5dppx) and (pointer: coarse) {
+  .smp-zooming .smp-engraving path,
+  .smp-flying .smp-engraving path {
+    shape-rendering: optimizeSpeed;
+  }
+}
 
 .smp-outline-blend {
   pointer-events: none;

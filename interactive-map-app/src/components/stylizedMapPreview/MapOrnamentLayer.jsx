@@ -4,6 +4,7 @@ import { polygons } from './mapGeometry.js';
 import { random, fmt, spline, drawBroadleaf, drawConifer } from './treeShapes.js';
 import { scheduleReveal, revealStyle } from './revealWave.js';
 import { forests, hills, landmarks, landNames, bridges } from './data/mapOrnaments.js';
+import CurvedName from './curvedName.jsx';
 import './riverNames.css';
 import './mapOrnaments.css';
 
@@ -516,12 +517,9 @@ function InkName({ id, name, points, size, tier, visible, project, index }) {
   // `visible` is only the starting value; later changes are written by
   // MapOrnamentLayer's layout effect without re-rendering this name.
   return <g className={'smp-land-name smp-land-name--' + tier} data-reveal={index} data-visible={visible}>
-    <defs><path id={id} d={path} /></defs>
-    <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
-      <textPath href={'#' + id} startOffset="50%" textLength={length * .89} lengthAdjust="spacing">
-        {Array.from(name, (ch, j) => <tspan key={j} style={{ '--delay': Math.round(200 * Math.abs(Math.sin(j * 17.91))) + 'ms' }}>{ch}</tspan>)}
-      </textPath>
-    </text>
+    {/* Original: the <text> on a path was written out here (now in curvedName.jsx). */}
+    <CurvedName key={path} id={id} path={path} name={name} length={length} size={size}
+      group={'smp-land-name smp-land-name--' + tier} />
   </g>;
 }
 

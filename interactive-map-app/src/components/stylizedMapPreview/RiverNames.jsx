@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import './riverNames.css';
+import CurvedName from './curvedName.jsx';
 import { noteHidden, parkHiddenLater, unpark } from './parking.js';
 
 // The waterways list lives in data/riverNames.js (shared with generateIslandDecor.mjs).
@@ -45,12 +46,9 @@ export default function RiverNames({ project, zoom }) {
     {reaches.map(({ name, path, length, size = 1, tier = 1 }, i) =>
       <g key={i} className={'smp-water-tier-' + tier} data-reveal={i}
         data-visible={visibility[i]}>
-        <defs><path id={prefix+i} d={path}/></defs>
-        <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
-          <textPath href={'#'+prefix+i} startOffset="50%" textLength={length*.89} lengthAdjust="spacing">
-            {Array.from(name, (ch,j) => <tspan key={j} style={{ '--delay': Math.round(200*Math.abs(Math.sin(j*17.91)))+'ms' }}>{ch}</tspan>)}
-          </textPath>
-        </text>
+        {/* Original: the <text> on a path was written out here (now in curvedName.jsx). */}
+        <CurvedName key={path} id={prefix+i} path={path} name={name} length={length} size={size}
+          group={'smp-printed-water smp-water-tier-' + tier} />
       </g>
     )}
   </g>, [reaches, prefix]); // eslint-disable-line react-hooks/exhaustive-deps

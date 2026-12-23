@@ -98,7 +98,18 @@ const HEIGHT = 900;
 // a backend record then show a quieter outline and name and are not clickable.
 const PREVIEW_EXTRAS_AS_CLICKABLE = true;
 
+// How far the drawn coast may be from the real one, in map units, at a zoom.
+// Fine from the overview on (Dec 22), so zooming in never swaps the coastline
+// under the eye: a wheel zoom keeps the level it started with, and the coarse
+// one, right at zoom 1, was 2 to 4 px off by the time the zoom stopped and the
+// finer coast took its place. The coarse levels saved little (9,500 points at
+// 0.5, 8,700 at 0.125, 13,200 at 0.03).
+// Original: labelDetailAt below, for the drawing too.
 function detailAt(zoom) {
+  return zoom <= 32 ? 0.03 : 0;
+}
+// The names keep the levels they were placed with, so none of them moves.
+function labelDetailAt(zoom) {
   return zoom <= 2 ? 0.5 : zoom <= 8 ? 0.125 : zoom <= 32 ? 0.03 : 0;
 }
 
@@ -279,7 +290,8 @@ export default function StylizedMapPreview({
       finishReturn();
     },
     onOverviewReturn() {
-      if (renderedDetail < 0.5) setReturnDetail(renderedDetail);
+      // Original: renderedDetail < 0.5, the overview's level then.
+      if (renderedDetail < detailAt(1)) setReturnDetail(renderedDetail);
     },
     onClickMoveEnd() {
       setFadeOutline(true);
@@ -423,7 +435,8 @@ export default function StylizedMapPreview({
   // simplified, serialised and indexed at once.
   useEffect(() => {
     if (!geometry) return;
-    const levels = [0.5, 0.125, 0.03, 0];
+    // Original: [0.5, 0.125, 0.03, 0] (0.03 is the one drawn first now).
+    const levels = [0.03, 0.5, 0.125, 0];
     const requestIdle = window.requestIdleCallback
       ? (callback) => window.requestIdleCallback(callback, { timeout: 3000 })
       : (callback) => setTimeout(callback, 300);
@@ -457,7 +470,11 @@ export default function StylizedMapPreview({
         records,
         // Label lists per set of clickable extra islands (see labelRecordsFor).
         labelSets: new Map(),
-        waterPaths: geometry.waterGeometry.pathsAt(tolerance),
+        // Written when first drawn: the names' levels never need them.
+        // Original: waterPaths: geometry.waterGeometry.pathsAt(tolerance).
+        get waterPaths() {
+          return (this.water ??= geometry.waterGeometry.pathsAt(tolerance));
+        },
       });
     }
     return geometry.cache.get(tolerance);
@@ -476,6 +493,9 @@ export default function StylizedMapPreview({
       ? returnDetail
       : Math.min(detail, flightDetail ?? detail);
   const map = geometryAt(renderedDetail);
+  // Which islands' shapes the names are placed around (labelDetailAt).
+  // Original: the drawn level, `map`.
+  const labelMap = geometryAt(labelDetailAt(zoomLevel));
   const previousMap =
     fadeOutline && returnDetail !== null ? geometryAt(returnDetail) : null;
   // Same array while the level of detail stays, so StylizedIslandLayer can
@@ -747,7 +767,7 @@ export default function StylizedMapPreview({
             ref={labelLayerRef}
             // Names in the interface language (Dec 18). Original: the French
             // map names in both languages.
-            records={localizedRecords(labelRecordsFor(map), uiLang)}
+            records={localizedRecords(labelRecordsFor(labelMap), uiLang)}
             zoom={zoom}
             region={camera?.region}
             onRegion={navigation.focusRegion}

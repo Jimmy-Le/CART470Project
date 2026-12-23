@@ -2,7 +2,6 @@
 
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { aheadOf, createGlide, OUT } from './cameraGlide.js';
 
 // React owns settled cameras. During a gesture only this hook writes the camera DOM.
 // The final frame is committed to React before normal rendering takes over again.
@@ -14,9 +13,6 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
   const [focusZoom, setFocusZoom] = useState(1);
   const svgRef = useRef(null);
   const cameraRef = useRef(null);
-  // Moves the drawn map as a picture between redraws (cameraGlide.js, Dec 22).
-  const glide = useRef(null);
-  glide.current ??= createGlide(svgRef, cameraRef, (zoom) => callbacks.current.onCameraFrame(zoom));
   const timer = useRef(null);
   const destination = useRef(null);
   const region = useRef(null);
@@ -47,15 +43,10 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     let settle;
     let inverse;
     function point(x, y) {
-      if (!inverse) {
-        // Measured with the map drawn in place: while it glides, its own box
-        // is moved and scaled. Known already during a gesture.
-        inverse = glide.current.base()?.inverse() ?? svg.getScreenCTM().inverse();
-      }
+      inverse ??= svg.getScreenCTM().inverse();
       return new DOMPoint(x, y).matrixTransform(inverse);
     }
     let displayed;
-    let outward = null; // zooming out: the point of the screen it is centred on
     let previousTime;
     let smooth = false;
     let idle = false;
@@ -64,22 +55,6 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       commitCamera(gestureCamera.current);
       setPhase('visible');
       svg.classList.remove('smp-zooming');
-      outward = null;
-      glide.current.end();
-    }
-    // Where a zoom-out will be if it goes on: the view to draw ahead.
-    function wider(now, goal) {
-      const zoom = Math.max(1, now / OUT);
-      if (zoom > goal.zoom) return aheadOf(displayed, goal, OUT);
-      return { zoom, ...held(zoom, outward, outward, goal) };
-    }
-    // The camera's shift at this zoom that keeps `from` (seen with prev) at `to`.
-    function held(zoom, from, to, prev) {
-      const ratio = zoom / prev.zoom;
-      return {
-        dx: Math.max(width * (.7 - zoom), Math.min(width * .3, to.x - (from.x - prev.dx) * ratio)),
-        dy: Math.max(height * (.7 - zoom), Math.min(height * .3, to.y - (from.y - prev.dy) * ratio)),
-      };
     }
     function draw(time) {
       frame = 0;
@@ -97,9 +72,8 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       const zoom = displayed.zoom + (goal.zoom - displayed.zoom) * blend;
       const dx = displayed.dx + (goal.dx - displayed.dx) * blend;
       const dy = displayed.dy + (goal.dy - displayed.dy) * blend;
-      // Original (before Dec 22): the camera's transform was written here on
-      // every frame, so the browser drew the whole map again each time.
-      glide.current.show({ zoom, dx, dy }, outward && wider(zoom, goal));
+      cameraRef.current.style.transform = `translate(${dx}px, ${dy}px) scale(${zoom})`;
+      callbacks.current.onCameraFrame(zoom);
       displayed = { zoom, dx, dy };
       if (moving) frame = requestAnimationFrame(draw);
       else commit();
@@ -112,7 +86,6 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       if (!svg.classList.contains("smp-zooming")) callbacks.current.onNavigationStart(undefined, { nearby: factor >= 1 });
       let prev = gestureCamera.current;
       if (!prev) {
-        glide.current.flush();
         const matrix = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
         prev = { zoom: matrix.a, dx: matrix.e, dy: matrix.f };
       }
@@ -123,27 +96,21 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       idle = false;
       smooth = easeWheel && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const zoom = Math.max(1, Math.min(2048, prev.zoom * factor));
-      outward = factor < 1 ? to : factor > 1 ? null : outward;
+      const ratio = zoom / prev.zoom;
       const camera = {
         region: zoom > (region.current?.overviewZoom ?? Infinity) * 1.15 ? region.current : null,
         id: destination.current, manual: true, zoom,
-        ...held(zoom, from, to, prev),
+        dx: Math.max(width * (.7 - zoom), Math.min(width * .3, to.x - (from.x - prev.dx) * ratio)),
+        dy: Math.max(height * (.7 - zoom), Math.min(height * .3, to.y - (from.y - prev.dy) * ratio)),
       };
       gestureCamera.current = camera;
-      if (!svg.classList.contains('smp-zooming')) glide.current.begin(prev);
       svg.classList.add('smp-zooming');
       if (!frame) frame = requestAnimationFrame(draw);
-      // While a finger or the button is still down the move is not over: one slow
-      // frame must not end it and draw the whole map again between two moves.
-      // Original: 120 ms always.
-      rest(touches.size ? 400 : 120);
-    }
-    function rest(delay) {
       clearTimeout(settle);
       settle = setTimeout(() => {
         idle = true;
         commit();
-      }, delay);
+      }, 120);
     }
     function wheel(e) {
       if (!frame) inverse = null;
@@ -191,7 +158,6 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       if (!touches.delete(e.pointerId)) return;
       if (!touches.size && dragging) {
         dragging = false;
-        if (gestureCamera.current) rest(120);
         blockClick.current = performance.now() + 300;
       }
     }
@@ -201,9 +167,7 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       clearTimeout(settle);
       frame = 0;
       gestureCamera.current = null;
-      outward = null;
       svg.classList.remove('smp-zooming');
-      glide.current.end();
     }
     cancelGesture.current = cancel;
     svg.addEventListener('wheel', wheel, { passive: false });
@@ -228,9 +192,6 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
     if (destination.current === id && !gestureCamera.current && !region.current && !next) return;
     cancelAnimationFrame(flight.current);
     svgRef.current?.classList.remove('smp-flying');
-    // The camera's own transform holds the place shown again (a click may stop
-    // a gesture or a flight half way).
-    glide.current.end();
     const current = new DOMMatrix(getComputedStyle(cameraRef.current).transform);
     const target = next ?? { zoom: 1, dx: 0, dy: 0 };
     const ratio = target.zoom / current.a;
@@ -283,11 +244,6 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
       const duration = gentleFocus || gentleReturn ? 320 : 850;
       // Faster drawing while flying (see .smp-flying in stylizedMapPreview.css).
       svgRef.current?.classList.add('smp-flying');
-      // A long flight (the overview to a tiny island is 800 times) is redrawn
-      // in about five steps, a short one in one or two; the names are hidden.
-      const steps = Math.max(1, Math.min(5, Math.ceil(Math.abs(Math.log(target.zoom / start.a)) / Math.log(2.2))));
-      const step = Math.max(2.2, Math.max(target.zoom / start.a, start.a / target.zoom) ** (1 / steps));
-      glide.current.begin({ zoom: start.a, dx: start.e, dy: start.f }, step);
       let started;
       function draw(time) {
         started ??= time;
@@ -296,9 +252,8 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
         const scale = start.a + (target.zoom - start.a) * eased;
         const x = start.e + (target.dx - start.e) * eased;
         const y = start.f + (target.dy - start.f) * eased;
-        // Flying out: the view to draw ahead, one step further along the way.
-        const now = { zoom: scale, dx: x, dy: y };
-        glide.current.show(now, aheadOf(now, target, step));
+        element.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+        callbacks.current.onCameraFrame(scale);
         if (t < 1) {
           flight.current = requestAnimationFrame(draw);
         } else {
@@ -306,7 +261,6 @@ export default function useMapCamera({ width, height, hasMap, onSelectionChange,
           // is kept out of the frame that commits the arrival.
           // Original: removed here, in the same frame.
           requestAnimationFrame(() => svgRef.current?.classList.remove('smp-flying'));
-          glide.current.end();
           commitSelection(next);
           setPhase('visible');
           if (!next) callbacks.current.onClickMoveEnd();
