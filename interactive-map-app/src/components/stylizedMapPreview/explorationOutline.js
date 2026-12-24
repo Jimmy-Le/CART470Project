@@ -91,6 +91,7 @@ export function groupOutline(members, bounds, shorelines, zoom, corridor) {
       }
     }
   };
+  const memberPatches = patches.slice();
   const memberCells = patches.flat();
   paint(patches.shift(), padding / cellSize);
   while (patches.length) {
@@ -98,6 +99,16 @@ export function groupOutline(members, bounds, shorelines, zoom, corridor) {
     if (!bridge) return null;
     paint(bridge.cells, bridgeHalfWidth / cellSize);
     paint(patches.splice(bridge.patch, 1)[0], padding / cellSize);
+  }
+  if (corridor?.bankExpansion) {
+    expandAlongWater(occupied, obstacles, width, height, Math.ceil(corridor.bankExpansion / cellSize));
+  }
+  if (corridor?.capIds?.length) {
+    const tips = members.filter(member => corridor.capIds.includes(member.id));
+    if (tips.length) {
+      const capBounds = tipBounds(tips, corridor.capReach, left, top, spacing, width, height);
+      closeTipGaps(occupied, obstacles, islandObstacles, width, capBounds);
+    }
   }
   const loops = traceEdges(occupied, width, height);
   const outer = loops.filter(loop => signedArea(loop) > 0);
@@ -127,17 +138,92 @@ export function groupOutline(members, bounds, shorelines, zoom, corridor) {
   }
   // Check the rendered curve as well as the grid contour. If smoothing eats
   // into a member shore or another island, retry with less corner rounding.
-  for (const smoothing of [cornerSmoothing, cornerSmoothing / 2, 0]) {
-    const { path, ring } = smoothOutline(boundary, left, top, spacing, smoothing, Boolean(corridor));
-    const shape = {
-      bounds: { left, top, right: left + width * spacing, bottom: top + height * spacing },
-      rings: [ring],
-    };
-    const coverage = new Set(raster(shape));
-    if (memberCells.every(cell => coverage.has(cell)) &&
-      [...coverage].every(cell => !obstacles[cell])) return path;
+  const tolerance = corridor?.simplifyTolerance ?? 0;
+  const attempts = tolerance ? [tolerance, tolerance / 2, 0] : [0];
+  for (const simplify of attempts) {
+    for (const smoothing of [cornerSmoothing, cornerSmoothing / 2, 0]) {
+      const roundedBank = corridor?.smoothBank && simplify > 0;
+      const { path, ring } = smoothOutline(boundary, left, top, spacing, smoothing, Boolean(corridor) && !roundedBank, simplify);
+      const shape = {
+        bounds: { left, top, right: left + width * spacing, bottom: top + height * spacing },
+        rings: [ring],
+      };
+      const coverage = new Set(raster(shape));
+      // The optional art treatment can follow a bank within a single grid cell.
+      // Preserve every member and disallow any deeper intrusion into other land.
+      const safe = cell => !obstacles[cell] || (roundedBank &&
+        [cell-1, cell+1, cell-width, cell+width].some(neighbour => !obstacles[neighbour]));
+      const contains = cell => coverage.has(cell) || (roundedBank &&
+        [cell-1, cell+1, cell-width, cell+width].some(neighbour => coverage.has(neighbour)));
+      if (memberPatches.every(patch => patch.some(cell => coverage.has(cell))) &&
+        memberCells.every(contains) && [...coverage].every(safe)) return path;
+    }
   }
   return null;
+}
+
+// Close inward gaps between the selected tip islands without extending
+// along the rest of the corridor or through an unrelated coastline.
+function tipBounds(tips, reach, left, top, spacing, width, height) {
+  const x0 = Math.max(1, Math.floor((Math.min(...tips.map(tip => tip.bounds.left)) - reach - left) / spacing));
+  const x1 = Math.min(width - 2, Math.ceil((Math.max(...tips.map(tip => tip.bounds.right)) + reach - left) / spacing));
+  const y0 = Math.max(1, Math.floor((Math.min(...tips.map(tip => tip.bounds.top)) - reach - top) / spacing));
+  const y1 = Math.min(height - 2, Math.ceil((Math.max(...tips.map(tip => tip.bounds.bottom)) + reach - top) / spacing));
+  return [x0, x1, y0, y1];
+}
+
+function closeTipGaps(occupied, obstacles, islandObstacles, width, [x0, x1, y0, y1]) {
+  // Take the local envelope of the already connected tip pixels.
+  const points = [];
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      if (occupied[y * width + x]) points.push([x, y]);
+    }
+  }
+  if (points.length < 3) return;
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (a, b, c) => (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]);
+  function half(sequence) {
+    const hull = [];
+    for (const point of sequence) {
+      while (hull.length >= 2 && cross(hull[hull.length-2], hull[hull.length-1], point) <= 0) hull.pop();
+      hull.push(point);
+    }
+    return hull.slice(0, -1);
+  }
+  const hull = [...half(points), ...half([...points].reverse())];
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const cell = y * width + x;
+      if (!islandObstacles[cell] && pointInLoop(hull, x, y)) {
+        // The actual neighboring islands stay protected. Ignore tiny water-mask
+        // seams in the enclosed tip only so the two islands read as one cap.
+        obstacles[cell] = 0;
+        occupied[cell] = 1;
+      }
+    }
+  }
+}
+
+// Grow through connected water only; never jump across an unrelated shore.
+function expandAlongWater(occupied, obstacles, width, height, steps) {
+  let frontier = [];
+  for (let cell = 0; cell < occupied.length; cell++) {
+    if (occupied[cell]) frontier.push(cell);
+  }
+  for (let step = 0; step < steps && frontier.length; step++) {
+    const next = [];
+    for (const cell of frontier) {
+      for (const target of [cell - 1, cell + 1, cell - width, cell + width]) {
+        const x = target % width, y = Math.floor(target / width);
+        if (x < 1 || x >= width - 1 || y < 1 || y >= height - 1 ||
+           occupied[target] || obstacles[target]) continue;
+        occupied[target] = 1;
+        next.push(target);
+      }
+    }
+    frontier = next;
+  }
 }
 
 // Protect every grid square touched by an unrelated coastline, including the
@@ -294,12 +380,36 @@ function pointInLoop(points, x, y) {
   return inside;
 }
 
-function smoothOutline(loop, left, top, spacing, smoothing, insideOnly = false) {
-  const points = loop.filter((point, i) => {
+// Simplify both halves of a closed contour, retaining the original endpoints.
+function simplifyLoop(points, tolerance) {
+  const half = Math.floor(points.length / 2);
+  function simplifyLine(line) {
+    if (line.length < 3) return line;
+    const a = line[0], b = line[line.length - 1];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const length = dx * dx + dy * dy;
+    let farthest = 0, split = 0;
+    for (let i = 1; i < line.length - 1; i++) {
+      const point = line[i];
+      const t = length ? Math.max(0, Math.min(1, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length)) : 0;
+      const distance = Math.hypot(point[0] - a[0] - t * dx, point[1] - a[1] - t * dy);
+      if (distance > farthest) { farthest = distance; split = i; }
+    }
+    if (farthest <= tolerance) return [a, b];
+    return [...simplifyLine(line.slice(0, split + 1)).slice(0, -1), ...simplifyLine(line.slice(split))];
+  }
+  const first = simplifyLine(points.slice(0, half + 1));
+  const second = simplifyLine([...points.slice(half), points[0]]);
+  return [...first.slice(0, -1), ...second.slice(0, -1)];
+}
+
+function smoothOutline(loop, left, top, spacing, smoothing, insideOnly = false, tolerance = 0) {
+  const corners = loop.filter((point, i) => {
     const a = loop[(i + loop.length - 1) % loop.length];
     const b = loop[(i + 1) % loop.length];
     return a[0] !== b[0] && a[1] !== b[1];
   });
+  const points = tolerance ? simplifyLoop(corners, tolerance) : corners;
   const toWorld = ([x, y]) => [left + x * spacing, top + y * spacing]
     .map(value => Number(value.toFixed(3)));
   const toward = (point, neighbour, amount) => point.map((value, axis) =>

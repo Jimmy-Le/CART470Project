@@ -7,7 +7,10 @@ const FRENCH = {
     title: 'L’archipel d’Hochelaga',
     paragraphs: [
         'Au confluent du fleuve Saint-Laurent et de la rivière des Outaouais, des centaines d’îles et d’îlots forment l’archipel d’Hochelaga.',
-        'Ensemble, elles forment un paysage de voies navigables, de lieux et d’histoires à découvrir.'
+        // Dec 14 (Liz): before, 'Ensemble, elles forment un paysage de voies
+        // navigables, de lieux et d’histoires à découvrir.' The three parts
+        // fill the English text nodes in order, so 'liens' takes the <em>.
+        ['Explorez les histoires, les îles et les ', 'liens', ' qui les unissent.']
     ],
     explore: 'Explorer l’archipel',
     replay: 'Revoir l’animation'
@@ -46,6 +49,9 @@ function bindCopy(element, french, preserveArrow = false) {
         original.forEach(({ node, text }, index) => {
             if (lang === 'en') {
                 node.nodeValue = text;
+            } else if (Array.isArray(french)) {
+                // One part per text node, e.g. to keep an <em> in place.
+                node.nodeValue = french[index] ?? '';
             } else if (index === 0) {
                 const arrow = preserveArrow ? text.match(/^\s*[↻⟳↺⟲]\s*/u)?.[0] ?? '' : '';
                 node.nodeValue = arrow + french;
@@ -54,7 +60,7 @@ function bindCopy(element, french, preserveArrow = false) {
             }
         });
         if (originalLabel !== null) {
-            element.setAttribute('aria-label', lang === 'fr' ? french : originalLabel);
+            element.setAttribute('aria-label', lang === 'fr' ? [].concat(french).join('') : originalLabel);
         }
     };
 }

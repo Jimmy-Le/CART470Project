@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cloud Transition Playground</title>
+  </head>
+  <body>
+    <main class="playground">
+      <header>
+        <h1>Cloud Transition Playground</h1>
+      </header>
+      <div class="workspace">
+        <section class="viewer" aria-label="Transition preview">
+          <div class="scene">
+            <img id="opening" alt="Opening with the modern map and introduction" />
+            <img id="map" alt="Illustrated map of the Archipel d’Hochelaga" hidden />
+          </div>
+          <div class="transport">
+            <button id="forward">Opening → Map</button>
+            <button id="back">Map → Opening</button>
+            <output id="status" role="status">Opening · Ready</output>
+          </div>
+          <label class="scrubber" for="progress">Preview frame
+            <input id="progress" type="range" min="0" max="100" value="0" />
+            <output id="position">0%</output>
+          </label>
+        </section>
+        <section class="controls" aria-labelledby="parameters">
+          <div class="controls-heading"><h2 id="parameters">Cloud settings</h2><button id="reset">Reset</button></div>
+          <label for="renderer">Renderer</label>
+          <select id="renderer">
+            <option value="auto">Auto · WebGL when available</option>
+            <option value="light">Lightweight · CSS</option>
+          </select>
+          <output id="renderer-detail"></output>
+          <div id="settings"></div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/components/cloudTransition/playground.js"></script>
+  </body>
+</html>

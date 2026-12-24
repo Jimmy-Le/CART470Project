@@ -1,0 +1,61 @@
+.scene { container-type: inline-size; }
+
+.png-preview-opening {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(4px, 1.1cqw, 14px);
+  padding: 5cqw;
+  background: rgb(240 235 221 / 81%);
+  color: #233630;
+  text-align: center;
+  transition: opacity 180ms ease-out, visibility 180ms;
+}
+
+.png-preview-opening[data-cleared] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.png-preview-opening h2 { font-size: clamp(19px, 3.2cqw, 40px); }
+.png-preview-opening p {
+  max-width: 56ch;
+  margin: 0;
+  font: 400 clamp(10px, 1.46cqw, 17px)/1.4 system-ui, sans-serif;
+}
+
+.png-preview-opening button {
+  margin-top: clamp(4px, 1cqw, 12px);
+  min-height: 34px;
+  border-color: #334944;
+  background: #334944;
+  color: #fff;
+  font: 600 clamp(12px, 1.3cqw, 16px)/1.25 system-ui, sans-serif;
+}
+
+.png-preview-opening button:hover:not(:disabled) { background: #435b54; }
+.png-preview-opening button:disabled { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .png-preview-opening { transition: none; }
+}
+
+
+.png-preview-begin {
+  position: absolute;
+  left: 50%;
+  bottom: 7%;
+  transform: translateX(-50%);
+  min-height: 40px;
+  padding-inline: clamp(11px, 1.2cqw, 18px);
+  border-color: #334944;
+  background: rgb(240 235 221 / 90%);
+  color: #233630;
+  white-space: nowrap;
+  font: 500 clamp(13px, 1.5cqw, 18px)/1.25 system-ui, sans-serif;
+}
+
+.png-preview-begin:hover:not(:disabled) { background: #f0ebdd; }

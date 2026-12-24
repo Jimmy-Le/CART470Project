@@ -5,9 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 // React owns settled cameras. During a gesture only this hook writes the camera DOM.
 // The final frame is committed to React before normal rendering takes over again.
-import { currentExplorationPath } from './islandExploration.js';
-
-export default function useMapCamera({ width, height, hasMap, cacheWheelCoordinates, onSelectionChange, onNavigationStart,
+export default function useMapCamera({ width, height, hasMap, onSelectionChange, onNavigationStart,
   onOverviewReturn, onClickMoveEnd, onCameraFrame }) {
   const [camera, setCamera] = useState(null);
   const [arrival, setArrival] = useState('quiet');
@@ -31,18 +29,9 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
 
   const commitCamera = useCallback(next => {
     const { id, ...position } = next ?? {};
-    if (next?.manual && position.region?.explorationPath) {
-      const { zoom, dx, dy } = position;
-      const view = [(width / 2 - dx) / zoom, (height / 2 - dy) / zoom, width / 2 / zoom, height / 2 / zoom];
-      const path = currentExplorationPath(next, view);
-      const active = path.at(-1);
-      position.region = active ? { members: active.ids, explorationPath: path } : null;
-      region.current = position.region;
-      gestureCamera.current.region = position.region;
-    }
     setCamera(next ? position : null);
     callbacks.current.onSelectionChange(id ?? null);
-  }, [width, height]);
+  }, []);
   const gestureCamera = useRef(null);
   const blockClick = useRef(0);
   // Wheel, drag and pinch share the same SVG coordinate conversion.
@@ -53,8 +42,6 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
     let frame = 0;
     let settle;
     let inverse;
-    let wheelInverse;
-    const invalidateWheelCoordinates = () => { wheelInverse = null; };
     function point(x, y) {
       inverse ??= svg.getScreenCTM().inverse();
       return new DOMPoint(x, y).matrixTransform(inverse);
@@ -65,7 +52,6 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
     let idle = false;
     function commit() {
       if (!gestureCamera.current || frame || !idle) return;
-      invalidateWheelCoordinates();
       commitCamera(gestureCamera.current);
       setPhase('visible');
       svg.classList.remove('smp-zooming');
@@ -87,7 +73,7 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
       const dx = displayed.dx + (goal.dx - displayed.dx) * blend;
       const dy = displayed.dy + (goal.dy - displayed.dy) * blend;
       cameraRef.current.style.transform = `translate(${dx}px, ${dy}px) scale(${zoom})`;
-      callbacks.current.onCameraFrame(zoom, dx, dy, smooth && moving);
+      callbacks.current.onCameraFrame(zoom);
       displayed = { zoom, dx, dy };
       if (moving) frame = requestAnimationFrame(draw);
       else commit();
@@ -112,8 +98,7 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
       const zoom = Math.max(1, Math.min(2048, prev.zoom * factor));
       const ratio = zoom / prev.zoom;
       const camera = {
-        region: region.current?.explorationPath || zoom > (region.current?.overviewZoom ?? Infinity) * 1.15
-          ? region.current : null,
+        region: zoom > (region.current?.overviewZoom ?? Infinity) * 1.15 ? region.current : null,
         id: destination.current, manual: true, zoom,
         dx: Math.max(width * (.7 - zoom), Math.min(width * .3, to.x - (from.x - prev.dx) * ratio)),
         dy: Math.max(height * (.7 - zoom), Math.min(height * .3, to.y - (from.y - prev.dy) * ratio)),
@@ -130,11 +115,7 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
     function wheel(e) {
       if (!frame) inverse = null;
       e.preventDefault();
-      // Only the inner map moves. Reuse the root SVG's matrix for this burst.
-      if (cacheWheelCoordinates) wheelInverse ??= svg.getScreenCTM().inverse();
-      const anchor = wheelInverse
-        ? new DOMPoint(e.clientX, e.clientY).matrixTransform(wheelInverse)
-        : point(e.clientX, e.clientY);
+      const anchor = point(e.clientX, e.clientY);
       const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? svg.clientHeight : 1);
       zoomAt(anchor, anchor, Math.exp(-pixels * (e.ctrlKey ? .012 : .002)), true);
     }
@@ -186,7 +167,6 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
       clearTimeout(settle);
       frame = 0;
       gestureCamera.current = null;
-      invalidateWheelCoordinates();
       svg.classList.remove('smp-zooming');
     }
     cancelGesture.current = cancel;
@@ -195,16 +175,6 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
-    let observer;
-    const visualViewport = window.visualViewport;
-    if (cacheWheelCoordinates) {
-      observer = new ResizeObserver(invalidateWheelCoordinates);
-      observer.observe(svg);
-      window.addEventListener('scroll', invalidateWheelCoordinates, true);
-      window.addEventListener('resize', invalidateWheelCoordinates);
-      visualViewport?.addEventListener('scroll', invalidateWheelCoordinates);
-      visualViewport?.addEventListener('resize', invalidateWheelCoordinates);
-    }
     return () => {
       cancel();
       cancelGesture.current = null;
@@ -213,15 +183,8 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
-      if (observer) {
-        observer.disconnect();
-        window.removeEventListener('scroll', invalidateWheelCoordinates, true);
-        window.removeEventListener('resize', invalidateWheelCoordinates);
-        visualViewport?.removeEventListener('scroll', invalidateWheelCoordinates);
-        visualViewport?.removeEventListener('resize', invalidateWheelCoordinates);
-      }
     };
-  }, [hasMap, commitCamera, width, height, cacheWheelCoordinates]);
+  }, [hasMap, commitCamera, width, height]);
 
   // Keep the existing departure and arrival timing for click navigation.
   function moveTo(next) {
@@ -290,7 +253,7 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
         const x = start.e + (target.dx - start.e) * eased;
         const y = start.f + (target.dy - start.f) * eased;
         element.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-        callbacks.current.onCameraFrame(scale, x, y);
+        callbacks.current.onCameraFrame(scale);
         if (t < 1) {
           flight.current = requestAnimationFrame(draw);
         } else {
@@ -308,13 +271,21 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
   }
   function focusBounds(id, bounds, region = null) {
     if (id && id === destination.current) return;
-    frameSelection(id, bounds, 0.62, region);
-  }
-
-  function frameSelection(id, bounds, fill = 0.62, region = null) {
-    const zoom = Math.min(2048, fill * Math.min(width / bounds.width, height / bounds.height));
+    const zoom = Math.min(2048, 0.62 * Math.min(width / bounds.width, height / bounds.height));
     moveTo({
       id, region, zoom,
+      dx: width / 2 - (bounds.x + bounds.width / 2) * zoom,
+      dy: height / 2 - (bounds.y + bounds.height / 2) * zoom,
+    });
+  }
+
+  // Frame a region while keeping the island selected, e.g. an island with
+  // all its linked islands. Unlike focusIsland, it also moves when the island
+  // is already selected. fill: share of the screen the region may take.
+  function frameSelection(id, bounds, fill = 0.62) {
+    const zoom = Math.min(2048, fill * Math.min(width / bounds.width, height / bounds.height));
+    moveTo({
+      id, zoom,
       dx: width / 2 - (bounds.x + bounds.width / 2) * zoom,
       dy: height / 2 - (bounds.y + bounds.height / 2) * zoom,
     });
@@ -325,7 +296,7 @@ export default function useMapCamera({ width, height, hasMap, cacheWheelCoordina
   const dy = camera?.dy ?? 0;
   return {
     camera, svgRef, cameraRef, phase, arrival, focusZoom, focusIsland: focusBounds, frameSelection,
-    focusRegion: (members, bounds, explorationPath) => focusBounds(null, bounds, { members, overviewZoom: zoom, explorationPath }),
+    focusRegion: (members, bounds) => focusBounds(null, bounds, { members, overviewZoom: zoom }),
     resetCamera: () => moveTo(null),
     captureClick(event) {
       if (performance.now() < blockClick.current) event.stopPropagation();

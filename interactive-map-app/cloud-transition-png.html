@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PNG Cloud Transition Playground</title>
+  </head>
+  <body>
+    <main class="playground">
+      <header><h1>PNG Cloud Transition Playground</h1></header>
+      <div class="workspace">
+        <section class="viewer" aria-label="Transition preview">
+          <div class="scene">
+            <img id="attract" alt="Modern map centered on Île de Montréal" />
+            <button class="png-preview-begin" id="begin" type="button">Touch to Begin</button>
+            <img id="opening" alt="Modern map of the Hochelaga Archipelago" hidden />
+            <img id="map" alt="Illustrated map of the Archipel d’Hochelaga" hidden />
+            <div class="png-preview-opening" id="opening-card" data-cleared inert>
+              <h2>The Hochelaga Archipelago</h2>
+              <p>Where the St. Lawrence and Ottawa rivers meet, hundreds of islands and islets form the Hochelaga Archipelago.</p>
+              <p>Together, they create a landscape of waterways, places, and stories waiting to be explored.</p>
+              <button id="forward" type="button">Explore the Archipelago</button>
+            </div>
+          </div>
+          <div class="transport">
+            <button id="back" type="button">Map → Opening</button>
+            <output id="status" role="status">Opening · Ready</output>
+          </div>
+          <label class="scrubber" for="progress">Preview frame
+            <input id="progress" type="range" min="0" max="100" value="0" />
+            <output id="position">0%</output>
+          </label>
+        </section>
+        <section class="controls" aria-labelledby="parameters">
+          <div class="controls-heading"><h2 id="parameters">Cloud settings</h2><button id="reset" type="button">Reset</button></div>
+          <div id="settings"></div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/components/cloudTransition/png/playground.js"></script>
+  </body>
+</html>

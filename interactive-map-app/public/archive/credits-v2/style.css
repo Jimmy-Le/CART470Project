@@ -1,0 +1,184 @@
+/* Credits as a voyage on the main map (Dec 8). Same paper, ink and lettering
+   as the map (src/components/stylizedMapPreview: mapGuide.css for the
+   cartouche, chartMarginalia.css for the small framed labels). The first
+   version is in public/archive/credits-v1/. */
+
+@font-face { font-family: 'Chart Fell'; src: url('fonts/IMFeENrm28P.ttf') format('truetype'); font-display: swap; }
+@font-face { font-family: 'Chart Garamond'; src: url('fonts/eb-garamond-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Chart Garamond'; src: url('fonts/eb-garamond-latin-400-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Chart Garamond'; src: url('fonts/eb-garamond-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Chart Italic'; src: url('fonts/cormorant-garamond-latin-500-italic.woff2') format('woff2'); font-weight: 500; font-style: italic; font-display: swap; }
+
+:root {
+  --ink: #4b4338;
+  --ink-strong: #3b3127;
+  --soft: #6f6556;
+  --accent: #a25940;
+  --label: #cbc5b4;
+  --paper-edge: #c9c3b1; /* the chart's land paper, around the image */
+  --fell: 'Chart Fell', 'IM Fell English', Georgia, serif;
+  --garamond: 'Chart Garamond', 'EB Garamond', Georgia, serif;
+  --italic: 'Chart Italic', 'Cormorant Garamond', Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper-edge); color: var(--ink); font: 18px/1.5 var(--garamond); }
+a { color: inherit; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px dotted #704e37; outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+/* ---------- The chart behind everything ---------- */
+.stage { position: fixed; inset: 0; overflow: hidden; z-index: 0; }
+.world { position: absolute; left: 0; top: 0; width: 1400px; height: 900px; transform-origin: 0 0; will-change: transform; }
+.chart { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none;
+  /* Edges fade into the page's paper, so no hard line shows past the chart. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 2.5%, #000 97.5%, transparent), linear-gradient(to right, transparent, #000 1.6%, #000 98.4%, transparent);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(to bottom, transparent, #000 2.5%, #000 97.5%, transparent), linear-gradient(to right, transparent, #000 1.6%, #000 98.4%, transparent);
+  mask-composite: intersect; }
+.course { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#course-done { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: 2 6; opacity: .8; vector-effect: non-scaling-stroke; }
+.wakes { position: absolute; inset: 0; }
+.wake { position: absolute; width: 10px; height: 4.5px; margin: -2.25px 0 0 -5px; border-bottom: .4px solid rgba(245, 248, 240, .9); border-radius: 0 0 50% 50%; pointer-events: none; animation: wake 1.8s ease-out forwards; }
+@keyframes wake {
+  from { opacity: .8; transform: rotate(var(--angle)) scale(.6); }
+  to { opacity: 0; transform: rotate(var(--angle)) scale(2.2); }
+}
+#boat { position: absolute; left: 0; top: 0; width: 96px; height: 96px; margin: -48px 0 0 -48px; will-change: transform; z-index: 2; }
+#paper-boat { display: block; width: 96px; height: 96px; }
+/* A soft darkening at the edges, like an old print. */
+.vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(75, 67, 56, .18) 100%); }
+
+/* ---------- Small framed labels (as on the map's bottom neatline) ---------- */
+.topbar { position: fixed; top: 18px; left: 20px; right: 20px; z-index: 10; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+.topbar > * { pointer-events: auto; }
+.label {
+  display: inline-flex; align-items: baseline; gap: .45em; margin: 0; padding: 4px 13px 5px;
+  color: var(--ink-strong); font: 16px/1.1 var(--fell); letter-spacing: .04em; white-space: nowrap; text-decoration: none;
+  background: var(--label); border: 1px solid var(--ink); border-radius: 0;
+  box-shadow: inset 0 0 0 2px var(--label), inset 0 0 0 2.5px rgba(75, 67, 56, .6);
+  transition: color .2s, background .2s;
+}
+a.label:hover, button.label:hover { color: #824d38; background: #d6cfbc; }
+.back-to-map { margin-right: auto; }
+.lang-switch button { padding: 0; border: 0; background: none; color: #8a8070; letter-spacing: inherit; }
+.lang-switch button:hover { color: #824d38; }
+.lang-switch button[aria-pressed=true] { color: var(--ink-strong); cursor: default; }
+.lang-switch > span { opacity: .55; }
+#motion:disabled { opacity: .6; cursor: default; }
+
+/* ---------- Scale bar: how far the boat has come ---------- */
+.scale { position: fixed; left: 24px; bottom: 18px; z-index: 10; display: flex; align-items: center; gap: 10px; pointer-events: none; color: var(--ink-strong); }
+.scale-bar { position: relative; width: 180px; height: 7px; border: 1px solid var(--ink); background: repeating-linear-gradient(90deg, #f1ead8 0 20%, var(--ink) 20% 40%); box-shadow: 0 0 0 2px rgba(203, 197, 180, .85); }
+.scale-fill { position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; opacity: .85; }
+.scale-text { padding: 1px 8px; font: italic 500 16px/1.2 var(--italic); background: rgba(203, 197, 180, .85); }
+
+/* ---------- Stops (one per screen) and their cartouches ---------- */
+main { position: relative; z-index: 3; }
+.stop { position: relative; min-height: 115vh; display: flex; align-items: center; padding: 110px 6vw 90px; }
+.stop[data-side=right] { justify-content: flex-end; }
+.hero { min-height: 100vh; }
+/* Tall, with the cartouche held near the top while the camera pulls back. */
+.ending { min-height: 165vh; align-items: flex-start; padding-top: 11vh; }
+.frame.frame--ending { position: sticky; top: 11vh; }
+
+.frame {
+  position: relative; width: min(460px, 100%); padding: 38px 42px 34px; text-align: center; color: var(--ink);
+  opacity: 1; transition: opacity .9s ease, transform .9s ease, filter .9s ease;
+}
+.frame--wide { width: min(700px, 100%); }
+.frame--hero { width: min(560px, 100%); padding: 48px 50px 42px; }
+.frame--ending { width: min(560px, 100%); }
+.frame-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; z-index: -1; pointer-events: none; }
+.frame-paper { fill: url(#frame-paper-tone); fill-opacity: .94; }
+.frame-line { fill: none; stroke: var(--ink); stroke-linejoin: round; }
+.frame-line--heavy { stroke-width: 1.5; }
+.frame-line--hair { stroke-width: .6; stroke-opacity: .7; }
+.js .frame.waiting { opacity: 0; transform: translateY(18px); filter: blur(2px); }
+
+.frame p, .frame h1, .frame h2 { margin: 0; }
+.kicker { display: flex; align-items: center; justify-content: center; gap: 12px; font: 13px/1.5 var(--fell); text-transform: uppercase; letter-spacing: .22em; color: var(--ink); opacity: .85; }
+.kicker > span[data-field], .kicker > .kicker-text { margin-right: -.22em; }
+.kicker-rule { flex: 0 0 24px; border-top: 1px solid currentColor; opacity: .7; }
+.kicker .number { color: var(--accent); font-variant-numeric: lining-nums; letter-spacing: .1em; }
+.kicker .number::after { content: '·'; margin: 0 .55em 0 .5em; color: var(--ink); opacity: .6; }
+.rule { display: block; width: 34%; margin: 18px auto 16px; border-top: 1px solid currentColor; opacity: .75; }
+h1 { margin-top: 14px !important; font: 400 clamp(46px, 5.4vw, 72px)/1.02 var(--fell); color: var(--ink-strong); white-space: pre-line; }
+h2 { margin-top: 12px !important; font: 400 clamp(32px, 3.4vw, 46px)/1.08 var(--fell); color: var(--ink-strong); }
+h2 em { font: italic 500 1.05em/1 var(--italic); color: var(--accent); }
+.intro { font: italic 500 22px/1.35 var(--italic); white-space: pre-line; }
+.follow { display: inline-flex; align-items: center; gap: 10px; margin-top: 22px; font: 15px var(--fell); letter-spacing: .06em; text-decoration: none; }
+.follow-arrow { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--ink); border-radius: 50%; font-size: 15px; }
+.follow:hover { color: #824d38; }
+
+/* Credit rows: role, dot leaders, name, like the "explication" on the map. */
+.people { margin: 4px auto 0; padding: 0; list-style: none; text-align: left; }
+.frame--wide .people { columns: 2; column-gap: 34px; }
+.person { display: flex; align-items: baseline; gap: 8px; padding: 3px 0; break-inside: avoid; line-height: 1.3; }
+.role { flex: 0 1 auto; font: italic 500 19px var(--italic); color: var(--soft); }
+.leader { flex: 1 1 18px; min-width: 18px; overflow: hidden; white-space: nowrap; font: 14px var(--fell); opacity: .45; }
+.leader::before { content: '. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .'; }
+.name { flex: 0 0 auto; max-width: 62%; font: 20px var(--fell); color: var(--ink-strong); text-align: right; }
+.note { margin-top: 16px !important; font: italic 500 18px/1.4 var(--italic); color: var(--soft); white-space: pre-line; }
+
+.thanks { font: italic 500 21px/1.4 var(--italic); }
+.return { display: inline-block; margin: 16px 0 18px; font: 16px var(--fell); letter-spacing: .04em; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 3px; }
+.return:hover { color: #824d38; }
+.attribution { font-size: 14px; line-height: 1.45; color: var(--soft); }
+.frame footer { display: flex; justify-content: space-between; gap: 14px; margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(75, 67, 56, .45); font: 12px/1.5 var(--fell); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); text-align: left; }
+.frame footer span:last-child { text-align: right; }
+
+/* ---------- Steven Gull ---------- */
+.gull-scene { display: flex; align-items: flex-end; justify-content: center; gap: 12px; min-height: 92px; margin-top: 18px; }
+.gull { flex: 0 0 64px; width: 64px; height: 64px; padding: 0; border: 0; background: none; color: var(--ink); transition: transform .3s; }
+.gull svg { width: 100%; height: 100%; display: block; }
+.gull svg path { fill: currentColor; }
+.gull:hover { transform: translateY(-3px) rotate(-3deg); color: var(--ink-strong); }
+.gull.flying { animation: hop .65s ease; }
+@keyframes hop { 50% { transform: translate(6px, -26px) rotate(-8deg); } }
+#gull-note {
+  position: relative; max-width: 250px; padding: 10px 14px; text-align: left;
+  font: italic 500 18px/1.3 var(--italic); color: var(--ink-strong);
+  background: #f1ead8; border: 1px solid var(--ink); box-shadow: inset 0 0 0 2px #f1ead8, inset 0 0 0 2.5px rgba(75, 67, 56, .5);
+  opacity: 0; transform: scale(.9); transform-origin: 0 100%; transition: opacity .18s, transform .25s;
+}
+#gull-note::before { content: ''; position: absolute; left: -7px; bottom: 14px; width: 11px; height: 11px; background: #f1ead8; border-left: 1px solid var(--ink); border-bottom: 1px solid var(--ink); transform: rotate(45deg); }
+#gull-note.show { opacity: 1; transform: none; }
+
+/* ---------- When the server cannot send the credits ---------- */
+.load-failed { margin-top: 24px; padding: 14px 18px; border: 1px solid var(--accent); background: #f3ecdb; text-align: left; font: 17px/1.45 var(--garamond); }
+.load-failed p { margin: 0 0 8px; }
+.load-failed .load-failed-title { font: 21px/1.25 var(--fell); color: var(--accent); }
+.load-failed button { margin-top: 4px; }
+
+.skip { position: fixed; z-index: 40; top: -80px; left: 20px; }
+.skip:focus { top: 64px; }
+.no-js { position: relative; z-index: 5; margin: 120px auto; max-width: 420px; padding: 20px; background: #f1ead8; }
+
+/* ---------- Phones: frames full width, the boat below them ---------- */
+@media (max-width: 700px) {
+  body { font-size: 16px; }
+  .topbar { top: 10px; left: 10px; right: 10px; gap: 6px; }
+  .label { padding: 3px 8px 4px; font-size: 14px; }
+  .lang-switch button { font-size: 0; }
+  .lang-switch button::after { content: attr(data-short); font-size: 14px; }
+  .stop, .stop[data-side=right] { justify-content: center; align-items: flex-start; padding: 62px 12px 44vh; min-height: 100vh; }
+  .hero { min-height: 100vh; }
+  .ending { padding-top: 8vh; }
+  .frame.frame--ending { top: 8vh; }
+  .frame, .frame--hero, .frame--wide, .frame--ending { width: 100%; padding: 28px 24px 24px; }
+  .frame--wide .people { columns: 1; }
+  .name { font-size: 18px; }
+  .role { font-size: 17px; }
+  .scale { left: 12px; bottom: 10px; }
+  .scale-bar { width: 110px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .frame { transition: none; }
+  .js .frame.waiting { opacity: 1; transform: none; filter: none; }
+  .wake { display: none; }
+  .gull, #gull-note { transition: none; animation: none !important; }
+}

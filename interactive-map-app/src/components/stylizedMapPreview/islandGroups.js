@@ -1,3 +1,6 @@
+import { GEOGRAPHIC_GROUPS, OVERVIEW_GROUP_ZOOM, CHANNEL_GROUP, isChannelRegion } from './geographicGroups.js';
+import { OVERVIEW_GROUP_CALLOUTS, preferredDirections, shorelineAttachment } from './overviewCallouts.js';
+
 // Work in the same counter-scaled SVG units as the island names.
 // Most islands a "Détail" seal may hold once a group has been opened. The
 // overview keeps its few large seals; opening one zooms in, and if it holds
@@ -18,49 +21,104 @@ function splitCluster(members, maxSize) {
 
 // `isFree(x, y)` (label units) says whether a seal set there stays off every
 // island; seals try the right, the left, below and above their group.
-export function groupSmallIslands(records, zoom, maxSize = Infinity, isFree = () => true) {
+export function groupSmallIslands(records, zoom, maxSize = Infinity, isFree = () => true, isCrowded = () => false) {
+  const overview = maxSize === Infinity && zoom <= OVERVIEW_GROUP_ZOOM;
   const nearby = records.filter(({ anchor, bounds: b }) => anchor &&
     Math.max(b.right - b.left, b.bottom - b.top) * zoom <= 42);
   const remaining = new Set(nearby);
   const groups = [];
   const seals = [];
+  const assigned = new Set();
+
+  function addGroup(members, config) {
+    if (members.length < (config ? 2 : MIN_GROUP_SIZE)) return false;
+    const x = Math.min(...members.map(i => i.bounds.left));
+    const y = Math.min(...members.map(i => i.bounds.top));
+    const width = Math.max(...members.map(i => i.bounds.right)) - x;
+    const height = Math.max(...members.map(i => i.bounds.bottom)) - y;
+    const bounds = { x, y, width, height };
+    const tips = config?.tipIds ? members.filter(i => config.tipIds.includes(i.id)) : members;
+    const preferred = config?.direction;
+    const candidates = [];
+    const callout = overview && OVERVIEW_GROUP_CALLOUTS[config?.id];
+    if (callout) {
+      const anchors = members.filter(island => callout.ids.includes(island.id));
+      for (const [anchorIndex, island] of anchors.entries()) {
+        for (const [angleIndex, direction] of preferredDirections(callout.direction).entries()) {
+          const origin = callout.anchorX == null ? island.anchor : [
+            island.bounds.left + (island.bounds.right - island.bounds.left) * callout.anchorX,
+            island.bounds.bottom + 1,
+          ];
+          const anchor = shorelineAttachment(island, direction, origin);
+          for (const offset of [0, 12, -10, 24]) {
+            const reach = Math.max(20, callout.reach + offset) + 9;
+            const sx = anchor[0] * zoom + direction[0] * reach;
+            const sy = anchor[1] * zoom + direction[1] * reach;
+            for (const sign of [callout.sign, -callout.sign]) {
+              const score = anchorIndex * 8 + angleIndex * 9 + Math.abs(offset) + (sign !== callout.sign ? 18 : 0);
+              candidates.push({ sx, sy, sign, center: sx + sign * 62, anchor, score });
+            }
+          }
+        }
+      }
+    }
+    // In the overview, try outward-facing anchors and allow either side of the star.
+    for (const island of (tips.length ? tips : members)) {
+      for (let angleIndex = 0; angleIndex < 12; angleIndex++) {
+        const angle = angleIndex * Math.PI / 6;
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        const alignment = preferred ? (dx*preferred[0]+dy*preferred[1])/Math.hypot(...preferred) : 0;
+        for (const reach of [27, 42, 62, 86, 115, 150]) {
+          for (const sign of [dx < 0 ? -1 : 1, dx < 0 ? 1 : -1]) {
+            const sx = island.anchor[0]*zoom+dx*reach;
+            const sy = island.anchor[1]*zoom+dy*reach;
+            const center = sx+sign*62;
+            const score = (callout ? 150 : 0) + reach+(1-alignment)*(preferred?60:0)+(sign*dx<0?12:0);
+            candidates.push({sx,sy,sign,center,anchor:island.anchor,score});
+          }
+        }
+      }
+    }
+    candidates.sort((a,b)=>a.score-b.score);
+    let spot;
+    for (const candidate of candidates) {
+      if (spot && candidate.score > spot.score + 36) break;
+      if (seals.some(s => Math.abs(s.center-candidate.center)<142 && Math.abs(s.sy-candidate.sy)<28)
+          || !isFree(candidate.sx,candidate.sy,candidate.sign,candidate.anchor,members,seals)) continue;
+      spot ??= candidate;
+      if (!isCrowded(candidate.center, candidate.sy, 72)) { spot = candidate; break; }
+    }
+    if (!spot) return false;
+    seals.push(spot);
+    groups.push({ members, x:spot.sx/zoom, y:spot.sy/zoom, bounds,
+      labelSign:spot.sign, attachment:spot.anchor, config });
+    members.forEach(island => { remaining.delete(island); assigned.add(island.id); });
+    return true;
+  }
+
+  if (overview) for (const config of GEOGRAPHIC_GROUPS) {
+    addGroup(records.filter(island => island.anchor && !assigned.has(island.id) && config.ids.includes(island.id)), config);
+  }
+  // The channel's long first focus still needs smaller, navigable seals.
+  // Split along its mapped extent, even where the usual distance test would
+  // leave tiny islands isolated between the two major shores.
+  if (maxSize !== Infinity && records.length > MAX_GROUP_SIZE &&
+      isChannelRegion(records.map(island => island.id))) {
+    for (const part of splitCluster(records, 4)) addGroup(part, { ...CHANNEL_GROUP, tipIds: undefined });
+  }
+  // Keep the existing zoom-dependent automatic grouping for unassigned islands
+  // and nested exploration within a selected region.
   for (const seed of remaining) {
     const members = [seed];
     remaining.delete(seed);
     for (const island of members) {
       for (const other of remaining) {
-        if (Math.hypot(island.anchor[0] - other.anchor[0], island.anchor[1] - other.anchor[1]) * zoom > 72) continue;
+        if (Math.hypot(island.anchor[0]-other.anchor[0],island.anchor[1]-other.anchor[1])*zoom>72) continue;
         members.push(other);
         remaining.delete(other);
       }
     }
-    // Original: one seal for the whole cluster, however many islands it held.
-    for (const part of splitCluster(members, maxSize)) {
-      if (part.length < MIN_GROUP_SIZE) continue;
-      const x = Math.min(...part.map(i => i.bounds.left));
-      const y = Math.min(...part.map(i => i.bounds.top));
-      const width = Math.max(...part.map(i => i.bounds.right)) - x;
-      const height = Math.max(...part.map(i => i.bounds.bottom)) - y;
-      // A seal (star at x, name to its right, about 130 x 20 px) goes beside
-      // its group: right, left, below or above, stepping past other seals,
-      // and never on an island (so never on Montréal).
-      // Original: always to the right, wherever that landed.
-      const middle = (y + height * .55) * zoom, centre = (x + width / 2) * zoom;
-      const spots = [26, 90].flatMap(reach => [
-        ...[0, 40, -40, 80, -80].map(step => [(x + width) * zoom + reach, middle + step]),
-        ...[0, 40, -40, 80, -80].map(step => [x * zoom - 130 - reach, middle + step]),
-        [centre - 60, (y + height) * zoom + reach], [centre - 60, y * zoom - reach],
-      ]);
-      const clear = ([sx, sy]) => !seals.some(s => Math.abs(s.x - sx) < 152 && Math.abs(s.y - sy) < 40);
-      const spot = spots.find(spot => clear(spot) && isFree(...spot));
-      // No free water or mainland nearby (a cluster in a narrow channel): no
-      // seal at this zoom; its islands stay clickable and are named once the
-      // map is zoomed in enough for them to stand on their own.
-      if (!spot) continue;
-      const [sx, sy] = spot;
-      seals.push({ x: sx, y: sy });
-      groups.push({ members: part, x: sx / zoom, y: sy / zoom, bounds: { x, y, width, height } });
-    }
+    for (const part of splitCluster(members,maxSize)) addGroup(part);
   }
   return groups;
 }

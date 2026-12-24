@@ -4,6 +4,7 @@ import { polygons } from './mapGeometry.js';
 import { random, fmt, spline, drawBroadleaf, drawConifer } from './treeShapes.js';
 import { scheduleReveal, revealStyle } from './revealWave.js';
 import { forests, hills, landmarks, landNames, bridges } from './data/mapOrnaments.js';
+import CurvedName from './curvedName.jsx';
 import './riverNames.css';
 import './mapOrnaments.css';
 
@@ -41,6 +42,26 @@ function clearance([x, y], land) {
   return inside ? nearest : -1;
 }
 
+// How far a point lies out in the water from the nearest coast (map units),
+// or -1 on land. Keeps the water drawn below the dam off the shores.
+function offshore([x, y], land) {
+  let inside = false;
+  let nearest = Infinity;
+  for (const { points, box } of land) {
+    if (x < box[0] - 6 || x > box[2] + 6 || y < box[1] - 6 || y > box[3] + 6) continue;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+      const [xi, yi] = points[i];
+      const [xj, yj] = points[j];
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+      const dx = xi - xj;
+      const dy = yi - yj;
+      const t = Math.max(0, Math.min(1, ((x - xj) * dx + (y - yj) * dy) / (dx * dx + dy * dy || 1)));
+      nearest = Math.min(nearest, Math.hypot(x - xj - t * dx, y - yj - t * dy));
+    }
+  }
+  return inside ? -1 : nearest;
+}
+
 // Boxes [x0, y0, x1, y1] (map units) kept free of trees: the landmark
 // drawings (symbol extents, scaled by size/10) and the landmark names.
 const SYMBOL_EXTENT = {
@@ -51,6 +72,9 @@ const SYMBOL_EXTENT = {
   ramezay: [-6.3, -7.3, 5.9, .1],
   habitat: [-6, -5.8, 5.6, .1], clocktower: [-2.4, -10.3, 2.4, .1], airport: [-6.4, -8.8, 6.4, .8],
   skyline: [-7.1, -12.7, 7.1, .1], rowhouses: [-6.2, -4.4, 6.2, .1], suburb: [-6.2, -5.4, 6.2, .1],
+  // Dec 15: today's infrastructure.
+  powerstation: [-5, -5.7, 5, .1], wastewater: [-6.6, -4.6, 6.6, .1], refinery: [-6.6, -10.4, 6.6, .1],
+  containerport: [-6.6, -6.9, 6.6, .9], seaway: [-6.8, -5.6, 7.0, .9],
 };
 // A landmark drawn away from its real place (a shore building whose drawing
 // would reach into the water there) marks that place with a small circle,
@@ -134,6 +158,15 @@ export function ornamentObstacles(project) {
         reveal: entry.reveal, focus: entry.focus, eras: entry.eras });
     }
   }
+  // The Seaway lock (Dec 15): small, in a narrow channel, where an island
+  // name would otherwise sit on top of it.
+  for (const bridge of bridges) {
+    if (bridge.kind !== 'lock') continue;
+    const pts = bridge.segments.flat().map(project);
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    obstacles.push({ at: pts[0], box: [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1],
+      reveal: bridge.reveal, focus: false, eras: bridge.eras });
+  }
   return obstacles;
 }
 
@@ -198,15 +231,62 @@ function drawHill({ width, height, profile }, [ox, oy], seed) {
 
 // A bridge over the water: its deck as a double line (dark casing, paper
 // deck) on short piers across it, every PIER_SPACING map units.
+// kind 'dam' (Dec 15, the Rivière-des-Prairies dam): a heavier wall, its
+// sluice gates closer together, and white water ruffled below it on the
+// downstream side (downstream: 1 or -1, which side of the line).
 const PIER_SPACING = 2.2;
-function drawBridge(bridge, project) {
+function drawBridge(bridge, project, land = []) {
+  // kind 'lock' (Dec 15, the Saint-Lambert lock of the Seaway): the chamber's
+  // two walls along the channel, a gate across each end and one partway.
+  if (bridge.kind === 'lock') {
+    const [a, b] = bridge.segments[0].map(project);
+    const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const [ux, uy] = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
+    const [nx, ny] = [-uy, ux];
+    const half = bridge.width ?? .45;
+    const f = v => v.toFixed(2);
+    let walls = '';
+    for (const s of [-1, 1]) walls += `M${f(a[0] + nx * half * s)} ${f(a[1] + ny * half * s)}L${f(b[0] + nx * half * s)} ${f(b[1] + ny * half * s)}`;
+    let gates = '';
+    for (const k of [0, .5, 1]) {
+      const [px, py] = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      gates += `M${f(px - nx * half * 1.9)} ${f(py - ny * half * 1.9)}L${f(px + nx * half * 1.9)} ${f(py + ny * half * 1.9)}`;
+    }
+    return { id: bridge.id, d: '', piers: '', walls, gates, lock: true, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], reveal: bridge.reveal, eras: bridge.eras, focus: false };
+  }
+  const dam = bridge.kind === 'dam';
+  const spacing = dam ? 1.3 : PIER_SPACING;
+  const reach = dam ? .75 : 1.25;
   let d = '';
   let piers = '';
+  let foam = '';
   let longest = [0, [0, 0]];
+  let abutments = '';
   for (const segment of bridge.segments) {
     const pts = segment.map(project);
+    if (dam) {
+      // Fit the wall to the drawn banks: each end stops a little short of
+      // the coast, and a short abutment across the wall meets the bank, so
+      // no corner of the wall pokes out over the land.
+      const f = v => v.toFixed(2);
+      for (const [end, other] of [[0, pts.length - 1], [pts.length - 1, 0]]) {
+        const [ex, ey] = pts[end];
+        const [ox, oy] = pts[other];
+        const len = Math.hypot(ox - ex, oy - ey);
+        const [ux, uy] = [(ox - ex) / len, (oy - ey) / len];
+        let k = 0;
+        while (k < len / 3 && offshore([ex + ux * k, ey + uy * k], land) < .08) k += .04;
+        pts[end] = [ex + ux * k, ey + uy * k];
+        // bridge.abutments: [first end, last end]; an end that meets a
+        // landmark (the powerhouse) needs none.
+        if ((bridge.abutments ?? [true, true])[end === 0 ? 0 : 1]) {
+          const [ax, ay] = pts[end];
+          abutments += `M${f(ax - uy * .75)} ${f(ay + ux * .75)}L${f(ax + uy * .75)} ${f(ay - ux * .75)}`;
+        }
+      }
+    }
     d += 'M' + pts.map(p => p.map(v => v.toFixed(2)).join(' ')).join(' L');
-    let carry = PIER_SPACING / 2;
+    let carry = spacing / 2;
     let length = 0;
     for (let i = 1; i < pts.length; i++) {
       const [ax, ay] = pts[i - 1];
@@ -214,16 +294,40 @@ function drawBridge(bridge, project) {
       const run = Math.hypot(bx - ax, by - ay);
       length += run;
       const [nx, ny] = [-(by - ay) / run, (bx - ax) / run];
-      for (let t = carry; t < run; t += PIER_SPACING) {
+      for (let t = carry; t < run; t += spacing) {
         const [px, py] = [ax + (bx - ax) * t / run, ay + (by - ay) * t / run];
-        piers += `M${(px - nx * 1.25).toFixed(2)} ${(py - ny * 1.25).toFixed(2)}L${(px + nx * 1.25).toFixed(2)} ${(py + ny * 1.25).toFixed(2)}`;
-        carry = t + PIER_SPACING - run;
+        if (dam && offshore([px, py], land) < .5) continue;
+        piers += `M${(px - nx * reach).toFixed(2)} ${(py - ny * reach).toFixed(2)}L${(px + nx * reach).toFixed(2)} ${(py + ny * reach).toFixed(2)}`;
+        if (dam && t > spacing * .5 && t + spacing * .5 < run) {
+          // Water pouring through each gate, as old charts engrave a weir:
+          // short broken strokes trailing downstream with the current, two
+          // rows per gate, the dashes shortening as the water calms.
+          const s = bridge.downstream ?? 1;
+          const [ux, uy] = [(bx - ax) / run, (by - ay) / run];
+          const k = Math.round(t / spacing);
+          for (const [offset, start, count] of [[-.25, .95, 3 + k % 2], [.25, 1.25, 2 + (k + 1) % 2]]) {
+            let d0 = start;
+            for (let j = 0; j < count; j++) {
+              const len = .7 * (1 - j * .22);
+              const bend = (j % 2 ? .1 : -.1) * (k % 2 ? 1 : -1);
+              const [ox, oy] = [px + ux * (spacing / 2 + offset), py + uy * (spacing / 2 + offset)];
+              const [x0, y0] = [ox + nx * d0 * s, oy + ny * d0 * s];
+              const [x1, y1] = [ox + nx * (d0 + len) * s, oy + ny * (d0 + len) * s];
+              // Only out in the river, clear of both shores (and of the
+              // powerhouse at the dam's end).
+              if (offshore([x0, y0], land) < .55 || offshore([x1, y1], land) < .55) { d0 += len + .32; continue; }
+              foam += `M${x0.toFixed(2)} ${y0.toFixed(2)}Q${((x0 + x1) / 2 + ux * bend).toFixed(2)} ${((y0 + y1) / 2 + uy * bend).toFixed(2)} ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+              d0 += len + .32;
+            }
+          }
+        }
+        carry = t + spacing - run;
       }
-      if (carry < 0) carry = PIER_SPACING / 2;
+      if (carry < 0) carry = spacing / 2;
     }
     if (length > longest[0]) longest = [length, pts[Math.floor(pts.length / 2)]];
   }
-  return { id: bridge.id, d, piers, at: longest[1], reveal: bridge.reveal, eras: bridge.eras, focus: false };
+  return { id: bridge.id, d, piers, foam, abutments, dam, at: longest[1], reveal: bridge.reveal, eras: bridge.eras, focus: false };
 }
 
 function curve(points) {
@@ -364,6 +468,47 @@ function Symbols({ prefix }) {
       <path className="smp-ornament-fill" d="M-5.40 .00L-4.50 .15L-3.60 .28L-2.70 .38L-1.80 .44L-.90 .49L.00 .50L.90 .49L1.80 .44L2.70 .38L3.60 .28L4.50 .15L5.40 .00L5.40 -2.55L4.95 -1.92L4.50 -2.40L4.05 -1.78L3.60 -2.27L3.15 -1.67L2.70 -2.17L2.25 -1.59L1.80 -2.11L1.35 -1.53L.90 -2.06L.45 -1.50L.00 -2.05L-.45 -1.50L-.90 -2.06L-1.35 -1.53L-1.80 -2.11L-2.25 -1.59L-2.70 -2.17L-3.15 -1.67L-3.60 -2.27L-4.05 -1.78L-4.50 -2.40L-4.95 -1.92L-5.40 -2.55Z" />
       <path d="M-4.50 .15V-2.40M-3.60 .28V-2.27M-2.70 .38V-2.17M-1.80 .44V-2.11M-.90 .49V-2.06M.00 .50V-2.05M.90 .49V-2.06M1.80 .44V-2.11M2.70 .38V-2.17M3.60 .28V-2.27M4.50 .15V-2.40" />
     </g>
+    {/* Added Dec 15 (Liz's list): the infrastructure of today's archipelago. */}
+    {/* Centrale de la Rivière-des-Prairies (1930): the brick powerhouse with
+        its tall arched windows and a pylon; the dam itself is drawn across the
+        river as a 'dam' in bridges (data/mapOrnaments.js). */}
+    <g id={prefix + 'powerstation'}>
+      <path className="smp-ornament-fill" d="M-4.2 0 V-3.2 H4.2 V0 Z" />
+      <path className="smp-ornament-fill" d="M-4.5 -3.2 L-3.9 -3.9 H3.9 L4.5 -3.2 Z" />
+      <path d="M-5 0 H5 M-3.5 -.5 V-2.2 Q-3.15 -2.7 -2.8 -2.2 V-.5 M-2.1 -.5 V-2.2 Q-1.75 -2.7 -1.4 -2.2 V-.5 M-.7 -.5 V-2.2 Q-.35 -2.7 0 -2.2 V-.5 M.7 -.5 V-2.2 Q1.05 -2.7 1.4 -2.2 V-.5 M2.1 -.5 V-2.2 Q2.45 -2.7 2.8 -2.2 V-.5 M-4.2 -.3 H4.2 M3.3 -3.9 L3.7 -5.2 L4.1 -3.9 M3.45 -4.4 H3.95 M3.7 -5.2 V-5.6" />
+    </g>
+    {/* Station d'épuration Jean-R.-Marcotte, east end: the treatment hall
+        and its round settling tanks. */}
+    <g id={prefix + 'wastewater'}>
+      <path className="smp-ornament-fill" d="M-6 0 V-3.4 H-2.4 V0 Z" />
+      <path className="smp-ornament-fill" d="M-1.8 0 V-1.3 A1.7 .55 0 0 1 1.6 -1.3 V0 Z M2.4 0 V-1.3 A1.7 .55 0 0 1 5.8 -1.3 V0 Z" />
+      <path d="M-6.4 0 H6.4 M-6.2 -3.4 H-2.2 M-4.9 -3.4 V-4.5 H-4.3 V-3.4 M-5.3 -2.4 H-4.7 V-1.7 H-5.3 Z M-4.1 -2.4 H-3.5 V-1.7 H-4.1 Z M-3.4 0 V-1.1 H-2.8 V0 M-1.8 -1.3 A1.7 .55 0 0 0 1.6 -1.3 M2.4 -1.3 A1.7 .55 0 0 0 5.8 -1.3 M-1.2 -.9 V0 M1 -.9 V0 M3 -.9 V0 M5.2 -.9 V0 M-2.4 -.6 H-1.8 M1.6 -.6 H2.4" />
+    </g>
+    {/* Raffinerie de Montréal-Est: distillation columns, a flare stack,
+        round storage tanks. */}
+    <g id={prefix + 'refinery'}>
+      <path className="smp-ornament-fill" d="M-3.8 0 V-8.6 Q-3.3 -9.2 -2.8 -8.6 V0 Z M-2.2 0 V-6.4 Q-1.75 -6.9 -1.3 -6.4 V0 Z" />
+      <path className="smp-ornament-fill" d="M.2 0 V-2.4 Q1.5 -3 2.8 -2.4 V0 Z M3.3 0 V-2.9 Q4.65 -3.5 6 -2.9 V0 Z" />
+      <path className="smp-ornament-fill" d="M-5.2 -9.6 q-.5 -.4 -.1 -.8 q.1 .3 .3 .3 q-.1 -.3 .2 -.4 q.2 .5 .1 .9 Z" />
+      <path d="M-6.4 0 H6.4 M-5.1 0 V-9.5 M-5.6 0 L-5.1 -3 L-4.6 0 M-3.8 -6.6 H-2.8 M-3.8 -4.6 H-2.8 M-3.8 -2.6 H-2.8 M-2.2 -4.6 H-1.3 M-2.2 -2.6 H-1.3 M-2.8 -5.6 H-2.2 M-1.3 -1.6 H.2 M.2 -1.2 H2.8 M3.3 -1.4 H6 M2.8 -.8 H3.3 M-4.3 -8.6 H-2.3 M-2.6 -6.4 H-.9" />
+    </g>
+    {/* Port de Montréal, east terminals: a container ship at the quay under
+        a gantry crane. */}
+    <g id={prefix + 'containerport'}>
+      <path className="smp-ornament-fill" d="M-6.2 -1 H1.4 L.9 .3 H-5.5 Z" />
+      <path className="smp-ornament-fill" d="M-5.8 -1 V-3.3 H-4.6 V-1 Z" />
+      <path className="smp-ornament-fill" d="M-4.2 -1 V-2.6 H.6 V-1 Z" />
+      <path className="smp-ornament-fill" d="M-1.8 -5.8 H6.2 V-5.2 H-1.8 Z" />
+      <path d="M-6.4 .3 H6.4 M1.4 0 H6.4 M-5.8 -2.4 H-4.6 M-5.2 -3.3 V-3.9 M-4.2 -1.8 H.6 M-3 -2.6 V-1 M-1.8 -2.6 V-1 M-.6 -2.6 V-1 M2.4 0 V-5.2 M5 0 V-5.2 M2.4 -2.6 H5 M2.4 -2.6 L5 -5.2 M3.7 -6.8 L2.4 -5.8 M3.7 -6.8 L5 -5.8 M3.7 -6.8 L-1.4 -5.8 M3.7 -6.8 L6 -5.8 M-.6 -5.2 V-4.2 M-1.1 -4.2 H-.1 M-6.2 .9 q.8 -.4 1.6 0 t1.6 0 t1.6 0 t1.6 0" />
+    </g>
+    {/* Voie maritime du Saint-Laurent: a laker in the Saint-Lambert lock,
+        the lock gates and the lift bridge's towers at each end. */}
+    <g id={prefix + 'seaway'}>
+      <path className="smp-ornament-fill" d="M-4.6 -1.6 H4.4 L5.2 -2.6 H5.6 L4.8 -.4 H-4.2 Z" />
+      <path className="smp-ornament-fill" d="M-4.4 -1.6 V-3.8 H-2.8 V-1.6 Z" />
+      <path className="smp-ornament-fill" d="M-6.6 0 V-5.4 H-5.4 V0 Z M5.6 0 V-5.4 H6.8 V0 Z" />
+      <path d="M-6.6 0 H6.8 M-6.6 .8 H6.8 M-5.4 0 V.8 M5.6 0 V.8 M-6.8 -5.4 H-5.2 M5.4 -5.4 H7 M-5.4 -4.6 H5.6 M-5.4 -4.2 H5.6 M-5.4 -4.6 L-4.4 -4.2 M5.6 -4.6 L4.6 -4.2 M-4 -3.2 H-3.2 M-3.6 -3.8 V-4.2 M3.8 -1.6 V-2.6 M-2.4 -1.6 H4 M-1.2 -1.6 V-2.1 H3.2 V-1.6 M-6.2 -2.8 H-5.8 M6 -2.8 H6.4 M-5.4 -.3 q.7 -.3 1.4 0 t1.4 0 t1.4 0 t1.4 0 t1.4 0 t1.4 0 t1.4 0" />
+    </g>
   </defs>;
 }
 
@@ -372,12 +517,9 @@ function InkName({ id, name, points, size, tier, visible, project, index }) {
   // `visible` is only the starting value; later changes are written by
   // MapOrnamentLayer's layout effect without re-rendering this name.
   return <g className={'smp-land-name smp-land-name--' + tier} data-reveal={index} data-visible={visible}>
-    <defs><path id={id} d={path} /></defs>
-    <text textAnchor="middle" dominantBaseline="central" style={{ fontSize: length * 1.02 * size / name.length }}>
-      <textPath href={'#' + id} startOffset="50%" textLength={length * .89} lengthAdjust="spacing">
-        {Array.from(name, (ch, j) => <tspan key={j} style={{ '--delay': Math.round(200 * Math.abs(Math.sin(j * 17.91))) + 'ms' }}>{ch}</tspan>)}
-      </textPath>
-    </text>
+    {/* Original: the <text> on a path was written out here (now in curvedName.jsx). */}
+    <CurvedName key={path} id={id} path={path} name={name} length={length} size={size}
+      group={'smp-land-name smp-land-name--' + tier} />
   </g>;
 }
 
@@ -399,7 +541,7 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
       }).sort((a, b) => a.at[1] - b.at[1]),
       landmarks: landmarks.map(mark => ({ ...mark, at: project(mark.at), leader: siteLeader(mark, project) })),
       names: landNames.map(entry => ({ ...entry, at: project(entry.points[1]) })),
-      bridges: bridges.map(bridge => drawBridge(bridge, project)),
+      bridges: bridges.map(bridge => drawBridge(bridge, project, land)),
     };
   }, [project, features]);
   const focus = islands.find(island => island.id === selectedId)?.bounds;
@@ -451,11 +593,18 @@ export default function MapOrnamentLayer({ project, zoom, islands, features, sel
       <path className="smp-ornament-fill" d={fill} />
       <path d={lines} />
     </g>)}
-    {art.bridges.map((bridge, i) => <g key={bridge.id} className="smp-ornament smp-bridge"
+    {art.bridges.map((bridge, i) => <g key={bridge.id} className={'smp-ornament smp-bridge' + (bridge.dam ? ' smp-dam' : '')}
       data-reveal={bridgeStart + i} data-visible={visibility[bridgeStart + i]}>
-      <path className="smp-bridge-piers" d={bridge.piers} />
-      <path className="smp-bridge-casing" d={bridge.d} />
-      <path className="smp-bridge-deck" d={bridge.d} />
+      {bridge.lock ? <>
+        <path className="smp-lock-walls" d={bridge.walls} />
+        <path className="smp-lock-gates" d={bridge.gates} />
+      </> : <>
+        {bridge.foam && <path className="smp-dam-foam" d={bridge.foam} />}
+        <path className="smp-bridge-piers" d={bridge.piers} />
+        <path className="smp-bridge-casing" d={bridge.d} />
+        <path className="smp-bridge-deck" d={bridge.d} />
+        {bridge.abutments && <path className="smp-dam-abutment" d={bridge.abutments} />}
+      </>}
     </g>)}
     {art.trees.map((tree, i) => <g key={i} className="smp-ornament smp-tree" strokeWidth={INK}
       data-reveal={i} data-visible={visibility[i]} style={{ '--delay': tree.delay + 'ms' }}>

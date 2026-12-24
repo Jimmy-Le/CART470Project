@@ -31,6 +31,18 @@ const FALLOFF = .8;
 // Lines closer than this to the coast (screen px) merge with it, so fade out.
 const FADE_IN_PX = [2.8, 5];
 const MIN_INK = .04;
+// The pen, in screen px (CSS px). On an ordinary screen it is drawn as a line of
+// one device pixel, with the ink made stronger by as much as the pen is thinner,
+// so the lines look the same. Graphics cards draw such hairlines several times
+// faster than wider smooth lines: on Tianshun's screen (125 %) the lines took
+// about 5 of the 21 ms of a zoom frame. High-density screens keep the full pen:
+// one device pixel would look too thin there. (Dec 22)
+// Original: stroke-width 1.05px everywhere (--smp-engraving-width in the CSS).
+const PEN_PX = 1.05;
+function penFor(ratio) {
+  const hairline = .99 / ratio;
+  return ratio < 1.5 ? Math.min(PEN_PX, hairline) : PEN_PX;
+}
 // Keep the overview chart free of waterlines, as before.
 const REVEAL_ZOOM = [1.25, 1.6];
 
@@ -48,7 +60,7 @@ export function inkAt(screenDistance, zoom) {
 }
 
 let linesRequest = null;
-export function loadLines() {
+function loadLines() {
   // Loaded after the first paint; the data is only decoration.
   linesRequest ??= import('./data/engravedShorelines.js').then(module => module.default);
   return linesRequest;
@@ -59,6 +71,7 @@ export default function WatercolorShorelines({ controllerRef, zoom = 1 }) {
   const groupsRef = useRef([]);
   const scaleRef = useRef(0);
   const zoomRef = useRef(zoom);
+  const penRef = useRef(PEN_PX);
   const [lines, setLines] = useState(null);
 
   useEffect(() => {
@@ -77,11 +90,15 @@ export default function WatercolorShorelines({ controllerRef, zoom = 1 }) {
       const matrix = layerRef.current?.ownerSVGElement?.getScreenCTM();
       scaleRef.current = matrix ? Math.hypot(matrix.a, matrix.b) : 0;
       if (!scaleRef.current) return;
+      // Measured again with the scale: the browser's own zoom changes both.
+      penRef.current = penFor(window.devicePixelRatio || 1);
+      layerRef.current.style.setProperty('--smp-engraving-width', penRef.current.toFixed(3) + 'px');
     }
     lines.forEach((line, index) => {
       const group = groupsRef.current[index];
       if (!group) return;
-      const ink = inkAt(line.distance * nextZoom * scaleRef.current, nextZoom);
+      // Original: the ink of inkAt alone (pen of PEN_PX).
+      const ink = Math.min(1, inkAt(line.distance * nextZoom * scaleRef.current, nextZoom) * PEN_PX / penRef.current);
       const opacity = String(ink);
       if (group.dataset.ink === opacity) return;
       group.dataset.ink = opacity;

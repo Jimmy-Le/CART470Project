@@ -1,0 +1,47 @@
+.cloud-transition {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cloud-transition--viewport { position: fixed; z-index: 1000; }
+.cloud-transition[data-active] { pointer-events: auto; }
+.cloud-transition[hidden] { display: none; }
+
+.cloud-transition canvas,
+.cloud-transition__wash,
+.cloud-transition__banks,
+.cloud-transition__banks i {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cloud-transition__wash {
+  background: var(--cloud-warm);
+  opacity: var(--cloud-cover, 0);
+}
+.cloud-transition__banks i {
+  mask-image: linear-gradient(to right, transparent, black 14%, black 86%, transparent);
+  background:
+    radial-gradient(ellipse 24% 22% at 48% 21%, var(--cloud-warm) 25%, transparent 100%),
+    radial-gradient(ellipse 22% 23% at 45% 29%, var(--cloud-cool) 17%, transparent 100%);
+}
+.cloud-transition__banks i:nth-child(2) {
+  background:
+    radial-gradient(ellipse 27% 24% at 58% 64%, var(--cloud-warm) 30%, transparent 100%),
+    radial-gradient(ellipse 26% 23% at 57% 74%, var(--cloud-cool) 20%, transparent 100%);
+}
+.cloud-transition__banks i:nth-child(3) {
+  background:
+    radial-gradient(ellipse 29% 29% at 41% 49%, var(--cloud-warm) 25%, transparent 100%),
+    radial-gradient(ellipse 28% 24% at 37% 60%, var(--cloud-cool) 20%, transparent 100%),
+    radial-gradient(ellipse 23% 20% at 23% 28%, var(--cloud-warm) 15%, transparent 100%);
+}
+.cloud-transition:not([data-renderer="shader"]) canvas,
+.cloud-transition[data-renderer="shader"] .cloud-transition__wash,
+.cloud-transition[data-renderer="shader"] .cloud-transition__banks,
+.cloud-transition[data-renderer="reduced"] .cloud-transition__banks { display: none; }
+

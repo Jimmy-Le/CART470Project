@@ -20,7 +20,7 @@
   --smp-ink: #4B4338;
   --smp-hover: #EEE4CD;
   --smp-focused: #EAE0C8;
-  --smp-hover-stroke: var(--smp-coast);
+  --smp-hover-stroke: #95573e;
 }
 
 .smp-map {
@@ -37,7 +37,7 @@
   --smp-coast: #4B4338;
   --smp-coast-width: 1.5;
   --smp-coast-hover-width: 1.8;
-  --smp-hover-stroke: var(--smp-coast);
+  --smp-hover-stroke: #95573e;
   --smp-label-halo-width: 0.9;
   --smp-label-halo-opacity: 0.65;
   --smp-label-halo-color: var(--smp-island);
@@ -81,6 +81,8 @@
 .smp-map > svg {
   /* Ring ink: a deeper tone of the water rather than near-black. */
   --smp-shore-ink: #46676B;
+  /* On ordinary screens WatercolorShorelines.jsx (PEN_PX) sets a thinner pen
+     with stronger ink, which looks the same and draws faster. */
   --smp-engraving-width: 1.05px;
 }
 .smp-engraving path {
@@ -112,16 +114,23 @@
   transition: fill 140ms ease, stroke 140ms ease, stroke-width 140ms ease;
 }
 
+/* A clickable island is a group (StylizedIslandLayer.jsx): the rules on
+   .smp-land set fill and pen on it, and its land and coast pieces inherit
+   them. The land is fill only, the coast pieces pen only (coastStrokes.js). */
+.smp-land-shape {
+  stroke: none;
+}
+
+.smp-coast path {
+  fill: none;
+  stroke-linecap: round;
+}
+
 /* Hover only changes the island under the mouse. */
 .smp-land:hover {
   fill: var(--smp-hover);
   stroke: var(--smp-hover-stroke);
   stroke-width: var(--smp-coast-hover-width, 1.25);
-}
-
-.smp-map .smp-islands > .smp-land:is(:hover, .smp-land--label-hover) {
-  stroke: var(--smp-zone-outline-color, #95573e);
-  stroke-width: var(--smp-coast-hover-width, 1.5);
 }
 
 /* Let the mouse reach the island even when a label is above it. */
@@ -234,7 +243,7 @@
 }
 
 /* Fill the screen when we only want to show the map. */
-#root:has(> .smp-page--presentation) {
+#root.has-smp-presentation {
   width: 100%;
   max-width: none;
   margin: 0;
@@ -380,23 +389,19 @@
 .smp-zooming .smp-land {
   transition: none;
 }
-/* While the camera moves (wheel, drag, pinch, click flight), draw the coasts
-   and the engraved waterlines without anti-aliasing. Their strokes must be
-   rebuilt at every new scale, which was half the cost of a zoom frame; this
-   roughly doubles the frame rate (about 50 to 100 fps in tests). The
-   difference is not visible in motion, and full quality returns as soon as
-   the camera stops. */
-.smp-zooming .smp-land,
-.smp-zooming .smp-engraving path,
-.smp-zooming .smp-ornaments path,
-.smp-zooming .smp-ornaments use,
-.smp-flying .smp-land,
-.smp-flying .smp-engraving path,
-.smp-flying .smp-ornaments path,
-.smp-flying .smp-ornaments use {
-  shape-rendering: optimizeSpeed;
+/* Removed Dec 22: while the camera moved, the coasts, waterlines and drawings
+   were drawn without anti-aliasing (shape-rendering: optimizeSpeed on
+   .smp-zooming / .smp-flying). It was faster, but the edges visibly turned
+   rough when a zoom began and smooth again when it stopped.
+   Phones and tablets keep it for the faint waterlines only: their dense
+   screens cannot use the fast hairline pen (WatercolorShorelines.jsx), and
+   the roughness is too small to see there. The coasts stay smooth. */
+@media (min-resolution: 1.5dppx) and (pointer: coarse) {
+  .smp-zooming .smp-engraving path,
+  .smp-flying .smp-engraving path {
+    shape-rendering: optimizeSpeed;
+  }
 }
-
 
 .smp-outline-blend {
   pointer-events: none;
@@ -486,9 +491,16 @@
 .smp-map[data-pointer-input] .ink-rail input:focus + i { outline: none; }
 .smp-region-seal:active .smp-overview-name,
 .smp-region-seal:focus-visible .smp-overview-name { text-decoration: underline; }
+/* An island's name opens the island (IslandLabelLayer): it reddens on hover. */
+.smp-labels--visible text.smp-overview-name[role="button"]:hover,
+.smp-labels--visible text.smp-overview-name[role="button"]:focus-visible { fill: #824d38; }
 .smp-labels .smp-overview-name { stroke-width: 2.2; stroke-opacity: .88; }
+/* A name that found no spot clear of a landmark (IslandLabelLayer: halo)
+   keeps its place with a wider paper halo, so the drawing's lines stop short
+   of its letters and the drawing still shows around it. */
 .smp-labels .smp-overview-name.smp-overview-name--halo { stroke-width: 6; stroke-opacity: .95; }
 .smp-island-title.smp-island-title--halo {
+  /* Stacked so the halo is nearly opaque close to the letters. */
   text-shadow: 0 0 2px var(--smp-island), 0 0 2px var(--smp-island), 0 0 4px var(--smp-island),
     0 0 4px var(--smp-island), 0 0 7px var(--smp-island), 0 0 11px var(--smp-island);
 }
@@ -509,10 +521,10 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.smp-land-woods { stroke-opacity: .23; }
-.smp-land-fields { stroke-opacity: .19; }
-.smp-land-hills { stroke-opacity: .42; }
-.smp-land-roads { stroke-opacity: .24; }
+.smp-land-woods { stroke-opacity: .45; }
+.smp-land-fields { stroke-opacity: .4; }
+.smp-land-hills { stroke-opacity: .55; }
+.smp-land-roads { stroke-opacity: .5; }
 .smp-land-roads path { stroke-dasharray: 2.4 2.2; }
 .smp-land-village {
   /* Same paper as the land, so the mark reads as ink, not a pale patch. */
@@ -524,21 +536,15 @@
   stroke-linecap: round;
 }
 .smp-land-places text {
-  font: italic 500 12px 'Atlas Water Italic', Georgia, serif;
-  fill: #5C4E3D;
+  font: normal 500 9.5px 'Atlas Water Italic', Georgia, serif;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  fill: #6A5C49;
   stroke: var(--smp-context);
   stroke-width: 2.6px;
   stroke-opacity: .85;
   stroke-linejoin: round;
   paint-order: stroke fill;
-}
-/* Hill names: smaller, spaced capitals, quieter than the villages. */
-.smp-land-places .smp-land-hill-name {
-  font-size: 9.5px;
-  font-style: normal;
-  letter-spacing: .14em;
-  text-transform: uppercase;
-  fill: #6A5C49;
 }
 
 /* Map labels are decoration: no blue text selection on click or drag. */
@@ -576,3 +582,42 @@
   stroke-width: var(--smp-coast-hover-width, 1.25);
 }
 
+
+/* Preserve the ink coastline and add a terracotta outer edge for group previews. */
+.smp-region-hover-outline {
+  display: none;
+  fill: none;
+  stroke: var(--smp-hover-stroke);
+  stroke-width: 4.5px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.smp-map .smp-land.smp-land--region-hint {
+  stroke: var(--smp-coast);
+}
+
+.smp-land--region-hint > .smp-region-hover-outline {
+  display: inline;
+}
+
+/* Temporary presentation view, controlled by SHOW_ONLY_MAJOR_ISLAND_NAMES. */
+.smp-map[data-major-names-only] .smp-region-seal,
+.smp-map[data-major-names-only] .smp-labels [data-island-label-id]:not([data-island-label-id="jesus"], [data-island-label-id="montreal"], [data-island-label-id="perrot"]),
+.smp-map[data-major-names-only] .smp-label-leader,
+.smp-map[data-major-names-only] .smp-connections {
+  display: none;
+}
+
+/* Geographic seal feedback is a buffered water-aware envelope, behind the names. */
+.smp-geographic-hover-outline {
+  fill: none;
+  stroke: #95573e;
+  stroke-width: 1.5px;
+  stroke-opacity: .88;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.smp-map .smp-land.smp-land--geographic-hint { stroke: var(--smp-coast); }

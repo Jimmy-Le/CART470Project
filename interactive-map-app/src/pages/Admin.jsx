@@ -4,10 +4,13 @@ import App from "../App.jsx";
 import IslandRow from "../components/admin/IslandRow.jsx";
 import LanguagePanel from "../components/admin/LanguagePanel.jsx";
 import AdminLogin from "../components/admin/AdminLogin.jsx";
-import AdminCredits from "../components/admin/AdminCredits.jsx";
-import { useCreditsEditor } from "../components/admin/useCreditsEditor.js";
+import AdminCredits, {
+  useCreditsEditor,
+} from "../components/admin/AdminCredits.jsx";
 import { islandMapName } from "../components/stylizedMapPreview/islandCatalog.js";
 import { rowId } from "../components/admin/rowId.js";
+import { photosOf } from "../components/islandPhotos.js";
+import { soundsOf } from "../components/islandSounds.js";
 import "../components/admin/admin.css";
 
 // Dec 7: the page is set in the map's paper and lettering (admin.css), with a
@@ -67,18 +70,25 @@ function createEmptyAudio() {
 }
 
 // This function will normalize (set the information in the right position) the data
-function normalizeIsland(data) {
+// Dec 18: the photographs are a list (images, see islandPhotos.js); a record
+// from before only has imageID, which becomes its first photograph. The
+// unused islandImageID and svgImageID are dropped.
+function normalizeIsland(raw) {
+  // eslint-disable-next-line no-unused-vars
+  const { islandImageID, svgImageID, ...data } = raw;
+  const images = photosOf(data);
   return {
     ...data,
     _id: data._id,
     mapID: data.mapID,
     identifier: data.identifier ?? "New Island",
-    islandImageID: data.islandImageID ?? "",
-    imageID: data.imageID ?? "",
-    svgImageID: data.svgImageID ?? "",
+    images,
+    imageID: images[0]?.driveFileId ?? "",
     decorationImageID: data.decorationImageID ?? "",
     enabled: data.enabled ?? true,
     audio: data.audio ?? createEmptyAudio(),
+    // The recordings as a list (Dec 18, see islandSounds.js).
+    sounds: soundsOf(data),
     x: data.x ?? 0,
     y: data.y ?? 0,
     width: data.width ?? 300,
@@ -130,7 +140,7 @@ export default function Admin() {
   const [view, setView] = useState("islands");
   const credits = useCreditsEditor({ onSessionEnded: sessionEnded });
   async function signOut() {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => { });
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setExpired(false);
     setAuth("out");
   }
@@ -237,9 +247,8 @@ export default function Admin() {
   function addRow() {
     const newRow = normalizeIsland({
       identifier: "New Island",
-      islandImageID: "",
-      imageID: "",
-      svgImageID: "",
+      images: [],
+      sounds: [],
       decorationImageID: "",
       x: 0,
       y: 0,
@@ -263,7 +272,12 @@ export default function Admin() {
         method: isNew ? "POST" : "PUT",
         headers: { "Content-Type": "application/json" },
         // The temporary ID stays here; the database gives the real one.
-        body: JSON.stringify({ ...island, _localId: undefined }),
+        // imageID follows the first photograph (Dec 18).
+        body: JSON.stringify({
+          ...island,
+          imageID: island.images?.[0]?.driveFileId ?? "",
+          _localId: undefined,
+        }),
       },
     );
 
@@ -278,7 +292,19 @@ export default function Admin() {
       return false;
     }
 
-    const savedIsland = normalizeIsland(await response.json());
+    const answer = await response.json();
+    // A server started before Dec 18 does not know the photographs list and
+    // drops it without an error, keeping only the first one: say so.
+    if (
+      ((island.images?.length ?? 0) > 0 && !Array.isArray(answer.images)) ||
+      ((island.sounds?.length ?? 0) > 0 && !Array.isArray(answer.sounds))
+    ) {
+      alert(
+        "The server is still running its old version, so only the first photograph and the first recording were saved. " +
+          "Restart the server, then save this island again.",
+      );
+    }
+    const savedIsland = normalizeIsland(answer);
     // A new row's text editor stays open on it under its new ID.
     if (isNew && island._localId) {
       setOpenIslandId((open) =>
