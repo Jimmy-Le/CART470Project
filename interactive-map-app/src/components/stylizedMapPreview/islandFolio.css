@@ -582,11 +582,14 @@
   color: inherit;
   font: inherit;
 }
-/* One line per link: name, dot leaders, target (like the dial key). */
+/* One line per link: name, dot leaders, target (like the dial key). A target
+   with no room left on that line goes whole to the end of the next one (Dec 23;
+   before: it was broken, one word under the other). */
 .smp-links-card-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 0 6px;
   width: 100%;
   min-height: 46px;
   padding: 10px 0 4px;
@@ -601,7 +604,7 @@
   opacity: .45;
 }
 .smp-links-card-leader::before { content: ". . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . ."; }
-.smp-links-card-target { font: italic 16px/1.2 "Folio Garamond", Georgia, serif; color: #6b5b48; text-align: right; }
+.smp-links-card-target { margin-left: auto; font: italic 16px/1.2 "Folio Garamond", Georgia, serif; color: #6b5b48; text-align: right; }
 /* Set like a printed key (Dec 7): targets in red-brown italic, like a
    cross-reference in a book, underlined on hover; the chosen link starred
    (the map's "Détail" star) and inked red on a faint wash. No arrows, no

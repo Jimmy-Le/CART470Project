@@ -16,9 +16,21 @@ function splitCluster(members, maxSize) {
   return [...splitCluster(sorted.slice(0, half), maxSize), ...splitCluster(sorted.slice(half), maxSize)];
 }
 
+// The island a seal's leader runs to: the one of its group nearest the star.
+export const nearestIsland = (members, x, y) => members.reduce((best, island) =>
+  Math.hypot(island.anchor[0] - x, island.anchor[1] - y)
+    < Math.hypot(best.anchor[0] - x, best.anchor[1] - y) ? island : best);
+
+// Steps by which a seal can move aside, shortest first (label units).
+const ASIDE = Array.from({ length: 13 * 13 }, (_, i) => [(i % 13 - 6) * 6, (Math.floor(i / 13) - 6) * 6])
+  .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+
 // `isFree(x, y)` (label units) says whether a seal set there stays off every
 // island; seals try the right, the left, below and above their group.
-export function groupSmallIslands(records, zoom, maxSize = Infinity, isFree = () => true) {
+// `covers(x, y, to)` says whether one set there covers a village on the
+// mainland, or its leader to the point `to` crosses one: such a seal moves
+// aside as little as it can (Dec 23). Original: no such test.
+export function groupSmallIslands(records, zoom, maxSize = Infinity, isFree = () => true, covers = () => false) {
   const nearby = records.filter(({ anchor, bounds: b }) => anchor &&
     Math.max(b.right - b.left, b.bottom - b.top) * zoom <= 42);
   const remaining = new Set(nearby);
@@ -62,6 +74,19 @@ export function groupSmallIslands(records, zoom, maxSize = Infinity, isFree = ()
       groups.push({ members: part, x: sx / zoom, y: sy / zoom, bounds: { x, y, width, height } });
     }
   }
+  seals.forEach((seal, i) => {
+    const group = groups[i];
+    const inTheWay = ([x, y]) => covers(x, y, nearestIsland(group.members, x / zoom, y / zoom).anchor.map(v => v * zoom));
+    if (!inTheWay([seal.x, seal.y])) return;
+    const isOpen = ([x, y]) => !seals.some(s => s !== seal && Math.abs(s.x - x) < 152 && Math.abs(s.y - y) < 28)
+      && isFree(x, y - 8) && isFree(x, y + 8);
+    const spots = ASIDE.map(([dx, dy]) => [seal.x + dx, seal.y + dy]);
+    const spot = spots.find(spot => !inTheWay(spot) && isOpen(spot))
+      ?? (covers(seal.x, seal.y) ? spots.find(spot => !covers(...spot) && isOpen(spot)) : null);
+    if (!spot) return;
+    [seal.x, seal.y] = spot;
+    [group.x, group.y] = [seal.x / zoom, seal.y / zoom];
+  });
   return groups;
 }
 

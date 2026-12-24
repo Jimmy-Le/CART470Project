@@ -8,7 +8,8 @@
 
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { groupSmallIslands, MAX_GROUP_SIZE } from './islandGroups.js';
+import { groupSmallIslands, MAX_GROUP_SIZE, nearestIsland } from './islandGroups.js';
+import { villageBoxes } from './LandOrnamentLayer.jsx';
 
 function titleScale(zoom, baseline) {
   return Math.max(.32, Math.min(1.8, (zoom / baseline) ** .45));
@@ -143,7 +144,10 @@ let measureContext = null;
 // in view whose name's anchor is out of view is named from the point of its
 // visible part nearest the anchor instead (tracked: true), so its name stays
 // on screen and follows the view. Original: names always at their anchor.
-function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots, focusZoom, shown = () => true, obstacles = [], viewRect = null) {
+// villages: boxes (label units) of the villages on the mainland, their names
+// and marks. An island's name that would cover one takes the nearest spot to
+// its island that does not (Dec 23). Original: no such boxes.
+function visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots, focusZoom, shown = () => true, obstacles = [], viewRect = null, villages = []) {
   const { grid } = shoresFor(records);
   const land = landFor(records);
   // Same test as before, but only against edges in the grid cells under the label box.
@@ -168,6 +172,9 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
   // Does a name box (label units, centred at x, y) cover an obstacle?
   const blocked = (x, y, half, hh) => obstacles.some(([x0, y0, x1, y1]) =>
     x0 * zoom < x + half + 2 && x1 * zoom > x - half - 2 && y0 * zoom < y + hh && y1 * zoom > y - hh);
+  // And a village? (room: how far clear of it the name should be.)
+  const onVillage = (x, y, half, room = 0) => villages.some(b =>
+    Math.abs(b.x - x) < half + b.half + 1 + room && Math.abs(b.y - y) < b.hh + 6 + room);
   const priority = ['montreal', 'jesus', 'bizard', 'sainte-helene'];
   const rank = id => priority.includes(id) ? priority.indexOf(id) : priority.length;
   measureContext ??= document.createElement('canvas').getContext('2d');
@@ -266,8 +273,12 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
     const above = Math.min(0, top - ay) * zoom - 17;
     const after = Math.max(0, right - ax) * zoom + half + 10;
     const before = Math.min(0, left - ax) * zoom - half - 10;
+    // Would a name there lie within the view?
+    const inView = (x, y) => !viewRect || (x - half >= viewRect[0] * zoom + 4 && x + half <= viewRect[2] * zoom - 4
+      && y - 10 >= viewRect[1] * zoom + 4 && y + 10 <= viewRect[3] * zoom - 4);
+    const lean = (LEAN[island.id] ?? 0) * half;
     // Try short callouts first, then diagonal placements in crowded channels.
-    const slots = [[0, below], [after, 0], [before, 0], [0, above],
+    const slots = [[inView(ax * zoom + lean, ay * zoom + below) ? lean : 0, below], [after, 0], [before, 0], [0, above],
       [after, below], [before, below], [after, above], [before, above], [before, above - 18], [after, below + 18], [before, below + 18], [after, above - 18],
       // Farther out, so a name can cross a narrow channel to the shore beyond.
       [after + 40, 0], [before - 40, 0], [after + 80, 0], [before - 80, 0],
@@ -305,10 +316,54 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
       { land: new Set(), clearLeader: true, far: true, reach: 2 },
     ];
     let placed = false;
+    // The leader to a name at (dx, dy), or nothing when the name cannot be
+    // set there. aside: name and leader off the villages, and a little more
+    // clear of the other names.
+    const routeTo = (dx, dy, pass, keepInView, aside = false) => {
+      const x = ax * zoom + dx, y = ay * zoom + dy;
+      if (keepInView && !inView(x, y)) return undefined;
+      if (aside && onVillage(x, y, half, 5)) return undefined;
+      if (boxes.some(b => Math.abs(b.x - x) < half + b.half + (aside ? 10 : 6) && Math.abs(b.y - y) < (b.hh ?? 10) + 11)) return undefined;
+      if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) return undefined;
+      if (crossesCoast(x, y, half)) return undefined;
+      if (pass.land) {
+        // The box crosses no coast, so its centre tells which land it is on.
+        const onIsland = islandAt(land, x / zoom, y / zoom);
+        if (onIsland && onIsland !== island.id && !pass.land.has(onIsland)) return undefined;
+      }
+      // Every pass keeps leaders off other names and other leaders, and keeps
+      // the name off earlier leaders. Only the later passes relax the rule
+      // about crossing islands. If nothing fits, the name is left out (the
+      // island stays clickable): with many islands that reads better than
+      // crossing lines. Original: the later passes skipped these checks.
+      const box = { x, y, half };
+      // Is a point (label units, relative to the anchor) on the island itself?
+      const onOwnIsland = ([px, py]) => islandAt(ownLand, ax + px / zoom, ay + py / zoom) === island.id;
+      if (placedLeaders.some(([c, d]) => segmentHitsBox(c, d, box))) return undefined;
+      // The island itself and the land the name may sit on are not obstacles.
+      const skip = new Set([island.id, ...(pass.land ?? [])]);
+      const at = ([px, py]) => [ax + px / zoom, ay + py / zoom];
+      return leaderRoutes(dx, dy, half).find(({ kind, points }) => {
+        // Without the island check, only a straight leader is used.
+        if (kind !== 'straight' && (!pass.clearLeader || pass.straightOnly)) return false;
+        // Not up or down to the very end of a name.
+        if (aside && kind !== 'horizontal' && Math.abs(Math.abs(dx) - half) < 8) return false;
+        const parts = points.slice(1).map((point, i) => [points[i], point]);
+        return parts.every(([p, q]) => {
+          const a = screen(p), b = screen(q);
+          return !boxes.some(other => segmentHitsBox(a, b, aside ? { ...other, half: other.half + 5 } : other))
+            && !(aside && villages.some(other => segmentHitsBox(a, b, grown(other, 5))))
+            && !placedLeaders.some(([c, d]) => segmentsCross(a, b, c, d));
+        })
+          // An elbow is only worth it when short: a long one that wanders
+          // round the island reads worse than another spot.
+          && leaderLength(points, onOwnIsland) <= (kind === 'straight' ? MAX_STRAIGHT_LENGTH : MAX_ELBOW_LENGTH) * (pass.reach ?? 1)
+          && (!pass.clearLeader || parts.every(([p, q]) => !leaderCrossesIsland(land, skip, at(p), at(q))));
+      });
+    };
+    const screen = ([px, py]) => [ax * zoom + px, ay * zoom + py];
     // First only spots whose name lies within the view, then any spot, as
     // before. Original: the passes alone (a name could land off screen).
-    const inView = (x, y) => !viewRect || (x - half >= viewRect[0] * zoom + 4 && x + half <= viewRect[2] * zoom - 4
-      && y - 10 >= viewRect[1] * zoom + 4 && y + 10 <= viewRect[3] * zoom - 4);
     for (const keepInView of viewRect ? [true, false] : [false]) {
     if (placed) break;
     for (const pass of passes) {
@@ -317,43 +372,21 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
         // Far slots only help reach open water or mainland; on Montréal or in
         // the fallback, keep the short leaders of the original 12 slots.
         if (!pass.far && slot >= 12) continue;
-        const [dx, dy] = slots[slot];
-        const x = ax * zoom + dx, y = ay * zoom + dy;
-        if (keepInView && !inView(x, y)) continue;
-        if (crossesCoast(x, y, half)) continue;
-        if (boxes.some(b => Math.abs(b.x - x) < half + b.half + 6 && Math.abs(b.y - y) < (b.hh ?? 10) + 11)) continue;
-        if (smallBounds.some(b => Math.abs(b.x - x) < half + b.w + 2 && Math.abs(b.y - y) < b.h + 9)) continue;
-        if (pass.land) {
-          // The box crosses no coast, so its centre tells which land it is on.
-          const onIsland = islandAt(land, x / zoom, y / zoom);
-          if (onIsland && onIsland !== island.id && !pass.land.has(onIsland)) continue;
-        }
-        // Every pass keeps leaders off other names and other leaders, and keeps
-        // the name off earlier leaders. Only the later passes relax the rule
-        // about crossing islands. If nothing fits, the name is left out (the
-        // island stays clickable): with many islands that reads better than
-        // crossing lines. Original: the later passes skipped these checks.
-        const screen = ([px, py]) => [ax * zoom + px, ay * zoom + py];
-        const box = { x, y, half };
-        // Is a point (label units, relative to the anchor) on the island itself?
-        const onOwnIsland = ([px, py]) => islandAt(ownLand, ax + px / zoom, ay + py / zoom) === island.id;
-        if (placedLeaders.some(([c, d]) => segmentHitsBox(c, d, box))) continue;
-        // The island itself and the land the name may sit on are not obstacles.
-        const skip = new Set([island.id, ...(pass.land ?? [])]);
-        const at = ([px, py]) => [ax + px / zoom, ay + py / zoom];
-        const route = leaderRoutes(dx, dy, half)
-          // Without the island check, only a straight leader is used.
-          .filter(({ kind }) => (pass.clearLeader && !pass.straightOnly) || kind === 'straight')
-          // An elbow is only worth it when short: a long one that wanders
-          // round the island reads worse than another spot.
-          .filter(({ kind, points }) => leaderLength(points, onOwnIsland) <= (kind === 'straight' ? MAX_STRAIGHT_LENGTH : MAX_ELBOW_LENGTH) * (pass.reach ?? 1))
-          .find(({ points }) => points.slice(1).every((point, i) => {
-            const a = screen(points[i]), b = screen(point);
-            return (!pass.clearLeader || !leaderCrossesIsland(land, skip, at(points[i]), at(point)))
-              && !boxes.some(other => segmentHitsBox(a, b, other))
-              && !placedLeaders.some(([c, d]) => segmentsCross(a, b, c, d));
-          }));
+        let [dx, dy] = slots[slot];
+        let route = routeTo(dx, dy, pass, keepInView);
         if (!route) continue;
+        // On a village: the nearest spot that is not, if any. A straight
+        // leader is worth going farther for (70).
+        if (onVillage(ax * zoom + dx, ay * zoom + dy, half)) {
+          let best = Infinity;
+          for (const [nx, ny, away] of nearbySpots(half)) {
+            if (away >= best) break;
+            const other = routeTo(nx, ny, passes[passes.length - 1], keepInView, true);
+            const cost = other?.kind === 'straight' ? away : away + 70;
+            if (other && cost < best) [dx, dy, route, best] = [nx, ny, other, cost];
+          }
+        }
+        const x = ax * zoom + dx, y = ay * zoom + dy;
         const leader = route.kind;
         const routePoints = route.points.map(screen);
         for (let i = 1; i < routePoints.length; i++) placedLeaders.push([routePoints[i - 1], routePoints[i]]);
@@ -368,11 +401,34 @@ function visibleLabels(records, zoom, selectedId, fontReady, groups, region, pri
   return [...centered, ...regionNames];
 }
 
+// Names set a little to one side under their island (in half widths), so that
+// the island beside it has room for its own: Île Dixie, right of Île Dorval.
+const LEAN = { dorval: -.55 };
+
+// Places around an island for a name that has to make way: from the island's
+// anchor to the middle of the name (label units), nearest first.
+const spotsByHalf = new Map();
+function nearbySpots(width) {
+  const half = Math.round(width);
+  if (spotsByHalf.has(half)) return spotsByHalf.get(half);
+  const spots = [];
+  for (let dy = -72; dy <= 72; dy += 6) {
+    for (let dx = -6 * Math.ceil((half + 110) / 6); dx <= half + 110; dx += 6) {
+      spots.push([dx, dy, Math.hypot(Math.max(0, Math.abs(dx) - half), Math.max(0, Math.abs(dy) - 9))
+        + (Math.abs(dx) + Math.abs(dy)) / 10]);
+    }
+  }
+  spots.sort((a, b) => a[2] - b[2]);
+  spotsByHalf.set(half, spots);
+  return spots;
+}
+
 // Geometry helpers for keeping leaders off other names and other leaders.
 function segmentsCross(a, b, c, d) {
   const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
   return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
 }
+const grown = (box, by) => ({ ...box, half: box.half + by, hh: (box.hh ?? 10) + by });
 // Name boxes are about 16 px tall around their middle line.
 function segmentHitsBox(a, b, box) {
   const tall = box.hh ? box.hh - 2 : 8;
@@ -391,11 +447,14 @@ function segmentHitsBox(a, b, box) {
 // Leader shapes, in counter-scaled screen units from the island's anchor to
 // the name at (dx, dy). Always three points, so CSS can animate between them.
 function leaderRoutes(dx, dy, half) {
-  const ex = dx - Math.sign(dx) * (half + 3);
+  // A name over or under its island gets a plumb line (nearbySpots; the
+  // ordinary spots are centred there, dx = 0).
+  const plumb = Math.abs(dx) < half;
+  const ex = plumb ? 0 : dx - Math.sign(dx) * (half + 3);
   const ey = dy - Math.sign(dy) * 9;
   const routes = [{ kind: 'straight', points: [[0, 0], [ex / 2, ey / 2], [ex, ey]] }];
   // Up or down first, then along the name's middle line to its side.
-  if (dx && Math.abs(dy) >= 12) routes.push({ kind: 'vertical', points: [[0, 0], [0, dy], [ex, dy]] });
+  if (!plumb && Math.abs(dy) >= 12) routes.push({ kind: 'vertical', points: [[0, 0], [0, dy], [ex, dy]] });
   // Sideways first, then up or down to the name's top or bottom.
   if (dy && Math.abs(dx) >= 12) routes.push({ kind: 'horizontal', points: [[0, 0], [dx, 0], [dx, ey]] });
   return routes;
@@ -473,7 +532,7 @@ function letterStyle(index, length) {
   };
 }
 
-export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", onlyShow = "", lang = "FR", obstacles = [], era = 'today', view = null }) {
+export default function IslandLabelLayer({ ref, records, zoom, selectedId, focusZoom, phase, arrival, showLabels, region, onRegion, onSelect, detailTier = DETAIL_TIERS, alwaysShow = "", onlyShow = "", lang = "FR", obstacles = [], era = 'today', view = null, villages = false }) {
   const layerRef = useRef(null);
   const [fontReady, setFontReady] = useState(false);
   useEffect(() => {
@@ -507,6 +566,8 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
   // its large seals; inside an opened group, crowded parts get smaller seals
   // (at most MAX_GROUP_SIZE islands each) that open one level further.
   // Original: groupSmallIslands(records, zoom), and no seals inside a group.
+  // villages: whether the villages on the mainland show (StylizedMapPreview).
+  const villageSpots = useMemo(() => (villages ? villageBoxes(zoom) : []), [villages, zoom]);
   const groups = useMemo(() => {
     // Seals stay while an island is selected (it is left out of them), so the
     // islands around it do not all spell out their names at once.
@@ -516,10 +577,13 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
     const land = landFor(records);
     // A seal's name runs about 130 px right of its star.
     const isFree = (sx, sy) => [-8, 30, 65, 100, 125].every(dx => !islandAt(land, (sx + dx) / zoom, sy / zoom));
+    const covers = (sx, sy, to) => villageSpots.some(b =>
+      (Math.abs(b.y - sy) < b.hh + 7 && b.x + b.half > sx - 6 && b.x - b.half < sx + 122)
+      || (to && segmentHitsBox([sx, sy], to, grown(b, 5))));
     return region
-      ? groupSmallIslands(clickable.filter(i => region.members.includes(i.id)), zoom, MAX_GROUP_SIZE, isFree)
-      : groupSmallIslands(clickable, zoom, Infinity, isFree);
-  }, [records, zoom, selectedId, showLabels, region, shown]);
+      ? groupSmallIslands(clickable.filter(i => region.members.includes(i.id)), zoom, MAX_GROUP_SIZE, isFree, covers)
+      : groupSmallIslands(clickable, zoom, Infinity, isFree, covers);
+  }, [records, zoom, selectedId, showLabels, region, shown, villageSpots]);
   const priorSlots = useRef(new Map());
   // Where each name was last drawn, for markJumps.
   const placed = useRef(new Map());
@@ -535,8 +599,8 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
     const showing = obstacles.filter(({ at: [x, y], reveal, focus: byFocus, eras }) => (!eras || eras.includes(era))
       && (zoom >= reveal || (byFocus !== false && focus && x >= focus.left && x <= focus.right && y >= focus.top - 4 && y <= focus.bottom + 4)))
       .map(obstacle => obstacle.box);
-    return markJumps(visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current, focusZoom, shown, showing, viewRect), placed.current);
-  }, [records, zoom, selectedId, showLabels, fontReady, groups, region, focusZoom, shown, obstacles, era, vx, vy, vw, vh]);
+    return markJumps(visibleLabels(records, zoom, selectedId, fontReady, groups, region, priorSlots.current, focusZoom, shown, showing, viewRect, villageSpots), placed.current);
+  }, [records, zoom, selectedId, showLabels, fontReady, groups, region, focusZoom, shown, obstacles, era, vx, vy, vw, vh, villageSpots]);
 
   useLayoutEffect(() => {
     priorSlots.current = new Map(labels.filter(i => i.slot != null).map(i => [i.id, i.slot]));
@@ -580,9 +644,7 @@ export default function IslandLabelLayer({ ref, records, zoom, selectedId, focus
         // lights up every island of the group (showGroup), so it is clear
         // which islands it opens.
         // Original: a fixed short rule beside the star, pointing nowhere in particular.
-        const nearest = group.members.reduce((best, island) =>
-          Math.hypot(island.anchor[0] - group.x, island.anchor[1] - group.y)
-            < Math.hypot(best.anchor[0] - group.x, best.anchor[1] - group.y) ? island : best);
+        const nearest = nearestIsland(group.members, group.x, group.y);
         const edge = [(nearest.anchor[0] - group.x) * zoom, (nearest.anchor[1] - group.y) * zoom];
         const reach = Math.hypot(edge[0], edge[1]);
         const start = reach > 9 ? [edge[0] / reach * 9, edge[1] / reach * 9] : edge;

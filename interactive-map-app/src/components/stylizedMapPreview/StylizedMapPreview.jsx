@@ -788,6 +788,8 @@ export default function StylizedMapPreview({
             // Names move off the landmarks showing in this era (or, with no
             // free spot, get a wider halo). Original: no such props.
             obstacles={labelObstacles}
+            // Nor do they cover the names of the villages on the mainland (Dec 23).
+            villages={texturedWater}
             era={era}
             // Names of islands partly in view follow the view. Original: no view.
             view={view}

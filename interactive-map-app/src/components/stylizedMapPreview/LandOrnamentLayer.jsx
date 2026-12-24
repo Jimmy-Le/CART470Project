@@ -24,6 +24,8 @@
 
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import VILLAGES from './data/villages.js';
+
 // Fully visible up to the first zoom, gone by the second.
 export const LAND_FADE_ZOOM = [9, 14];
 // Pen width in screen px: fine in the overview, never heavier than this.
@@ -42,6 +44,27 @@ const LONGHOUSE = 'M-5 1.5V-.3C-5 -2.3 -3.7 -3 -2.3 -3H2.3C3.7 -3 5 -2.3 5 -.3V1
   + 'M-5 -.5H5M-.65 1.5v-1.6h1.3v1.6M-2 -3v-.7M2 -3v-.7';
 // Village names sit to the right of their mark unless moved here (screen px).
 const LABEL_OFFSETS = { 'La Prairie': [-2, 15] };
+// Where the map unit part of that distance ends: the right edge of the mark.
+const besideMark = kind => HOUSE_SCALE * (kind === 'community' ? 5.4 : 4.3);
+// Their widths, measured on the map (px).
+const LABEL_WIDTHS = { 'Longueuil': 44, 'La Prairie': 46, 'Boucherville': 56, 'Varennes': 41, 'Repentigny': 50,
+  'Terrebonne': 50, 'Saint-Eustache': 68, 'Oka': 19, 'Kanehsatà:ke': 60, 'Vaudreuil': 44, 'Châteauguay': 59,
+  'Kahnawà:ke': 55, 'Beauharnois': 56, 'Chambly': 41 };
+// The boxes of the villages (name, then mark) at a zoom, in the units of the
+// island names (IslandLabelLayer keeps those off them). None once the mainland
+// has faded out.
+// eslint-disable-next-line react-refresh/only-export-components
+export function villageBoxes(zoom) {
+  if (zoom >= LAND_FADE_ZOOM[1]) return [];
+  return VILLAGES.flatMap(({ name, at: [x, y], kind }) => {
+    const [dx, dy] = LABEL_OFFSETS[name] ?? [4, 0];
+    const half = (LABEL_WIDTHS[name] ?? name.length * 5) / 2;
+    return [
+      { x: (x + besideMark(kind)) * zoom + dx + half, y: y * zoom + dy, half, hh: 6 },
+      { x: x * zoom, y: (y - .8) * zoom, half: HOUSE_SCALE * (kind === 'community' ? 5 : 3.95) * zoom, hh: 1.8 * zoom },
+    ];
+  });
+}
 
 let request = null;
 function loadOrnaments() {
@@ -132,7 +155,7 @@ export default function LandOrnamentLayer({ controllerRef, zoom = 1, part = 'lan
             d={kind === 'community' ? LONGHOUSE : HOUSE}
             vectorEffect="non-scaling-stroke" />
           {/* The name keeps a fixed screen size beside the mark. */}
-          <g transform={`translate(${HOUSE_SCALE * (kind === 'community' ? 5.4 : 4.3)} 0)`}>
+          <g transform={`translate(${besideMark(kind)} 0)`}>
             <g data-place-scale="" transform={`scale(${1 / zoom})`}>
               <text x={dx} y={dy} dominantBaseline="central">{name}</text>
             </g>
